@@ -1276,7 +1276,7 @@ function renderMonstersTab() {
   for (const [id, mon] of Object.entries(monsters)) {
     const imgPreview = mon.imageUrl
       ? `<img src="${escDrill(mon.imageUrl)}" style="width:36px;height:36px;object-fit:contain;border-radius:6px;background:rgba(255,255,255,.08);">`
-      : `<div style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.08);border-radius:6px;font-size:1.5rem;">${escDrill(mon.icon || '👾')}</div>`;
+      : `<div style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.08);border-radius:6px;font-size:1.5rem;">👾</div>`;
 
     const expanded = expandedMonsters.has(id);
 
@@ -1291,9 +1291,6 @@ function renderMonstersTab() {
         </label>
         <label style="display:inline-flex;align-items:center;gap:4px;font-size:.78rem;">防御力
           <input class="cfg-input mon-def-${id}" type="number" value="${mon.defense ?? 0}" min="0" style="width:64px;">
-        </label>
-        <label style="display:inline-flex;align-items:center;gap:4px;font-size:.78rem;">アイコン
-          <input class="cfg-input mon-icon-${id}" type="text" value="${escDrill(mon.icon ?? '')}" placeholder="👾" style="width:56px;">
         </label>
         <button class="btn-refresh" style="font-size:.75rem;padding:4px 10px;margin-left:auto;" onclick="toggleMonsterExpand('${id}')">${expanded ? '▲ 閉じる' : '▼ 詳細'}</button>
         <button class="inv-del-btn" onclick="deleteMonster('${id}')">🗑️</button>
@@ -1449,11 +1446,10 @@ function collectMonstersConfig() {
     const nameEl = document.querySelector(`.mon-name-${id}`);
     const hpEl   = document.querySelector(`.mon-hp-${id}`);
     const defEl  = document.querySelector(`.mon-def-${id}`);
-    const iconEl = document.querySelector(`.mon-icon-${id}`);
     if (nameEl) mon.name    = nameEl.value;
     if (hpEl)   mon.maxHp   = parseInt(hpEl.value) || 100;
     if (defEl)  mon.defense = parseInt(defEl.value) || 0;
-    if (iconEl) mon.icon    = iconEl.value;
+    mon.icon = '👾'; // 画像未設定時のみ表示するアイコン。手動設定は不要
 
     const nameEls = document.querySelectorAll(`.mon-act-name-${id}`);
     const dmgEls  = document.querySelectorAll(`.mon-act-dmg-${id}`);
@@ -2163,6 +2159,12 @@ function changeMemoriesPage(delta, totalPages) {
   renderMemoriesTab();
 }
 
+// メモリ名はドロップ元モンスターから自動生成する（手入力は不要）
+function deriveMemoryName(groupMonsterId) {
+  const mon = gameConfig.monsters?.[groupMonsterId];
+  return mon ? `${mon.name || groupMonsterId}のメモリ` : '新しいメモリ（モンスター未設定）';
+}
+
 function renderMemoriesTab() {
   const el = document.getElementById('cfg-tab-memories');
   if (!el) return;
@@ -2194,7 +2196,7 @@ function renderMemoriesTab() {
     メモリはモンスター討伐時にドロップし、編成画面から最大3種類まで装備できます（同じ種類は1つまで）。
     プレイヤーのステータスを恒久的に強化します。1体のモンスターにつき、そのモンスター専用のメモリが対応します。<br>
     D〜Sの5ランク分をそれぞれ作成し、各行の「ドロップ元モンスター」に同じモンスターを選んでください。討伐時、ランク（D〜S）は下の共通比率で自動抽選されます。
-    ドロップ率(%)はモンスタータブで個別に設定します。<br>
+    ドロップ率(%)はモンスタータブで個別に設定します。名前は「（モンスター名）のメモリ」として自動設定されるため入力不要です。<br>
     「特殊処理ID」は装備中に発動する特殊効果です。現在対応している書式:<br>
     ・<code>WTYPE_DMG_&lt;武器種&gt;_&lt;加算値&gt;</code> … 例 <code>WTYPE_DMG_剣_10</code>＝剣カードのダメージ+10<br>
     ・<code>DROP_MULT_&lt;素材ID&gt;_&lt;倍率&gt;</code> … 例 <code>DROP_MULT_dirt_2</code>＝土のドロップ数が2倍<br>
@@ -2262,28 +2264,28 @@ function renderMemoriesTab() {
   <div style="overflow-x:auto;border:1px solid rgba(255,255,255,.1);border-radius:8px;">
   <table style="border-collapse:collapse;font-size:.75rem;">
     <thead><tr>
-      ${th('画像')}${th('ID')}${th('名前')}${th('アイコン')}${th('ドロップ元モンスター')}${th('ランク')}${th('説明')}${th('特殊処理ID')}
+      ${th('画像')}${th('ID')}${th('名前')}${th('ドロップ元モンスター')}${th('ランク')}${th('説明')}${th('特殊処理ID')}
       ${MEMORY_STATS.map(([, label]) => th(label)).join('')}
       ${th('')}
     </tr></thead>
     <tbody>`;
 
   for (const [id, def] of pageMemories) {
-    const imgPreview = def.imageUrl
-      ? `<img src="${escDrill(def.imageUrl)}" style="width:28px;height:28px;object-fit:contain;border-radius:4px;cursor:pointer;" onclick="clearMemoryImage('${id}')" title="クリックで削除">`
-      : `<div style="width:28px;height:28px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.08);border-radius:4px;font-size:1rem;">${escDrill(def.icon || '🧠')}</div>`;
+    const mon = gameConfig.monsters?.[def.group]; // 画像・アイコンはドロップ元モンスターのものをそのまま使う
+    const imgPreview = mon?.imageUrl
+      ? `<img src="${escDrill(mon.imageUrl)}" style="width:28px;height:28px;object-fit:contain;border-radius:4px;" title="ドロップ元モンスターの画像">`
+      : `<div style="width:28px;height:28px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.08);border-radius:4px;font-size:1rem;" title="ドロップ元モンスターの画像">👾</div>`;
 
     html += `<tr>
       ${td(imgPreview)}
       ${td(`<span style="opacity:.45;font-size:.68rem;">${escDrill(id)}</span>`)}
-      ${td(`<input type="text" class="cfg-input" id="cfg-mem-name-${id}" value="${escDrill(def.name ?? id)}" style="width:110px;" placeholder="名前">`)}
-      ${td(`<input type="text" class="cfg-input" id="cfg-mem-icon-${id}" value="${escDrill(def.icon ?? '')}" style="width:44px;" placeholder="🧠">`)}
-      ${td(`<select class="cfg-input" id="cfg-mem-group-${id}" style="width:130px;" onchange="collectMemoriesConfig();renderMemoriesTab();"><option value=""${!def.group?' selected':''}>未設定</option>${monsterList.map(([mid, mon]) => `<option value="${mid}"${def.group===mid?' selected':''}>${escDrill(mon.name || mid)}</option>`).join('')}</select>`)}
+      ${td(`<span style="font-size:.75rem;" title="ドロップ元モンスターから自動設定されます">${escDrill(deriveMemoryName(def.group))}</span>`)}
+      ${td(`<select class="cfg-input" id="cfg-mem-group-${id}" style="width:130px;" onchange="collectMemoriesConfig();renderMemoriesTab();"><option value=""${!def.group?' selected':''}>未設定</option>${monsterList.map(([mid, mon2]) => `<option value="${mid}"${def.group===mid?' selected':''}>${escDrill(mon2.name || mid)}</option>`).join('')}</select>`)}
       ${td(`<select class="cfg-input" id="cfg-mem-rarity-${id}" style="width:62px;" onchange="collectMemoriesConfig();renderMemoriesTab();">${['','d','c','b','a','s'].map(v => `<option value="${v}"${(def.rarity??'')===v?' selected':''}>${v===''?'なし':v.toUpperCase()}</option>`).join('')}</select>`)}
       ${td(`<input type="text" class="cfg-input" id="cfg-mem-desc-${id}" value="${escDrill(def.desc ?? '')}" style="width:130px;text-overflow:ellipsis;" placeholder="説明文">`)}
       ${td(`<input type="text" class="cfg-input" id="cfg-mem-specialid-${id}" value="${escDrill(def.special_id ?? '')}" style="width:150px;text-overflow:ellipsis;" placeholder="なし" list="mem-special-list">`)}
       ${MEMORY_STATS.map(([statKey]) => td(`<input type="number" class="cfg-input mem-bonus-${id}" data-stat="${statKey}" value="${(def.bonuses ?? {})[statKey] ?? 0}" style="width:72px;">`)).join('')}
-      ${td(`<label class="inv-save-btn" style="cursor:pointer;display:inline-block;padding:2px 8px;">📁<input type="file" accept="image/*" style="display:none;" onchange="uploadMemoryImage('${id}',this)"></label> <button class="inv-del-btn" onclick="deleteMemory('${id}')">🗑️</button>`)}
+      ${td(`<button class="inv-del-btn" onclick="deleteMemory('${id}')">🗑️</button>`)}
     </tr>`;
   }
 
@@ -2313,17 +2315,18 @@ function collectMemoriesConfig() {
 
   const memories = gameConfig.memories ?? {};
   for (const [id, def] of Object.entries(memories)) {
-    const nameEl      = document.getElementById(`cfg-mem-name-${id}`);
-    const iconEl      = document.getElementById(`cfg-mem-icon-${id}`);
     const descEl      = document.getElementById(`cfg-mem-desc-${id}`);
     const groupEl     = document.getElementById(`cfg-mem-group-${id}`);
     const rarityEl    = document.getElementById(`cfg-mem-rarity-${id}`);
     const specialIdEl = document.getElementById(`cfg-mem-specialid-${id}`);
-    if (!nameEl) continue; // 未表示（描画前）の場合はスキップ
-    def.name       = nameEl.value || def.name;
-    def.icon       = iconEl.value || '🧠';
+    if (!groupEl) continue; // 未表示（描画前）の場合はスキップ
     def.desc       = descEl.value;
     def.group      = groupEl.value.trim() || null;
+    def.name       = deriveMemoryName(def.group); // ドロップ元モンスターから自動設定
+    // 画像・アイコンもドロップ元モンスターのものをそのまま使う（個別設定不要）
+    const mon = gameConfig.monsters?.[def.group];
+    def.imageUrl   = mon?.imageUrl ?? null;
+    def.icon       = mon?.icon || '👾';
     def.rarity     = rarityEl.value || null;
     def.special_id = specialIdEl.value.trim() || null;
     delete def.weight;
@@ -2344,7 +2347,7 @@ function addMemory() {
   const id = 'memory_' + Date.now();
   if (!gameConfig.memories) gameConfig.memories = {};
   gameConfig.memories[id] = {
-    name: '新しいメモリ', desc: '', icon: '🧠', imageUrl: null, group: null, rarity: 'd', special_id: null,
+    name: deriveMemoryName(null), desc: '', icon: '👾', imageUrl: null, group: null, rarity: 'd', special_id: null,
     bonuses: Object.fromEntries(MEMORY_STATS.map(([statKey]) => [statKey, 0])),
   };
   renderMemoriesTab();
@@ -2357,26 +2360,8 @@ function deleteMemory(id) {
   renderMemoriesTab();
 }
 
-async function uploadMemoryImage(id, input) {
-  const file = input.files?.[0];
-  if (!file) return;
-  try {
-    collectMemoriesConfig();
-    const url = await uploadDrillImage('memories/' + id, file);
-    if (gameConfig.memories?.[id]) gameConfig.memories[id].imageUrl = url;
-    renderMemoriesTab();
-  } catch (e) {
-    alert('アップロードエラー: ' + e.message);
-  }
-}
-
-function clearMemoryImage(id) {
-  if (gameConfig.memories?.[id]) gameConfig.memories[id].imageUrl = null;
-  renderMemoriesTab();
-}
-
-// CSVはgameConfig.memoriesの列に合わせる（bonusesはステータスごとに列を分ける）
-const MEMORY_CSV_COLS = ['id','name','desc','icon','group','rarity','special_id','imageUrl', ...MEMORY_STATS.map(([k]) => k)];
+// CSVはgameConfig.memoriesの列に合わせる（画像・アイコンはドロップ元モンスターから自動設定のため列なし。bonusesはステータスごとに列を分ける）
+const MEMORY_CSV_COLS = ['id','name','desc','group','rarity','special_id', ...MEMORY_STATS.map(([k]) => k)];
 
 // ── CSV エクスポート（gameConfig.memoriesから読む）──
 function exportMemoriesCsv() {
@@ -2387,7 +2372,7 @@ function exportMemoriesCsv() {
   for (const [id, def] of Object.entries(memories)) {
     const bonuses = def.bonuses ?? {};
     rows.push([
-      id, def.name ?? id, def.desc ?? '', def.icon ?? '', def.group ?? '', def.rarity ?? '', def.special_id ?? '', def.imageUrl ?? '',
+      id, def.name ?? id, def.desc ?? '', def.group ?? '', def.rarity ?? '', def.special_id ?? '',
       ...MEMORY_STATS.map(([k]) => bonuses[k] ?? 0),
     ].map(esc));
   }
@@ -2429,15 +2414,18 @@ async function importMemoriesCsv(input) {
       const bonuses = {};
       MEMORY_STATS.forEach(([k]) => { bonuses[k] = parseFloat(get(k)) || 0; });
 
+      const group = get('group') || null;
+      const mon = gameConfig.monsters?.[group];
       gameConfig.memories[id] = {
         ...ex,
-        name:       get('name') || id,
+        name:       deriveMemoryName(group), // ドロップ元モンスターから自動設定（CSVのname列は無視）
         desc:       get('desc') ?? '',
-        icon:       get('icon') || '🧠',
-        group:      get('group') || null,
+        group,
         rarity:     (get('rarity') || '').toLowerCase() || null,
         special_id: get('special_id') || null,
-        imageUrl:   get('imageUrl') || ex.imageUrl || null,
+        // 画像・アイコンもドロップ元モンスターのものをそのまま使う
+        imageUrl:   mon?.imageUrl ?? null,
+        icon:       mon?.icon || '👾',
         bonuses,
       };
       delete gameConfig.memories[id].weight;

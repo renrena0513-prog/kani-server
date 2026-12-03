@@ -1013,7 +1013,14 @@ async function move(dx, dy) {
       G.backpack[item] = 0;
       await saveBpItem(item, 0);
     }
-    if (matsToStore.length > 0) log(`📦 素材 ${matsToStore.length}種を倉庫に自動預け`);
+    // 地上到達：戦利品（ゴールド・ドリル・メモリ）を確定
+    const { confirmedGold, confirmedDrills, confirmedMemories } = await confirmLoot();
+    const lootMsgs = [];
+    if (matsToStore.length > 0) lootMsgs.push(`素材${matsToStore.length}種`);
+    if (confirmedGold > 0) lootMsgs.push(`💰${confirmedGold}G`);
+    if (confirmedDrills > 0) lootMsgs.push(`ドリル${confirmedDrills}台`);
+    if (confirmedMemories > 0) lootMsgs.push(`メモリ${confirmedMemories}個`);
+    if (lootMsgs.length > 0) log(`↩️ 地上到達！${lootMsgs.join('・')}を確定`);
   }
 
   // 呪い：ローカルにHP即適用（死亡のみ await）
@@ -1527,6 +1534,34 @@ function showLoot() {
 // 帰還
 // ============================================================
 
+// 戦利品（ゴールド・今回拾ったドリル・メモリ）を確定する。地上到達時に呼ぶ（帰還石経由・徒歩経由どちらも共通）
+async function confirmLoot() {
+  const confirmedGold = G.lootGold;
+  const confirmedDrills = G.lootDrills.length;
+  const confirmedMemories = G.lootMemories.length;
+
+  if (G.lootGold > 0) {
+    G.drillGold += G.lootGold;
+    G.lootGold = 0;
+    await supabaseClient.from('profiles')
+      .update({ drill_gold: G.drillGold, drill_loot_gold: 0 }).eq('discord_user_id', G.discordId);
+  }
+  if (G.lootDrills.length > 0) {
+    const ids = G.lootDrills.map(d => d.id);
+    G.lootDrills.forEach(d => { d.is_loot = false; });
+    G.lootDrills = [];
+    await supabaseClient.from('drill_player_drills').update({ is_loot: false }).in('id', ids);
+  }
+  if (G.lootMemories.length > 0) {
+    const ids = G.lootMemories.map(m => m.id);
+    G.lootMemories.forEach(m => { m.is_loot = false; });
+    G.lootMemories = [];
+    await supabaseClient.from('drill_player_memories').update({ is_loot: false }).in('id', ids);
+  }
+
+  return { confirmedGold, confirmedDrills, confirmedMemories };
+}
+
 async function returnSurface(useStone = false) {
   if (useStone) {
     if ((G.backpack['return_stone'] || 0) <= 0 && (G.inventory['return_stone'] || 0) <= 0) {
@@ -1552,28 +1587,8 @@ async function returnSurface(useStone = false) {
     await saveBpItem(item, 0);
   }
 
-  // 戦利品（ゴールド・今回拾ったドリル）を確定
-  const confirmedGold = G.lootGold;
-  const confirmedDrills = G.lootDrills.length;
-  if (G.lootGold > 0) {
-    G.drillGold += G.lootGold;
-    G.lootGold = 0;
-    await supabaseClient.from('profiles')
-      .update({ drill_gold: G.drillGold, drill_loot_gold: 0 }).eq('discord_user_id', G.discordId);
-  }
-  if (G.lootDrills.length > 0) {
-    const ids = G.lootDrills.map(d => d.id);
-    G.lootDrills.forEach(d => { d.is_loot = false; });
-    G.lootDrills = [];
-    await supabaseClient.from('drill_player_drills').update({ is_loot: false }).in('id', ids);
-  }
-  const confirmedMemories = G.lootMemories.length;
-  if (G.lootMemories.length > 0) {
-    const ids = G.lootMemories.map(m => m.id);
-    G.lootMemories.forEach(m => { m.is_loot = false; });
-    G.lootMemories = [];
-    await supabaseClient.from('drill_player_memories').update({ is_loot: false }).in('id', ids);
-  }
+  // 戦利品（ゴールド・今回拾ったドリル・メモリ）を確定
+  const { confirmedGold, confirmedDrills, confirmedMemories } = await confirmLoot();
 
   G.px = START_X; G.py = START_Y;
   G.surfaceMode = true;
