@@ -9,7 +9,7 @@ const ADMIN_DISCORD_IDS = [
 ];
 
 // ===== Discord 通知設定 =====
-const DISCORD_WEBHOOK_URL = 'https://discord.com/api/webhooks/1458091853713772708/tXp5Ahcvzc6I0MXc4XlZLbq--tEwUSf1AT5ZVtodgDsXQBqnOKsi6I6YWhKdDXyKpWWk';
+const DISCORD_WEBHOOK_URL = 'https://discord.com/api/webhooks/1577917141166989372/Wrr2zGCM6mFCA31LiR8vTLzoP4N676PKECPpV8wkxxmkY5TRawCOkFsrQ7ss5AltD8kZ';
 
 // Supabase クライアント初期化
 const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
