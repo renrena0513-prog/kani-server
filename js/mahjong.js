@@ -995,7 +995,7 @@ function calculateRatingsForRecords(records) {
             const state = getState(p.id);
             let delta = c.basic + c.bonus - c.penalty;
             if (state.internal_rate < 4000) {
-                delta = Math.max(delta, 20);
+                delta = Math.max(delta, 0);
             } else if (state.internal_rate < 5000) {
                 const isLast = p.rank === playerRates.length;
                 delta = isLast ? Math.max(delta, -30) : Math.max(delta, 0);
