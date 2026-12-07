@@ -980,7 +980,7 @@ function calculateRatingsForRecords(records) {
             const E_avg = opponents.reduce((sum, op) => {
                 return sum + 1 / (1 + Math.pow(10, (op.rate - p.rate) / DIFF_BASE));
             }, 0) / opponents.length;
-            changes[p.id].basic = K * 0.3 * (S - 0.5) + K * 0.7 * (0.5 - E_avg);
+            changes[p.id].basic = K * (S - E_avg);
         });
 
         for (const winner of playerRates) {
