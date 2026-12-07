@@ -1,4 +1,4 @@
-﻿console.log('mahjong-record.js version: 2026-01-24-01');
+﻿console.log('mahjong-record.js version: 2026-12-07-01');
 // 麻雀スコア記録ページ用ロジック
 let allProfiles = [];
 let allTeams = [];
@@ -119,11 +119,14 @@ async function fetchProfiles() {
 
 async function fetchTeams() {
     try {
-        const { data, error } = await supabaseClient
-            .from('teams')
-            .select('*, logo_badge:badges!logo_badge_id(image_url)')
-            .order('team_name');
-        if (!error) allTeams = data || [];
+        const [teamsResult, activeResult] = await Promise.all([
+            supabaseClient.from('teams').select('*, logo_badge:badges!logo_badge_id(image_url)').order('team_name'),
+            supabaseClient.from('profiles').select('team_id').not('team_id', 'is', null)
+        ]);
+        if (!teamsResult.error) {
+            const activeTeamIds = new Set((activeResult.data || []).map(p => p.team_id));
+            allTeams = (teamsResult.data || []).filter(t => activeTeamIds.has(t.id));
+        }
     } catch (err) {
         console.error('チーム取得エラー:', err);
     }
@@ -1180,21 +1183,19 @@ async function submitScores() {
     }
 
     // Step 2: final_score 計算
+    // 第三回: ウマオカなし、持ち点25000差分方式
+    // チーム戦: final_score = raw_points - 持ち点 (ウマ・オカなし)
+    // 個人戦: final_score = (raw_points - 持ち点) + ウマ点数 (10-30スケール)
     const isSanma = mode === '三麻';
     const numPlayers = tempData.length;
-    // モードベースでルールを決定
     const distPoints = (isSanma ? 35000 : 25000);
-    const returnPoints = (isSanma ? 40000 : 30000);
+    const isTeamMatch = match === 'チーム戦';
     const isTobiOn = document.querySelector('input[name="opt-tobi"]:checked').value === 'yes';
     const isYakitoriOn = document.querySelector('input[name="opt-yakitori"]:checked').value === 'yes';
 
-    // オカ（1位へのボーナスポイント）は、三麻なら(40k-35k)*3=15k, 四麻なら(30k-25k)*4=20k
-    const okaPoints = isSanma ? 15000 : 20000;
-
     console.log('--- スコア計算開始 ---');
-    console.log('モード:', mode, '人数(実際):', numPlayers);
-    console.log('決定された配給点:', distPoints, '返し点:', returnPoints, 'オカ合計:', okaPoints);
-    console.log('オプション - 飛び賞:', isTobiOn, 'やきとり:', isYakitoriOn);
+    console.log('モード:', mode, '試合形式:', match, '人数(実際):', numPlayers);
+    console.log('持ち点:', distPoints, 'チーム戦:', isTeamMatch);
 
     // ⑥ランクの決定 (DOMから取得)
     updateRanks();
@@ -1217,49 +1218,49 @@ async function submitScores() {
 
         tempData[i].rank = currentRank;
 
-        // 基本スコア計算: (持ち点 - 返し点) / 1000 + ウマ
-        let uma = 0;
-        if (isSanma) {
-            const umaMap = { 1: 20, 2: 0, 3: -20 };
-            uma = umaMap[currentRank] || 0;
+        let baseScore;
+        if (isTeamMatch) {
+            // チーム戦: 持ち点差分のみ（ウマ・オカなし）
+            baseScore = tempData[i].raw_points - distPoints;
         } else {
-            const umaMap = { 1: 30, 2: 10, 3: -10, 4: -30 };
-            uma = umaMap[currentRank] || 0;
+            // 個人戦: 持ち点差分 + ウマ（点数単位: 10-30 → ×1000）
+            const umaPointsMap = isSanma
+                ? { 1: 20000, 2: 0, 3: -20000 }
+                : { 1: 30000, 2: 10000, 3: -10000, 4: -30000 };
+            const umaPoints = umaPointsMap[currentRank] || 0;
+            baseScore = (tempData[i].raw_points - distPoints) + umaPoints;
         }
 
-        let baseScore = (tempData[i].raw_points - returnPoints) / 1000 + uma;
         let penalty = 0;
 
-        // 飛び賞ペナルティ
+        // 飛び賞ペナルティ（点数単位）
         if (isTobiOn && tempData[i].raw_points < 0) {
-            penalty += 10;
-            poolBonus += 10;
+            penalty += 10000;
+            poolBonus += 10000;
         }
 
-        // やきとりペナルティ
+        // やきとりペナルティ（点数単位）
         if (isYakitoriOn && tempData[i].win_count === 0) {
-            penalty += 10;
-            poolBonus += 10;
+            penalty += 10000;
+            poolBonus += 10000;
         }
 
         tempData[i].final_score = baseScore - penalty;
-        console.log(`プレイヤー ${i + 1}: ${tempData[i].account_name}, 点数: ${tempData[i].raw_points}, 順位: ${currentRank}, ウマ: ${uma}, ペナルティ: ${penalty}, 暫定スコア: ${tempData[i].final_score}`);
+        console.log(`プレイヤー ${i + 1}: ${tempData[i].account_name}, 点数: ${tempData[i].raw_points}, 順位: ${currentRank}, ペナルティ: ${penalty}, 暫定スコア: ${tempData[i].final_score}`);
     }
 
-    // 1位にオカとプールボーナスを加算
-    const topRankPlayers = tempData.filter(p => p.rank === 1);
-    const totalBonusPoints = (okaPoints / 1000) + poolBonus;
-    const bonusPerWinner = totalBonusPoints / topRankPlayers.length;
+    // プールボーナスを1位に加算（オカなし・飛び賞/やきとり分のみ）
+    if (poolBonus > 0) {
+        const topRankPlayers = tempData.filter(p => p.rank === 1);
+        const bonusPerWinner = poolBonus / topRankPlayers.length;
+        topRankPlayers.forEach(p => {
+            p.final_score += bonusPerWinner;
+        });
+    }
 
-    console.log('オカ(pts):', okaPoints / 1000, 'プール(pts):', poolBonus, 'ボーナス合計:', totalBonusPoints);
-
-    topRankPlayers.forEach(p => {
-        p.final_score += bonusPerWinner;
-    });
-
-    // 最終スコアリング（小数点1位で丸め）
+    // 最終スコア（100点単位で丸め）
     tempData.forEach(p => {
-        p.final_score = Math.round(p.final_score * 10) / 10;
+        p.final_score = Math.round(p.final_score / 100) * 100;
         console.log(`最終スコア - ${p.account_name}: ${p.final_score}`);
     });
     console.log('--- スコア計算終了 ---');
@@ -1359,7 +1360,7 @@ async function submitScores() {
             let scoreBonus = 0;
             let rankBonus = 0;
             const baseReward = (mode === '三麻') ? 20 : 50;
-            scoreBonus = player.final_score > 0 ? Math.floor(player.final_score) : 0;
+            scoreBonus = player.final_score > 0 ? Math.floor(player.final_score / 1000) : 0;
             if (mode === '四麻') {
                 const yonmaRankBonus = { 1: 50, 2: 30, 3: 10, 4: 0 };
                 rankBonus = yonmaRankBonus[player.rank] || 0;
@@ -1509,7 +1510,7 @@ async function sendDiscordNotification(matchData, isTobiOn, isYakitoriOn, ticket
     let scoreDisplay = sorted.map(p => {
         const medal = p.rank === 1 ? '🥇' : p.rank === 2 ? '🥈' : p.rank === 3 ? '🥉' : '🔹';
         const teamInfo = p.team_name ? ` (${p.team_name})` : '';
-        const scoreStr = (p.final_score > 0 ? '+' : '') + p.final_score.toFixed(1);
+        const scoreStr = (p.final_score > 0 ? '+' : '') + p.final_score.toLocaleString();
 
         // ユーザーIDがある場合はメンション形式にする
         const nameDisplay = p.discord_user_id ? `<@${p.discord_user_id}>` : p.account_name;
@@ -1518,7 +1519,7 @@ async function sendDiscordNotification(matchData, isTobiOn, isYakitoriOn, ticket
         let scoreBonus = 0;
         let rankBonus = 0;
         const baseReward = (mode === '三麻') ? 20 : 50;
-        scoreBonus = p.final_score > 0 ? Math.floor(p.final_score) : 0;
+        scoreBonus = p.final_score > 0 ? Math.floor(p.final_score / 1000) : 0;
         if (mode === '四麻') {
             const yonmaRankBonus = { 1: 50, 2: 30, 3: 10, 4: 0 };
             rankBonus = yonmaRankBonus[p.rank] || 0;
