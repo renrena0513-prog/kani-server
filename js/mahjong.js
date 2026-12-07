@@ -243,7 +243,7 @@ function showRanking() {
     // ボタンのスタイル更新 (サブフィルターのみ)
     const subButtons = document.querySelectorAll('#sub-filter-nav .sub-filter-btn');
     const subTypeMap = {
-        'all': 0, 'total_points': 1, 'avg_score': 2, 'max_score': 3, 'match_count': 4, 'win': 5, 'deal': 6, 'skill': 7, 'avg_rank': 8, 'top': 9, 'avoid': 10
+        'all': 0, 'total_points': 1, 'avg_score': 2, 'max_score': 3, 'match_count': 4, 'win': 5, 'deal': 6, 'skill': 7, 'avg_rank': 8, 'top': 9, 'avoid': 10, 'rating': 11
     };
 
     subButtons.forEach(btn => btn.classList.remove('active'));
@@ -295,7 +295,8 @@ function showRanking() {
     const subTitleMap = {
         'all': '合計スコア', 'total_points': '合計得点', 'avg_score': '平均スコア', 'max_score': '最大スコア',
         'match_count': '試合数', 'win': '和了率', 'deal': '放銃率',
-        'skill': 'バランス雀力', 'avg_rank': '平均順位', 'top': 'トップ率', 'avoid': 'ラス回避'
+        'skill': 'バランス雀力', 'avg_rank': '平均順位', 'top': 'トップ率', 'avoid': 'ラス回避',
+        'rating': 'レーティング'
     };
     if (statHeader) {
         statHeader.style.display = ''; // チーム戦でも表示するように
@@ -312,6 +313,27 @@ function showRanking() {
     if (!tableHeaderRow) {
         tableHeaderRow = document.querySelector('.ranking-table thead tr');
         if (tableHeaderRow) tableHeaderRow.id = 'table-header-row';
+    }
+
+    // レーティングランキング専用ルート
+    if (type === 'rating') {
+        const ratingHeader = `
+            <th style="width: 80px;">順位</th>
+            <th>名前</th>
+            <th style="width: 80px;">段位</th>
+            <th style="width: 150px;">レーティング</th>
+            <th style="width: 150px;">最高レーティング</th>
+            <th style="width: 100px;">対局数</th>
+        `;
+        if (tableHeaderRow) tableHeaderRow.innerHTML = ratingHeader;
+        const rkOutHdr = document.getElementById('rank-out-header');
+        if (rkOutHdr) rkOutHdr.innerHTML = ratingHeader;
+        const rkOutSec = document.getElementById('rank-out-section');
+        if (rkOutSec) rkOutSec.style.display = 'none';
+        const podium = document.getElementById('ranking-podium');
+        if (podium) podium.innerHTML = '';
+        renderRatingRanking(filtered);
+        return;
     }
 
     const headerContent = `
@@ -862,4 +884,193 @@ function renderRanking(records, groupKey, type = 'all') {
         if (podiumContainer) podiumContainer.innerHTML = '';
         mainBody.innerHTML = '<tr><td colspan="4" class="text-muted py-4">該当するデータがありません</td></tr>';
     }
+}
+
+// === レーティングシステム ===
+
+const RATING_CONFIG = {
+    INITIAL_RATE: 5000,
+    K_TONPU: 300,
+    K_HANCHAN: 600,
+    DIFF_BASE: 2400,
+    MAX_DIFF_FOR_VALIDITY: 2000,
+    S_YONMA: { 1: 1.0, 2: 0.8, 3: 0.2, 4: 0.0 },
+    S_SANMA: { 1: 1.0, 2: 0.5, 3: 0.0 },
+    MIN_GAMES_FOR_RANKING: 10
+};
+
+const RATING_TIERS = [
+    { name: '十段', threshold: 9000 },
+    { name: '九段', threshold: 8200 },
+    { name: '八段', threshold: 7800 },
+    { name: '七段', threshold: 7400 },
+    { name: '六段', threshold: 7000 },
+    { name: '五段', threshold: 6600 },
+    { name: '四段', threshold: 6200 },
+    { name: '三段', threshold: 5800 },
+    { name: '二段', threshold: 5400 },
+    { name: '初段', threshold: 5000 },
+    { name: '新人', threshold: 0 },
+];
+
+function getRatingTier(displayRate) {
+    for (const tier of RATING_TIERS) {
+        if (displayRate >= tier.threshold) return tier.name;
+    }
+    return '新人';
+}
+
+function calcInternalToDisplay(internalRate) {
+    if (internalRate >= 5000) {
+        return 5000 + (internalRate - 5000) * 2;
+    } else {
+        return 5000 + (internalRate - 5000) * 0.5;
+    }
+}
+
+function calculateRatingsForRecords(records) {
+    const { INITIAL_RATE, K_TONPU, K_HANCHAN, DIFF_BASE, MAX_DIFF_FOR_VALIDITY, S_YONMA, S_SANMA } = RATING_CONFIG;
+
+    const matchGroups = {};
+    records.forEach(r => {
+        if (!r.match_id || !r.discord_user_id || r.discord_user_id === 'null' || !r.rank) return;
+        if (!matchGroups[r.match_id]) matchGroups[r.match_id] = [];
+        matchGroups[r.match_id].push(r);
+    });
+
+    const sortedMatches = Object.entries(matchGroups).sort(([, a], [, b]) => {
+        const tA = a[0].event_datetime ? new Date(a[0].event_datetime).getTime() : 0;
+        const tB = b[0].event_datetime ? new Date(b[0].event_datetime).getTime() : 0;
+        return tA - tB;
+    });
+
+    const playerState = {};
+    const getState = (id) => {
+        if (!playerState[id]) {
+            playerState[id] = { internal_rate: INITIAL_RATE, max_internal_rate: INITIAL_RATE, rated_games: 0 };
+        }
+        return playerState[id];
+    };
+
+    for (const [, players] of sortedMatches) {
+        const isSanma = players[0].mahjong_mode === '三麻';
+        const S_TABLE = isSanma ? S_SANMA : S_YONMA;
+        const K = (players[0].game_type === '東風戦') ? K_TONPU : K_HANCHAN;
+
+        const playerRates = players.map(p => ({
+            id: p.discord_user_id,
+            rank: Number(p.rank),
+            rate: getState(p.discord_user_id).internal_rate
+        }));
+
+        const rateValues = playerRates.map(p => p.rate);
+        if (Math.max(...rateValues) - Math.min(...rateValues) >= MAX_DIFF_FOR_VALIDITY) continue;
+
+        const changes = {};
+        playerRates.forEach(p => { changes[p.id] = { basic: 0, bonus: 0, penalty: 0 }; });
+
+        playerRates.forEach(p => {
+            const S = S_TABLE[p.rank] ?? 0;
+            const opponents = playerRates.filter(op => op.id !== p.id);
+            const E_avg = opponents.reduce((sum, op) => {
+                return sum + 1 / (1 + Math.pow(10, (op.rate - p.rate) / DIFF_BASE));
+            }, 0) / opponents.length;
+            changes[p.id].basic = K * (S - 0.5) + K * 0.7 * (0.5 - E_avg);
+        });
+
+        for (const winner of playerRates) {
+            for (const loser of playerRates) {
+                if (winner.rank < loser.rank && loser.rate > winner.rate) {
+                    const diff = loser.rate - winner.rate;
+                    const b = Math.min(diff * 0.005, 30) * (K / 400);
+                    changes[winner.id].bonus += b;
+                    changes[loser.id].penalty += b;
+                }
+            }
+        }
+
+        playerRates.forEach(p => {
+            const c = changes[p.id];
+            const state = getState(p.id);
+            state.internal_rate += c.basic + c.bonus - c.penalty;
+            state.rated_games++;
+            if (state.internal_rate > state.max_internal_rate) {
+                state.max_internal_rate = state.internal_rate;
+            }
+        });
+    }
+
+    return playerState;
+}
+
+function renderRatingRanking(records) {
+    const { MIN_GAMES_FOR_RANKING } = RATING_CONFIG;
+    const mainBody = document.getElementById('ranking-body');
+
+    if (currentMainFilter === 'team') {
+        mainBody.innerHTML = '<tr><td colspan="6" class="text-muted py-4">チーム戦ではレーティングはありません</td></tr>';
+        return;
+    }
+
+    const indivRecords = records.filter(r => r.match_mode && r.match_mode.startsWith('個人戦'));
+    const ratingState = calculateRatingsForRecords(indivRecords);
+
+    const rankingList = Object.entries(ratingState)
+        .map(([id, s]) => ({
+            discord_user_id: id,
+            display_rate: calcInternalToDisplay(s.internal_rate),
+            max_display_rate: calcInternalToDisplay(s.max_internal_rate),
+            rated_games: s.rated_games
+        }))
+        .filter(p => p.rated_games >= MIN_GAMES_FOR_RANKING)
+        .sort((a, b) => b.display_rate - a.display_rate);
+
+    if (rankingList.length === 0) {
+        mainBody.innerHTML = '<tr><td colspan="6" class="text-muted py-4">該当するデータがありません（レート戦10対局未満）</td></tr>';
+        return;
+    }
+
+    const rows = rankingList.map((p, idx) => {
+        const profile = allProfiles.find(pr => pr.discord_user_id === p.discord_user_id);
+        const displayName = profile?.account_name || p.discord_user_id;
+        const avatarUrl = profile?.avatar_url || '';
+        const canLink = !!profile?.discord_user_id;
+        const linkUrl = canLink ? `../mypage/index.html?user=${p.discord_user_id}` : '#';
+        const linkClass = canLink ? '' : 'pe-none text-dark';
+
+        const badge = profile?.badges;
+        let badgeHtml = '';
+        if (badge) {
+            const isMutant = window.userMutantMap?.[`${p.discord_user_id}_${profile.equipped_badge_id}`];
+            badgeHtml = `<div class="mutant-badge-container mini ${isMutant ? 'active' : ''}">
+                <img src="${badge.image_url}" title="${badge.name}" style="width:24px;height:24px;object-fit:contain;border-radius:4px;">
+                ${MutantBadge.renderShine(isMutant)}</div>`;
+        }
+
+        const avatarHtml = `<div class="d-flex align-items-center gap-2">
+            <div style="width:32px;height:32px;" class="flex-shrink-0">
+                ${avatarUrl ? `<img src="${avatarUrl}" alt="${displayName}" class="rounded-circle" style="width:32px;height:32px;object-fit:cover;">` : ''}
+            </div>${badgeHtml}</div>`;
+
+        const tier = getRatingTier(p.display_rate);
+        const rateStr = Math.round(p.display_rate).toLocaleString();
+        const maxRateStr = Math.round(p.max_display_rate).toLocaleString();
+        const rateColor = p.display_rate >= 7000 ? 'var(--gold)' : (p.display_rate >= 6000 ? '#0d6efd' : 'inherit');
+
+        return `<tr id="rank-player-${p.discord_user_id}">
+            <td>${idx + 1}</td>
+            <td class="ps-4 text-start">
+                <a href="${linkUrl}" class="text-decoration-none d-flex align-items-center justify-content-start gap-2 ${linkClass}">
+                    ${avatarHtml}
+                    <span class="${canLink ? 'hover-underline' : ''} fw-bold">${displayName}</span>
+                </a>
+            </td>
+            <td><span class="badge bg-secondary">${tier}</span></td>
+            <td class="fw-bold" style="font-size:1.1rem;color:${rateColor};">${rateStr}</td>
+            <td class="text-muted">${maxRateStr}</td>
+            <td>${p.rated_games}</td>
+        </tr>`;
+    }).join('');
+
+    mainBody.innerHTML = rows;
 }
