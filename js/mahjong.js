@@ -1006,8 +1006,7 @@ function renderRatingRanking(records) {
         return;
     }
 
-    const indivRecords = records.filter(r => r.match_mode && r.match_mode.startsWith('個人戦'));
-    const ratingState = calculateRatingsForRecords(indivRecords);
+    const ratingState = calculateRatingsForRecords(records);
 
     const rankingList = Object.entries(ratingState)
         .map(([id, s]) => ({
