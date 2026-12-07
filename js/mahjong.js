@@ -894,11 +894,10 @@ function renderRanking(records, groupKey, type = 'all') {
 // === レーティングシステム ===
 
 const RATING_CONFIG = {
-    INITIAL_RATE: 3000,
-    K_TONPU: 600,
-    K_HANCHAN: 1200,
+    INITIAL_RATE: 5000,
+    K_TONPU: 300,
+    K_HANCHAN: 600,
     DIFF_BASE: 2400,
-    MAX_DIFF_FOR_VALIDITY: 3000,
     S_YONMA: { 1: 1.0, 2: 0.8, 3: 0.2, 4: 0.0 },
     S_SANMA: { 1: 1.0, 2: 0.5, 3: 0.0 },
     MIN_GAMES_FOR_RANKING: 10
@@ -926,11 +925,15 @@ function getRatingTier(displayRate) {
 }
 
 function calcInternalToDisplay(internalRate) {
-    return internalRate;
+    if (internalRate >= 5000) {
+        return 5000 + (internalRate - 5000) * 3;
+    } else {
+        return 5000 + (internalRate - 5000) * 0.5;
+    }
 }
 
 function calculateRatingsForRecords(records) {
-    const { INITIAL_RATE, K_TONPU, K_HANCHAN, DIFF_BASE, MAX_DIFF_FOR_VALIDITY, S_YONMA, S_SANMA } = RATING_CONFIG;
+    const { INITIAL_RATE, K_TONPU, K_HANCHAN, DIFF_BASE, S_YONMA, S_SANMA } = RATING_CONFIG;
 
     const matchGroups = {};
     records.forEach(r => {
@@ -965,7 +968,8 @@ function calculateRatingsForRecords(records) {
         }));
 
         const rateValues = playerRates.map(p => p.rate);
-        if (Math.max(...rateValues) - Math.min(...rateValues) >= MAX_DIFF_FOR_VALIDITY) continue;
+        const maxDiff = Math.max(...rateValues) - Math.min(...rateValues);
+        const modifier = maxDiff < 1000 ? 1.0 : maxDiff < 2000 ? 0.75 : maxDiff < 3000 ? 0.5 : 0.25;
 
         const changes = {};
         playerRates.forEach(p => { changes[p.id] = { basic: 0, bonus: 0, penalty: 0 }; });
@@ -993,13 +997,7 @@ function calculateRatingsForRecords(records) {
         playerRates.forEach(p => {
             const c = changes[p.id];
             const state = getState(p.id);
-            let delta = c.basic + c.bonus - c.penalty;
-            if (state.internal_rate < 4000) {
-                delta = Math.max(delta, 0);
-            } else if (state.internal_rate < 5000) {
-                const isLast = p.rank === playerRates.length;
-                delta = isLast ? Math.max(delta, -30) : Math.max(delta, 0);
-            }
+            const delta = (c.basic + c.bonus - c.penalty) * modifier;
             state.internal_rate += delta;
             state.rated_games++;
             if (state.internal_rate > state.max_internal_rate) {
@@ -1020,8 +1018,8 @@ function renderRatingRanking(records) {
         return;
     }
 
-    const teamRecords = records.filter(r => r.match_mode === 'チーム戦');
-    const ratingState = calculateRatingsForRecords(teamRecords);
+    const indivRecords = records.filter(r => r.match_mode && r.match_mode.startsWith('個人戦'));
+    const ratingState = calculateRatingsForRecords(indivRecords);
 
     const rankingList = Object.entries(ratingState)
         .map(([id, s]) => ({
