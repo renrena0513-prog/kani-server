@@ -319,9 +319,9 @@ function showRanking() {
     if (type === 'rating') {
         const ratingHeader = `
             <th style="width: 80px;">順位</th>
-            <th>名前</th>
+            <th id="name-header">名前</th>
             <th style="width: 80px;">段位</th>
-            <th style="width: 150px;">レーティング</th>
+            <th id="stat-header" style="width: 150px;">レーティング</th>
             <th style="width: 150px;">最高レーティング</th>
             <th style="width: 100px;">対局数</th>
         `;
@@ -338,8 +338,8 @@ function showRanking() {
 
     const headerContent = `
             <th style="width: 80px;">順位</th>
-            <th id="name-header">${nameHeader.textContent}</th>
-            <th id="stat-header" style="width: 180px;">${statHeader.textContent}</th>
+            <th id="name-header">${nameHeader?.textContent || '名前'}</th>
+            <th id="stat-header" style="width: 180px;">${statHeader?.textContent || '合計スコア'}</th>
             ${type === 'max_score' ? '' : '<th style="width: 120px;">24時間比</th>'}
             <th style="width: 120px;">${type === 'match_count' ? '局数' : '試合数'}</th>
         `;
