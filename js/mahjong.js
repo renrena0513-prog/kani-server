@@ -894,11 +894,11 @@ function renderRanking(records, groupKey, type = 'all') {
 // === レーティングシステム ===
 
 const RATING_CONFIG = {
-    INITIAL_RATE: 5000,
+    INITIAL_RATE: 3000,
     K_TONPU: 300,
     K_HANCHAN: 600,
     DIFF_BASE: 2400,
-    MAX_DIFF_FOR_VALIDITY: 2000,
+    MAX_DIFF_FOR_VALIDITY: 3000,
     S_YONMA: { 1: 1.0, 2: 0.8, 3: 0.2, 4: 0.0 },
     S_SANMA: { 1: 1.0, 2: 0.5, 3: 0.0 },
     MIN_GAMES_FOR_RANKING: 10
@@ -926,11 +926,7 @@ function getRatingTier(displayRate) {
 }
 
 function calcInternalToDisplay(internalRate) {
-    if (internalRate >= 5000) {
-        return 5000 + (internalRate - 5000) * 2;
-    } else {
-        return 5000 + (internalRate - 5000) * 0.5;
-    }
+    return internalRate;
 }
 
 function calculateRatingsForRecords(records) {
@@ -975,12 +971,13 @@ function calculateRatingsForRecords(records) {
         playerRates.forEach(p => { changes[p.id] = { basic: 0, bonus: 0, penalty: 0 }; });
 
         playerRates.forEach(p => {
+            const kMult = p.rate < 4000 ? 2.0 : p.rate < 5000 ? 1.3 : 1.0;
             const S = S_TABLE[p.rank] ?? 0;
             const opponents = playerRates.filter(op => op.id !== p.id);
             const E_avg = opponents.reduce((sum, op) => {
                 return sum + 1 / (1 + Math.pow(10, (op.rate - p.rate) / DIFF_BASE));
             }, 0) / opponents.length;
-            changes[p.id].basic = K * 0.3 * (S - 0.5) + K * 0.7 * (0.5 - E_avg);
+            changes[p.id].basic = kMult * K * 0.3 * (S - 0.5) + kMult * K * 0.7 * (0.5 - E_avg);
         });
 
         for (const winner of playerRates) {
@@ -1017,7 +1014,8 @@ function renderRatingRanking(records) {
         return;
     }
 
-    const ratingState = calculateRatingsForRecords(records);
+    const teamRecords = records.filter(r => r.match_mode === 'チーム戦');
+    const ratingState = calculateRatingsForRecords(teamRecords);
 
     const rankingList = Object.entries(ratingState)
         .map(([id, s]) => ({
