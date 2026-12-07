@@ -997,6 +997,7 @@ async function submitScores() {
     const mode = document.getElementById('form-mode').value;
     const match = document.getElementById('form-match').value;
     const tournament = document.getElementById('form-tournament').value;
+    const gameType = document.getElementById('form-game-type')?.value || null;
     const hands = Number(document.getElementById('form-hands').value);
 
     const targetCount = mode === '三麻' ? 3 : 4;
@@ -1280,6 +1281,7 @@ async function submitScores() {
         tournament_type: tournament,
         mahjong_mode: mode,
         match_mode: match,
+        game_type: gameType,
         team_name: player.team_name,
         rank: player.rank,
         raw_points: player.raw_points,

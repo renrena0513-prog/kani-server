@@ -47,7 +47,7 @@ async function fetchData() {
         // 新データにも tournament_type を保障（初期データ等で抜けている場合のため）
         const taggedCurrentData = (allCurrentData || []).map(r => ({
             ...r,
-            tournament_type: r.tournament_type || '第二回麻雀大会'
+            tournament_type: r.tournament_type || '第三回麻雀大会'
         }));
 
         // 過去データに tournament_type を付与（タグ付けされていない場合）
@@ -62,7 +62,7 @@ async function fetchData() {
         allRecords = [...taggedCurrentData, ...taggedLegacyData];
 
         console.log('📊 取得したレコード数:', allRecords.length);
-        console.log('第二回（match_results）:', taggedCurrentData.length);
+        console.log('第二回・第三回（match_results）:', taggedCurrentData.length);
         console.log('第一回（tournament_player_stats_snapshot）:', taggedLegacyData.length);
 
         renderTournamentButtons();
@@ -149,7 +149,7 @@ function renderTournamentButtons() {
     if (!container) return;
 
     // ユニークな大会名を取得。順序を制御したい場合は手動で定義するか、日付等でソートする
-    const tournaments = ['第二回麻雀大会', '第一回麻雀大会']; // 明示的に並びを固定
+    const tournaments = ['第三回麻雀大会', '第二回麻雀大会', '第一回麻雀大会']; // 明示的に並びを固定
     // もしデータから自動取得する場合は:
     // const types = [...new Set(allRecords.map(r => r.tournament_type))].filter(t => t);
 
@@ -176,12 +176,12 @@ function renderMainFilters() {
     if (!container) return;
 
     let filters = [];
-    if (currentTournament === '第一回麻雀大会') {
+    if (currentTournament === '第一回麻雀大会' || currentTournament === '第三回麻雀大会') {
+        // 三麻なし
         filters = [
             { id: 'team', label: 'チーム戦' },
             { id: 'individual_yonma', label: '個人戦（四麻）' }
         ];
-        // 第一回で現在のフィルタが不正な場合はデフォルトへ
         if (currentMainFilter !== 'team' && currentMainFilter !== 'individual_yonma') {
             currentMainFilter = 'individual_yonma';
         }

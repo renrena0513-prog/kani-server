@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>スコア記録 | 第二回麻雀大会</title>
+    <title>スコア記録 | 第三回麻雀大会</title>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -468,20 +468,27 @@
             <div class="row g-3">
                 <div class="col-md-3">
                     <label class="form-label">大会名</label>
-                    <div class="fw-bold fs-5 text-dark py-2">期間外</div>
-                    <input type="hidden" id="form-tournament" value="期間外">
+                    <div class="fw-bold fs-5 text-dark py-2">第三回麻雀大会</div>
+                    <input type="hidden" id="form-tournament" value="第三回麻雀大会">
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">試合種別</label>
-                    <select id="form-mode" class="form-select" onchange="changePlayerCount()">
-                        <option value="四麻" selected>四麻</option>
-                        <option value="三麻">三麻</option>
-                    </select>
+                    <div class="fw-bold fs-5 text-dark py-2">四麻</div>
+                    <input type="hidden" id="form-mode" value="四麻">
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">試合形式</label>
-                    <div class="fw-bold fs-5 text-dark py-2">個人戦（期間外）</div>
-                    <input type="hidden" id="form-match" value="個人戦（期間外）">
+                    <select id="form-match" class="form-select" onchange="changeMatchMode()">
+                        <option value="チーム戦" selected>チーム戦</option>
+                        <option value="個人戦">個人戦</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">ゲームタイプ</label>
+                    <select id="form-game-type" class="form-select">
+                        <option value="東風戦" selected>東風戦</option>
+                        <option value="半荘戦">半荘戦</option>
+                    </select>
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">対局数</label>
