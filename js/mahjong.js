@@ -895,8 +895,8 @@ function renderRanking(records, groupKey, type = 'all') {
 
 const RATING_CONFIG = {
     INITIAL_RATE: 3000,
-    K_TONPU: 300,
-    K_HANCHAN: 600,
+    K_TONPU: 600,
+    K_HANCHAN: 1200,
     DIFF_BASE: 2400,
     MAX_DIFF_FOR_VALIDITY: 3000,
     S_YONMA: { 1: 1.0, 2: 0.8, 3: 0.2, 4: 0.0 },
