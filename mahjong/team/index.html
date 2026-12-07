@@ -772,6 +772,15 @@
                 <h4 class="mb-3">🧮 チーム統計</h4>
                 <div class="team-log-filters mb-3">
                     <div class="mahjong-filter-group">
+                        <label class="filter-label-mini">🏆 大会</label>
+                        <select id="team-stats-tournament-filter" class="mahjong-filter-select">
+                            <option value="第三回麻雀大会" selected>第三回</option>
+                            <option value="第二回麻雀大会">第二回</option>
+                            <option value="第一回麻雀大会">第一回</option>
+                            <option value="all">全大会</option>
+                        </select>
+                    </div>
+                    <div class="mahjong-filter-group">
                         <label class="filter-label-mini">👤 メンバー</label>
                         <div class="custom-dropdown-container">
                             <input type="hidden" id="team-stats-member-filter" value="all">
@@ -785,7 +794,7 @@
                             <div class="custom-dropdown-list" id="team-stats-member-menu"></div>
                         </div>
                     </div>
-                    <div class="mahjong-filter-group">
+                    <div class="mahjong-filter-group" id="mode-filter-group">
                         <label class="filter-label-mini">🀄 試合形式</label>
                         <select id="team-stats-mode-filter" class="mahjong-filter-select">
                             <option value="all">すべて</option>
@@ -1456,7 +1465,15 @@
             applyTeamStatsFilter();
             await renderTeamRanks();
 
-            // メンバー別にスコアを集計
+            // メンバー別にスコアを集計（第三回デフォルト）
+            renderMemberScores(results, '第三回麻雀大会');
+        }
+
+        async function renderMemberScores(results, tournamentFilter) {
+            const filtered = tournamentFilter !== 'all'
+                ? results.filter(r => (r.tournament_type || '') === tournamentFilter)
+                : results;
+
             const memberScores = {};
             teamMembers.forEach(m => {
                 memberScores[m.discord_user_id] = {
@@ -1478,7 +1495,7 @@
                 return (nowTs - ts) < (24 * 60 * 60 * 1000);
             };
 
-            results.forEach(r => {
+            filtered.forEach(r => {
                 if (memberScores[r.discord_user_id]) {
                     const score = Number(r.final_score || r.score || 0);
                     memberScores[r.discord_user_id].totalScore += score;
@@ -1744,6 +1761,11 @@
                 modeSelect.dataset.bound = 'true';
                 modeSelect.addEventListener('change', () => applyTeamStatsFilter());
             }
+            const tournamentSelect = document.getElementById('team-stats-tournament-filter');
+            if (tournamentSelect && !tournamentSelect.dataset.bound) {
+                tournamentSelect.dataset.bound = 'true';
+                tournamentSelect.addEventListener('change', () => applyTeamStatsFilter());
+            }
         }
 
         function getCurrentTeamFilters() {
@@ -1751,34 +1773,51 @@
             const memberId = select ? select.value : 'all';
             const modeSelect = document.getElementById('team-stats-mode-filter');
             const mode = modeSelect ? modeSelect.value : 'all';
-            return { memberId, mode };
+            const tournamentSelect = document.getElementById('team-stats-tournament-filter');
+            const tournament = tournamentSelect ? tournamentSelect.value : '第三回麻雀大会';
+            return { memberId, mode, tournament };
         }
 
         function applyTeamStatsFilter() {
-            const { memberId, mode } = getCurrentTeamFilters();
+            const { memberId, mode, tournament } = getCurrentTeamFilters();
             let target = teamStatsRecords || [];
+            if (tournament && tournament !== 'all') {
+                target = target.filter(r => (r.tournament_type || '') === tournament);
+            }
             if (memberId && memberId !== 'all') {
                 target = target.filter(r => r.discord_user_id === memberId);
             }
             if (mode && mode !== 'all') {
                 target = target.filter(r => (r.mahjong_mode || '') === mode);
             }
+            // 第三回は三麻なし → 試合形式フィルターの三麻オプションを制御
+            const modeSelect = document.getElementById('team-stats-mode-filter');
+            const sanmaOpt = modeSelect?.querySelector('option[value="三麻"]');
+            if (sanmaOpt) sanmaOpt.style.display = (tournament === '第三回麻雀大会') ? 'none' : '';
+            if (tournament === '第三回麻雀大会' && modeSelect?.value === '三麻') modeSelect.value = 'all';
+
             const stats = calculateTeamAggregate(target);
             renderTeamStats(stats);
 
-            const matchupList = calculateTeamMatchupFiltered(teamLogPlayers, myTeam?.team_name || '', memberId, mode);
+            const matchupList = calculateTeamMatchupFiltered(teamLogPlayers, myTeam?.team_name || '', memberId, mode, tournament);
             renderTeamMatchups(matchupList);
 
             teamLogPage = 1;
-            applyTeamLogFilters(memberId, mode);
+            applyTeamLogFilters(memberId, mode, tournament);
+
+            // メンバースコアランキングも大会フィルターに連動
+            if (teamStatsRecords.length > 0) {
+                renderMemberScores(teamStatsRecords, tournament);
+            }
         }
 
-        function calculateTeamMatchupFiltered(players, myTeamName, memberId, mode) {
+        function calculateTeamMatchupFiltered(players, myTeamName, memberId, mode, tournament) {
             const matchMap = {};
             const memberMatchSet = new Set();
 
             players.forEach(p => {
                 if (!p.match_id) return;
+                if (tournament && tournament !== 'all' && (p.tournament_type || '') !== tournament) return;
                 if (mode && mode !== 'all' && (p.mahjong_mode || '') !== mode) return;
                 if (memberId && memberId !== 'all' && p.discord_user_id === memberId) {
                     memberMatchSet.add(p.match_id);
@@ -1857,11 +1896,15 @@
         }
 
 
-        function applyTeamLogFilters(memberId = null, mode = null) {
+        function applyTeamLogFilters(memberId = null, mode = null, tournament = null) {
             const current = getCurrentTeamFilters();
             const targetMember = memberId ?? current.memberId ?? 'all';
             const targetMode = mode ?? current.mode ?? 'all';
+            const targetTournament = tournament ?? current.tournament ?? '第三回麻雀大会';
             let filtered = teamLogMatches.slice();
+            if (targetTournament && targetTournament !== 'all') {
+                filtered = filtered.filter(m => m.players.some(p => (p.tournament_type || '') === targetTournament));
+            }
             if (targetMember && targetMember !== 'all') {
                 filtered = filtered.filter(m => m.players.some(p => p.discord_user_id === targetMember));
             }
