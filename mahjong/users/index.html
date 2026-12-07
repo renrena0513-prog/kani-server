@@ -418,44 +418,58 @@
             container.innerHTML = '<div class="text-center py-3"><div class="spinner-border spinner-border-sm"></div> 読み込み中...</div>';
             document.querySelector('.team-section')?.style && (document.querySelector('.team-section').style.display = 'none');
 
-            const { data: matchData, error } = await supabaseClient
+            // 全レコード取得（チームあり・なし含む）
+            const { data: allMatchData, error } = await supabaseClient
                 .from('match_results')
                 .select('discord_user_id, account_name, team_name')
-                .eq('tournament_type', tournamentType)
-                .not('team_name', 'is', null)
-                .neq('team_name', '');
+                .eq('tournament_type', tournamentType);
 
-            if (error || !matchData || matchData.length === 0) {
+            if (error || !allMatchData || allMatchData.length === 0) {
                 container.innerHTML = '<p class="text-muted text-center py-4">この大会のデータはありません</p>';
                 return;
             }
 
-            // プレイヤーごとにチーム名を集約（最も多く登場したチームを採用）
+            // チームあり / なし に分割
+            const teamRecords = allMatchData.filter(r => r.team_name && r.team_name.trim() !== '');
+            const noTeamRecords = allMatchData.filter(r => !r.team_name || r.team_name.trim() === '');
+
+            // discord_user_id が null の場合は account_name をキーにする
             const playerTeamCount = {};
-            matchData.forEach(r => {
-                const key = r.discord_user_id;
-                if (!playerTeamCount[key]) playerTeamCount[key] = { name: r.account_name, teams: {} };
+            teamRecords.forEach(r => {
+                const key = r.discord_user_id || ('name:' + r.account_name);
+                if (!key) return;
+                if (!playerTeamCount[key]) playerTeamCount[key] = { name: r.account_name, discord_id: r.discord_user_id, teams: {} };
                 playerTeamCount[key].teams[r.team_name] = (playerTeamCount[key].teams[r.team_name] || 0) + 1;
             });
-            const playerTeamMap = {};
-            Object.entries(playerTeamCount).forEach(([id, v]) => {
+
+            // チーム別グループ化（各プレイヤーの最多チームを採用）
+            const teamGroups = {};
+            Object.values(playerTeamCount).forEach(v => {
                 const topTeam = Object.entries(v.teams).sort((a, b) => b[1] - a[1])[0][0];
-                playerTeamMap[id] = topTeam;
+                if (!teamGroups[topTeam]) teamGroups[topTeam] = [];
+                const profile = v.discord_id
+                    ? allProfiles.find(p => p.discord_user_id === v.discord_id)
+                    : allProfiles.find(p => p.account_name === v.name);
+                teamGroups[topTeam].push(profile || { discord_user_id: v.discord_id, account_name: v.name });
             });
 
-            // チーム別にグループ化
-            const teamGroups = {};
-            Object.entries(playerTeamMap).forEach(([id, teamName]) => {
-                if (!teamGroups[teamName]) teamGroups[teamName] = [];
-                const profile = allProfiles.find(p => p.discord_user_id === id);
-                teamGroups[teamName].push(profile || { discord_user_id: id, account_name: playerTeamCount[id]?.name || id });
+            // 未所属：チームレコードに登場しないプレイヤー
+            const teamPlayerKeys = new Set(Object.keys(playerTeamCount));
+            const noTeamMap = {};
+            noTeamRecords.forEach(r => {
+                const key = r.discord_user_id || ('name:' + r.account_name);
+                if (!key || teamPlayerKeys.has(key)) return;
+                noTeamMap[key] = { discord_id: r.discord_user_id, name: r.account_name };
             });
+            const unaffiliatedPlayers = Object.values(noTeamMap).map(({ discord_id, name }) =>
+                (discord_id ? allProfiles.find(p => p.discord_user_id === discord_id) : allProfiles.find(p => p.account_name === name))
+                || { discord_user_id: discord_id, account_name: name }
+            );
 
             const accordionId = 'historicalAccordion';
             let html = `<div class="accordion" id="${accordionId}">`;
             Object.entries(teamGroups).sort(([a], [b]) => a.localeCompare(b, 'ja')).forEach(([teamName, members], idx) => {
                 const collapseId = `collapseHist${idx}`;
-                // チームロゴ取得
                 const teamData = allTeams.find(t => t.team_name === teamName);
                 let logoHtml = '<span class="team-icon">🏅</span>';
                 if (teamData?.logo_badge?.image_url) {
@@ -481,6 +495,30 @@
                         </div>
                     </div>`;
             });
+
+            // 未所属セクション
+            if (unaffiliatedPlayers.length > 0) {
+                html += `
+                    <div class="accordion-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseHistUnaffiliated">
+                                <div class="d-flex align-items-center">
+                                    <span class="team-icon">🚫</span>
+                                    <span class="fw-bold fs-5">未所属</span>
+                                    <span class="badge bg-secondary ms-3 rounded-pill">${unaffiliatedPlayers.length}名</span>
+                                </div>
+                            </button>
+                        </h2>
+                        <div id="collapseHistUnaffiliated" class="accordion-collapse collapse">
+                            <div class="accordion-body">
+                                <div class="team-members">
+                                    ${unaffiliatedPlayers.map(user => createUserCard(user)).join('')}
+                                </div>
+                            </div>
+                        </div>
+                    </div>`;
+            }
+
             html += '</div>';
             container.innerHTML = html;
         }
