@@ -972,7 +972,7 @@ function calculateRatingsForRecords(records) {
         const modifier = maxDiff < 1000 ? 1.0 : maxDiff < 2000 ? 0.75 : maxDiff < 3000 ? 0.5 : 0.25;
 
         const changes = {};
-        playerRates.forEach(p => { changes[p.id] = { basic: 0, bonus: 0, penalty: 0 }; });
+        playerRates.forEach(p => { changes[p.id] = 0; });
 
         playerRates.forEach(p => {
             const S = S_TABLE[p.rank] ?? 0;
@@ -980,24 +980,12 @@ function calculateRatingsForRecords(records) {
             const E_avg = opponents.reduce((sum, op) => {
                 return sum + 1 / (1 + Math.pow(10, (op.rate - p.rate) / DIFF_BASE));
             }, 0) / opponents.length;
-            changes[p.id].basic = K * (S - E_avg);
+            changes[p.id] = K * (S - E_avg);
         });
 
-        for (const winner of playerRates) {
-            for (const loser of playerRates) {
-                if (winner.rank < loser.rank && loser.rate > winner.rate) {
-                    const diff = loser.rate - winner.rate;
-                    const b = Math.min(diff * 0.005, 30) * (K / 400);
-                    changes[winner.id].bonus += b;
-                    changes[loser.id].penalty += b;
-                }
-            }
-        }
-
         playerRates.forEach(p => {
-            const c = changes[p.id];
             const state = getState(p.id);
-            const delta = (c.basic + c.bonus - c.penalty) * modifier;
+            const delta = changes[p.id] * modifier;
             state.internal_rate += delta;
             state.rated_games++;
             if (state.internal_rate > state.max_internal_rate) {
