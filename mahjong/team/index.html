@@ -678,6 +678,12 @@
             margin-bottom: 12px;
         }
 
+        .team-icon-round { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; border: 3px solid var(--gold); box-shadow: 0 4px 12px rgba(0,0,0,0.15); flex-shrink: 0; }
+        .team-icon-placeholder { width: 72px; height: 72px; border-radius: 50%; border: 3px dashed rgba(45,138,94,0.5); display: flex; align-items: center; justify-content: center; font-size: 2rem; flex-shrink: 0; }
+        .icon-upload-box { border: 2px dashed #ccc; border-radius: 12px; padding: 20px; text-align: center; cursor: pointer; color: #666; transition: all 0.2s; }
+        .icon-upload-box:hover { border-color: var(--deep-green); background: rgba(45,138,94,0.05); }
+        .icon-preview-img { width: 100px; height: 100px; border-radius: 50%; object-fit: cover; border: 3px solid var(--gold); display: none; }
+
     </style>
 </head>
 
@@ -769,7 +775,16 @@
         <!-- チームメンバー表示 -->
         <div id="team-content" style="display: none;">
             <div class="content-card">
-                <h2 id="team-name-header" class="section-title">🏅 チーム名</h2>
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    <div id="team-icon-wrap">
+                        <div class="team-icon-placeholder" id="team-icon-placeholder">🏅</div>
+                        <img id="team-icon-img" class="team-icon-round" src="" alt="チームアイコン" style="display:none;">
+                    </div>
+                    <div>
+                        <h2 id="team-name-header" class="section-title mb-1"></h2>
+                        <button id="icon-set-btn" class="btn btn-sm btn-outline-secondary" style="display:none;" data-bs-toggle="modal" data-bs-target="#iconModal">🖼️ アイコンを設定</button>
+                    </div>
+                </div>
 
                 <!-- 加入申請セクション（管理者のみ） -->
                 <div id="join-requests-section" style="display: none;">
@@ -989,6 +1004,48 @@
         </div>
     </div>
 
+    <!-- チームアイコン設定モーダル -->
+    <div class="modal fade" id="iconModal" tabindex="-1">
+        <div class="modal-dialog"><div class="modal-content">
+            <div class="modal-header" style="background: var(--deep-green); color: white;">
+                <h5 class="modal-title">🖼️ チームアイコンを設定</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label fw-bold">バッジ名 <span class="text-danger">*</span> <span class="text-muted small">（【】は自動でつきます）</span></label>
+                    <div class="input-group">
+                        <span class="input-group-text">【</span>
+                        <input type="text" class="form-control" id="icon-badge-name" placeholder="例：チーム名" maxlength="30">
+                        <span class="input-group-text">】</span>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">説明文</label>
+                    <textarea class="form-control" id="icon-badge-desc" rows="2" placeholder="バッジの説明文"></textarea>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">画像 <span class="text-danger">*</span> <span class="text-muted small">（WebPのみ・100KB以内）</span></label>
+                    <div class="icon-upload-box" id="icon-upload-box" onclick="document.getElementById('icon-file-input').click()">
+                        <div id="icon-upload-prompt">
+                            <div style="font-size:2rem;">🖼️</div>
+                            <div class="mt-1">クリックして画像を選択</div>
+                        </div>
+                        <img id="icon-preview-img" class="icon-preview-img" alt="プレビュー">
+                        <div id="icon-file-name" class="text-muted small mt-1" style="display:none;"></div>
+                    </div>
+                    <input type="file" id="icon-file-input" accept="image/webp" style="display:none;" onchange="onIconFileSelect(event)">
+                    <div id="icon-file-error" class="text-danger small mt-1" style="display:none;"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">キャンセル</button>
+                <button type="button" class="btn btn-outline-danger btn-sm me-auto" id="remove-icon-btn" onclick="removeTeamIcon()" style="display:none;">削除</button>
+                <button type="button" class="btn btn-success" id="confirmIconBtn" onclick="saveTeamIcon()">設定する</button>
+            </div>
+        </div></div>
+    </div>
+
     <!-- チーム作成モーダル -->
     <div class="modal fade" id="createTeamModal" tabindex="-1">
         <div class="modal-dialog">
@@ -1127,6 +1184,7 @@
         let selectedNewLeader = null;
         let effectiveDiscordId = null;
         let myRandomRequest = null;
+        let iconFileSelected = null;
 
         document.addEventListener('DOMContentLoaded', initTeamPage);
 
@@ -1188,15 +1246,19 @@
         }
 
         async function renderTeamContent() {
-            const logoUrl = (myTeam.logo_badge && myTeam.logo_badge.image_url) ? myTeam.logo_badge.image_url : null;
-            const logoHtml = logoUrl
-                ? `<img src="${logoUrl}" style="width: 32px; height: 32px; object-fit: contain; margin-right: 8px;">`
-                : '🏅 ';
+            document.getElementById('team-name-header').textContent = myTeam.team_name;
 
-            const headerEl = document.getElementById('team-name-header');
-            headerEl.innerHTML = ``; // Clear first
-            headerEl.insertAdjacentHTML('beforeend', logoHtml);
-            headerEl.insertAdjacentText('beforeend', myTeam.team_name);
+            // チームアイコン表示
+            const logoUrl = (myTeam.logo_badge && myTeam.logo_badge.image_url) ? myTeam.logo_badge.image_url : null;
+            if (logoUrl) {
+                document.getElementById('team-icon-img').src = logoUrl;
+                document.getElementById('team-icon-img').style.display = '';
+                document.getElementById('team-icon-placeholder').style.display = 'none';
+            }
+            if (isTeamAdmin) {
+                document.getElementById('icon-set-btn').style.display = '';
+                if (logoUrl) document.getElementById('remove-icon-btn').style.display = '';
+            }
 
             // 管理者の場合
             if (isTeamAdmin) {
@@ -1526,6 +1588,102 @@
                 console.error('拒否エラー:', err);
                 alert('エラーが発生しました');
             }
+        }
+
+        function onIconFileSelect(event) {
+            const file = event.target.files[0];
+            const errEl = document.getElementById('icon-file-error');
+            errEl.style.display = 'none';
+            if (!file) return;
+            if (file.type !== 'image/webp') {
+                errEl.textContent = 'WebP形式の画像のみアップロードできます';
+                errEl.style.display = '';
+                return;
+            }
+            if (file.size > 100 * 1024) {
+                errEl.textContent = '100KB以内の画像を選択してください';
+                errEl.style.display = '';
+                return;
+            }
+            iconFileSelected = file;
+            const preview = document.getElementById('icon-preview-img');
+            preview.src = URL.createObjectURL(file);
+            preview.style.display = '';
+            document.getElementById('icon-upload-prompt').style.display = 'none';
+            const fname = document.getElementById('icon-file-name');
+            fname.style.display = '';
+            fname.textContent = file.name + ` (${(file.size/1024).toFixed(1)}KB)`;
+        }
+
+        async function saveTeamIcon() {
+            const errEl = document.getElementById('icon-file-error');
+            errEl.style.display = 'none';
+            const badgeName = document.getElementById('icon-badge-name').value.trim();
+            const badgeDesc = document.getElementById('icon-badge-desc').value.trim();
+            if (!badgeName) { errEl.textContent = 'バッジ名を入力してください'; errEl.style.display = ''; return; }
+            if (!iconFileSelected) { errEl.textContent = '画像を選択してください'; errEl.style.display = ''; return; }
+
+            const btn = document.getElementById('confirmIconBtn');
+            btn.disabled = true; btn.textContent = '保存中...';
+            try {
+                const ext = iconFileSelected.name.split('.').pop();
+                const fileName = `team_${Math.random().toString(36).substring(2)}.${ext}`;
+                await supabaseClient.storage.from('badges').upload(fileName, iconFileSelected, { contentType: iconFileSelected.type || 'image/webp' });
+                const { data: urlData } = supabaseClient.storage.from('badges').getPublicUrl(fileName);
+                const imageUrl = urlData.publicUrl;
+
+                const badgeFields = {
+                    name: `【${badgeName}】`,
+                    description: badgeDesc || null,
+                    image_url: imageUrl,
+                    price: 0,
+                    is_shop_listed: false,
+                    fixed_rarity_name: 'Unknown',
+                    sales_type: '限定品',
+                    label: '第三回麻雀大会',
+                    requirements: `第三回麻雀大会にチーム「${myTeam.team_name}」の一員として参加する。`,
+                    remaining_count: null,
+                    is_gacha_eligible: null,
+                };
+
+                let badgeId = myTeam.logo_badge_id || null;
+                if (badgeId) {
+                    const { error: bErr } = await supabaseClient.from('badges').update(badgeFields).eq('id', badgeId);
+                    if (bErr) throw bErr;
+                } else {
+                    const { data: maxRow } = await supabaseClient.from('badges')
+                        .select('sort_order').gte('sort_order', 23000).lt('sort_order', 24000)
+                        .order('sort_order', { ascending: false }).limit(1).maybeSingle();
+                    const newSortOrder = maxRow ? maxRow.sort_order + 1 : 23000;
+                    const { data: nb, error: bErr } = await supabaseClient.from('badges')
+                        .insert([{ ...badgeFields, sort_order: newSortOrder }]).select('id').single();
+                    if (bErr) throw bErr;
+                    badgeId = nb.id;
+                    await supabaseClient.from('teams').update({ logo_badge_id: badgeId }).eq('id', myTeam.id);
+                }
+                for (const m of teamMembers) {
+                    if (!m.discord_user_id) continue;
+                    const { data: exist } = await supabaseClient.from('user_badges_new')
+                        .select('uuid').eq('user_id', m.discord_user_id).eq('badge_id', badgeId).limit(1);
+                    if (!exist || exist.length === 0) {
+                        await supabaseClient.from('user_badges_new').insert([{ user_id: m.discord_user_id, badge_id: badgeId, purchased_price: 0 }]);
+                    }
+                }
+                bootstrap.Modal.getInstance(document.getElementById('iconModal')).hide();
+                location.reload();
+            } catch(e) {
+                errEl.textContent = 'エラー: ' + e.message;
+                errEl.style.display = '';
+            } finally {
+                btn.disabled = false; btn.textContent = '設定する';
+            }
+        }
+
+        async function removeTeamIcon() {
+            if (!confirm('チームアイコンを削除しますか？')) return;
+            await supabaseClient.from('teams').update({ logo_badge_id: null }).eq('id', myTeam.id);
+            bootstrap.Modal.getInstance(document.getElementById('iconModal')).hide();
+            location.reload();
         }
 
         async function dissolveTeam() {
