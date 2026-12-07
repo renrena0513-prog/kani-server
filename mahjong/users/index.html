@@ -420,7 +420,9 @@
                 .from('match_results')
                 .select('discord_user_id, account_name, team_name')
                 .eq('tournament_type', tournamentType)
-                .not('team_name', 'is', null);
+                .eq('match_mode', 'チーム戦')
+                .not('team_name', 'is', null)
+                .neq('team_name', '');
 
             if (error || !matchData || matchData.length === 0) {
                 container.innerHTML = '<p class="text-muted text-center py-4">この大会のデータはありません</p>';
