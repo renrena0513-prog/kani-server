@@ -678,6 +678,10 @@
             margin-bottom: 12px;
         }
 
+        .team-join-item { display: flex; align-items: center; padding: 15px; border: 1px solid rgba(0,0,0,0.1); border-radius: 10px; margin-bottom: 10px; cursor: pointer; transition: all 0.2s; }
+        .team-join-item:hover { background: rgba(45,138,94,0.05); border-color: var(--gold); }
+        .team-join-item.selected { border-color: var(--gold); background: rgba(212,168,83,0.1); font-weight: 700; }
+
         .team-icon-round { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; border: 3px solid var(--gold); box-shadow: 0 4px 12px rgba(0,0,0,0.15); flex-shrink: 0; }
         .team-icon-placeholder { width: 72px; height: 72px; border-radius: 50%; border: 3px dashed rgba(45,138,94,0.5); display: flex; align-items: center; justify-content: center; font-size: 2rem; flex-shrink: 0; }
         .icon-upload-box { border: 2px dashed #ccc; border-radius: 12px; padding: 20px; text-align: center; cursor: pointer; color: #666; transition: all 0.2s; }
@@ -1530,6 +1534,15 @@
                     .update({ team_id: myTeam.id })
                     .eq('discord_user_id', requesterDiscordId);
 
+                // チームバッジ付与
+                if (myTeam.logo_badge_id) {
+                    const { data: exist } = await supabaseClient.from('user_badges_new')
+                        .select('uuid').eq('user_id', requesterDiscordId).eq('badge_id', myTeam.logo_badge_id).limit(1);
+                    if (!exist || exist.length === 0) {
+                        await supabaseClient.from('user_badges_new').insert([{ user_id: requesterDiscordId, badge_id: myTeam.logo_badge_id, purchased_price: 0 }]);
+                    }
+                }
+
                 alert('加入を許可しました！');
                 location.reload();
             } catch (err) {
@@ -1589,6 +1602,35 @@
                 alert('エラーが発生しました');
             }
         }
+
+        document.getElementById('iconModal').addEventListener('show.bs.modal', async () => {
+            document.getElementById('icon-badge-name').value = '';
+            document.getElementById('icon-badge-desc').value = '';
+            document.getElementById('icon-file-error').style.display = 'none';
+            iconFileSelected = null;
+            const preview = document.getElementById('icon-preview-img');
+            const prompt = document.getElementById('icon-upload-prompt');
+            const fname = document.getElementById('icon-file-name');
+            preview.style.display = 'none'; preview.src = '';
+            prompt.style.display = ''; fname.style.display = 'none';
+            document.getElementById('icon-file-input').value = '';
+
+            if (myTeam && myTeam.logo_badge_id) {
+                const { data: badge } = await supabaseClient.from('badges')
+                    .select('name, description, image_url').eq('id', myTeam.logo_badge_id).maybeSingle();
+                if (badge) {
+                    document.getElementById('icon-badge-name').value = badge.name.replace(/^【(.*)】$/, '$1');
+                    document.getElementById('icon-badge-desc').value = badge.description || '';
+                    if (badge.image_url) {
+                        preview.src = badge.image_url;
+                        preview.style.display = '';
+                        prompt.style.display = 'none';
+                        fname.textContent = '現在のアイコン（変更する場合は新しい画像を選択）';
+                        fname.style.display = '';
+                    }
+                }
+            }
+        });
 
         function onIconFileSelect(event) {
             const file = event.target.files[0];
@@ -2381,7 +2423,7 @@
 
             try {
                 const [{ data: teams }, { data: memberData }] = await Promise.all([
-                    supabaseClient.from('teams').select('*').order('team_name'),
+                    supabaseClient.from('teams').select('*, logo_badge:badges!logo_badge_id(image_url)').order('team_name'),
                     supabaseClient.from('profiles').select('team_id').not('team_id', 'is', null)
                 ]);
                 // 現在メンバーがいるチームのみ（第三回チーム）に絞る
@@ -2393,13 +2435,12 @@
                     return;
                 }
 
-                container.innerHTML = allTeamsForJoin.map(t => `
-                    <div class="team-join-item p-2 mb-2 border rounded" 
-                         style="cursor: pointer;" 
-                         onclick="selectTeamForJoin('${t.id}', this)">
-                        <strong>🏅 ${t.team_name}</strong>
-                    </div>
-                `).join('');
+                container.innerHTML = allTeamsForJoin.map(t => {
+                    const iconHtml = t.logo_badge?.image_url
+                        ? `<img src="${t.logo_badge.image_url}" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:10px;flex-shrink:0;border:2px solid var(--gold);">`
+                        : `<span style="margin-right:10px;">🏅</span>`;
+                    return `<div class="team-join-item" onclick="selectTeamForJoin('${t.id}', this)">${iconHtml}<span>${t.team_name}</span></div>`;
+                }).join('');
             } catch (err) {
                 console.error('チーム一覧取得エラー:', err);
                 container.innerHTML = '<p class="text-danger">取得に失敗しました</p>';
@@ -2407,10 +2448,8 @@
         }
 
         function selectTeamForJoin(teamId, element) {
-            document.querySelectorAll('.team-join-item').forEach(el => {
-                el.classList.remove('bg-success', 'text-white');
-            });
-            element.classList.add('bg-success', 'text-white');
+            document.querySelectorAll('.team-join-item').forEach(el => el.classList.remove('selected'));
+            element.classList.add('selected');
             selectedTeamId = teamId;
             document.getElementById('sendJoinRequestBtn').disabled = false;
         }
