@@ -573,8 +573,7 @@
             // チームごとにアコーディオンアイテム作成
             allTeams.forEach(team => {
                 const teamMembers = allProfiles.filter(p => p.team_id === team.id);
-                // メンバー0人のチームも表示するかは要件次第だが、とりあえず表示しておく（作成したばかりのチームなど）
-                // if (teamMembers.length === 0) return; 
+                if (teamMembers.length === 0) return;
 
                 const collapseId = `collapseTeam${team.id}`;
                 const headingId = `headingTeam${team.id}`;

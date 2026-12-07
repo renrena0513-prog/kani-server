@@ -678,10 +678,6 @@
             margin-bottom: 12px;
         }
 
-        #admin-random-section .section-title {
-            color: #1a5ca8;
-            border-bottom-color: #90c8f7;
-        }
     </style>
 </head>
 
@@ -725,17 +721,6 @@
         <div id="loading" class="content-card text-center py-5">
             <div class="spinner-border text-success" role="status">
                 <span class="visually-hidden">読み込み中...</span>
-            </div>
-        </div>
-
-        <!-- 管理者用：ランダム参加リクエスト -->
-        <div id="admin-random-section" class="content-card mb-4" style="display:none;">
-            <h3 class="section-title">🎲 ランダム参加リクエスト</h3>
-            <div id="admin-random-requests-list">
-                <div class="text-center py-3">
-                    <div class="spinner-border spinner-border-sm" role="status"></div>
-                    読み込み中...
-                </div>
             </div>
         </div>
 
@@ -1141,9 +1126,7 @@
         let teamStatsRecords = [];
         let selectedNewLeader = null;
         let effectiveDiscordId = null;
-        let isSiteAdmin = false;
         let myRandomRequest = null;
-        let allTeamsForAdmin = [];
 
         document.addEventListener('DOMContentLoaded', initTeamPage);
 
@@ -1154,14 +1137,6 @@
                 document.getElementById('loading').style.display = 'none';
                 document.getElementById('not-logged-in').style.display = 'block';
                 return;
-            }
-
-            // 管理者チェック（ログインユーザー自身のIDで判定）
-            const loginDiscordId = currentUser.user_metadata.provider_id;
-            isSiteAdmin = typeof ADMIN_DISCORD_IDS !== 'undefined' && ADMIN_DISCORD_IDS.includes(loginDiscordId);
-            if (isSiteAdmin) {
-                document.getElementById('admin-random-section').style.display = 'block';
-                loadRandomJoinRequests();
             }
 
             // なりすまし中ならそのユーザーID、そうでなければ自分のID
@@ -2398,154 +2373,6 @@
             } catch (err) {
                 console.error('申請取り消しエラー:', err);
                 alert('エラーが発生しました');
-            }
-        }
-
-        // 管理者：ランダム参加リクエスト一覧
-        async function loadRandomJoinRequests() {
-            const container = document.getElementById('admin-random-requests-list');
-
-            try {
-                const { data: requests } = await supabaseClient
-                    .from('random_join_requests')
-                    .select('*')
-                    .eq('status', 'pending')
-                    .order('created_at', { ascending: false });
-
-                const { data: teams } = await supabaseClient
-                    .from('teams')
-                    .select('id, team_name')
-                    .order('team_name');
-                allTeamsForAdmin = teams || [];
-
-                if (!requests || requests.length === 0) {
-                    container.innerHTML = '<p class="text-muted">ランダム参加リクエストはありません</p>';
-                    return;
-                }
-
-                const ids = requests.map(r => r.discord_user_id);
-                const { data: profiles } = await supabaseClient
-                    .from('profiles')
-                    .select('discord_user_id, avatar_url, account_name')
-                    .in('discord_user_id', ids);
-                const profileMap = {};
-                (profiles || []).forEach(p => { profileMap[p.discord_user_id] = p; });
-
-                const teamOptions = allTeamsForAdmin.map(t =>
-                    `<option value="${t.id}">${t.team_name}</option>`
-                ).join('');
-
-                container.innerHTML = requests.map(req => {
-                    const p = profileMap[req.discord_user_id] || {};
-                    const avatar = req.avatar_url || p.avatar_url || 'https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=48';
-                    const name = req.account_name || p.account_name || '名称未設定';
-                    const date = new Date(req.created_at).toLocaleDateString('ja-JP');
-                    const skillDots = renderSkillDots(req.skill_level);
-                    const activityDots = renderSkillDots(req.activity_level);
-
-                    return `
-                        <div class="random-request-card" id="random-req-${req.id}">
-                            <div class="d-flex align-items-center gap-3 mb-3 flex-wrap">
-                                <img src="${avatar}" width="48" height="48" class="rounded-circle"
-                                     onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=48'">
-                                <div class="flex-grow-1">
-                                    <div class="fw-bold">${name}</div>
-                                    <div class="small text-muted">${date}</div>
-                                </div>
-                            </div>
-                            <div class="d-flex flex-wrap gap-4 mb-3">
-                                <div>
-                                    <div class="small text-muted fw-bold">① 雀力</div>
-                                    <div class="d-flex align-items-center gap-2">
-                                        ${skillDots}
-                                        <span class="small">${req.skill_level} - ${getSkillLabel(req.skill_level)}</span>
-                                    </div>
-                                </div>
-                                <div>
-                                    <div class="small text-muted fw-bold">② アクティブ度</div>
-                                    <div class="d-flex align-items-center gap-2">
-                                        ${activityDots}
-                                        <span class="small">${req.activity_level} - ${getActivityLabel(req.activity_level)}</span>
-                                    </div>
-                                </div>
-                            </div>
-                            ${req.other_comment ? `<div class="mb-3 p-2 bg-white rounded small"><strong>③ 要望：</strong>${escapeHtmlStr(req.other_comment)}</div>` : ''}
-                            <div class="d-flex gap-2 flex-wrap align-items-center">
-                                <select class="form-select form-select-sm" id="assign-team-${req.id}" style="max-width:220px;">
-                                    <option value="">チームを選択...</option>
-                                    ${teamOptions}
-                                </select>
-                                <button class="btn btn-success btn-sm"
-                                        onclick="assignRandomRequest('${req.id}', '${req.discord_user_id}', '${name.replace(/'/g, "\\'")}')">
-                                    ✓ チームに加入させる
-                                </button>
-                                <button class="btn btn-outline-danger btn-sm"
-                                        onclick="cancelRandomRequest('${req.id}')">
-                                    ✗ キャンセル
-                                </button>
-                            </div>
-                        </div>
-                    `;
-                }).join('');
-
-            } catch (err) {
-                console.error('ランダム参加リクエスト取得エラー:', err);
-                container.innerHTML = '<p class="text-danger">取得に失敗しました</p>';
-            }
-        }
-
-        async function assignRandomRequest(requestId, discordId, name) {
-            const teamSelect = document.getElementById(`assign-team-${requestId}`);
-            const teamId = teamSelect?.value;
-
-            if (!teamId) {
-                alert('チームを選択してください');
-                return;
-            }
-
-            const teamName = allTeamsForAdmin.find(t => t.id === teamId)?.team_name || '';
-            if (!confirm(`${name} を「${teamName}」に加入させますか？`)) return;
-
-            try {
-                await supabaseClient
-                    .from('profiles')
-                    .update({ team_id: teamId })
-                    .eq('discord_user_id', discordId);
-
-                await supabaseClient
-                    .from('random_join_requests')
-                    .update({ status: 'assigned', assigned_team_id: teamId })
-                    .eq('id', requestId);
-
-                document.getElementById(`random-req-${requestId}`)?.remove();
-                checkAdminListEmpty();
-            } catch (err) {
-                console.error('割り当てエラー:', err);
-                alert('エラーが発生しました');
-            }
-        }
-
-        async function cancelRandomRequest(requestId) {
-            if (!confirm('この申請をキャンセルしますか？')) return;
-
-            try {
-                await supabaseClient
-                    .from('random_join_requests')
-                    .update({ status: 'cancelled' })
-                    .eq('id', requestId);
-
-                document.getElementById(`random-req-${requestId}`)?.remove();
-                checkAdminListEmpty();
-            } catch (err) {
-                console.error('キャンセルエラー:', err);
-                alert('エラーが発生しました');
-            }
-        }
-
-        function checkAdminListEmpty() {
-            const list = document.getElementById('admin-random-requests-list');
-            if (list && !list.querySelector('.random-request-card')) {
-                list.innerHTML = '<p class="text-muted">ランダム参加リクエストはありません</p>';
             }
         }
 

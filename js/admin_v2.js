@@ -2376,14 +2376,80 @@ async function handleCSVImport(event) {
 async function fetchTeamRequests() {
     const kickList = document.getElementById('kick-requests-list');
     const dissList = document.getElementById('dissolution-requests-list');
+    const randomList = document.getElementById('random-requests-list');
 
-    const { data: kicks } = await supabaseClient.from('team_admin_requests').select('*').eq('type', 'kick').eq('status', 'pending');
-    const { data: diss } = await supabaseClient.from('team_admin_requests').select('*').eq('type', 'dissolution').eq('status', 'pending');
+    const [
+        { data: kicks },
+        { data: diss },
+        { data: randoms },
+        { data: allTeams }
+    ] = await Promise.all([
+        supabaseClient.from('team_admin_requests').select('*').eq('type', 'kick').eq('status', 'pending'),
+        supabaseClient.from('team_admin_requests').select('*').eq('type', 'dissolution').eq('status', 'pending'),
+        supabaseClient.from('random_join_requests').select('*').eq('status', 'pending').order('created_at', { ascending: false }),
+        supabaseClient.from('teams').select('id, team_name').order('team_name')
+    ]);
 
     // バッジカウント更新
     const badge = document.getElementById('team-requests-badge');
-    const count = (kicks?.length || 0) + (diss?.length || 0);
+    const count = (kicks?.length || 0) + (diss?.length || 0) + (randoms?.length || 0);
     if (badge) { badge.textContent = count; badge.style.display = count > 0 ? 'inline' : 'none'; }
+
+    // ランダム参加リクエスト
+    if (randomList) {
+        if (!randoms || randoms.length === 0) {
+            randomList.innerHTML = '<p class="text-muted">リクエストはありません</p>';
+        } else {
+            const teamOptions = (allTeams || []).map(t => `<option value="${t.id}">${escapeHtml(t.team_name)}</option>`).join('');
+            randomList.innerHTML = randoms.map(req => {
+                const name = escapeHtml(req.account_name || '名称未設定');
+                const avatar = req.avatar_url || 'https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=48';
+                const date = new Date(req.created_at).toLocaleDateString('ja-JP');
+                const skillLabels = { 1: '初心者', 2: 'やや初心者', 3: '普通', 4: 'やや上手い', 5: '上級者' };
+                const actLabels = { 1: '低め(1〜3回)', 2: 'ちょくちょく', 3: '週に数回', 4: 'かなり参加', 5: 'ほぼ毎日！' };
+                const dots = (n) => Array.from({ length: 5 }, (_, i) =>
+                    `<span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${i < n ? '#1e6b47' : '#dee2e6'};margin-right:2px;"></span>`
+                ).join('');
+                return `
+                    <div class="card mb-2 p-3" id="admin-random-req-${req.id}">
+                        <div class="d-flex align-items-center gap-3 mb-2 flex-wrap">
+                            <img src="${avatar}" width="40" height="40" class="rounded-circle"
+                                 onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=40'">
+                            <div>
+                                <div class="fw-bold">${name}</div>
+                                <div class="small text-muted">${date}</div>
+                            </div>
+                        </div>
+                        <div class="d-flex flex-wrap gap-4 mb-2">
+                            <div class="small">
+                                <span class="text-muted fw-bold">① 雀力 </span>
+                                ${dots(req.skill_level)} <span>${req.skill_level} - ${skillLabels[req.skill_level] || req.skill_level}</span>
+                            </div>
+                            <div class="small">
+                                <span class="text-muted fw-bold">② アクティブ度 </span>
+                                ${dots(req.activity_level)} <span>${req.activity_level} - ${actLabels[req.activity_level] || req.activity_level}</span>
+                            </div>
+                        </div>
+                        ${req.other_comment ? `<div class="small mb-2 p-2 bg-light rounded"><strong>③ 要望：</strong>${escapeHtml(req.other_comment)}</div>` : ''}
+                        <div class="d-flex gap-2 flex-wrap align-items-center">
+                            <select class="form-select form-select-sm" id="admin-assign-team-${req.id}" style="max-width:220px;">
+                                <option value="">チームを選択...</option>
+                                ${teamOptions}
+                            </select>
+                            <button class="btn btn-success btn-sm"
+                                    onclick="assignRandomJoin('${req.id}', '${req.discord_user_id}', ${JSON.stringify(name)})">
+                                ✓ チームに加入させる
+                            </button>
+                            <button class="btn btn-outline-danger btn-sm"
+                                    onclick="cancelRandomJoin('${req.id}')">
+                                ✗ キャンセル
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+    }
 
     // プロフィールとチーム情報を取得
     if (Object.keys(profilesCache).length === 0) await loadProfilesCache();
@@ -2453,6 +2519,28 @@ async function fetchTeamRequests() {
 
 async function rejectRequest(id) {
     await supabaseClient.from('team_admin_requests').update({ status: 'rejected' }).eq('id', id);
+    fetchTeamRequests();
+}
+
+async function assignRandomJoin(requestId, discordId, name) {
+    const sel = document.getElementById(`admin-assign-team-${requestId}`);
+    const teamId = sel?.value;
+    if (!teamId) { alert('チームを選択してください'); return; }
+
+    const { data: team } = await supabaseClient.from('teams').select('team_name').eq('id', teamId).maybeSingle();
+    const teamName = team?.team_name || '';
+    if (!confirm(`${name} を「${teamName}」に加入させますか？`)) return;
+
+    await supabaseClient.from('profiles').update({ team_id: teamId }).eq('discord_user_id', discordId);
+    await supabaseClient.from('random_join_requests').update({ status: 'assigned', assigned_team_id: teamId }).eq('id', requestId);
+    document.getElementById(`admin-random-req-${requestId}`)?.remove();
+    fetchTeamRequests();
+}
+
+async function cancelRandomJoin(requestId) {
+    if (!confirm('この申請をキャンセルしますか？')) return;
+    await supabaseClient.from('random_join_requests').update({ status: 'cancelled' }).eq('id', requestId);
+    document.getElementById(`admin-random-req-${requestId}`)?.remove();
     fetchTeamRequests();
 }
 
