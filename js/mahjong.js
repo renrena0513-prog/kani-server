@@ -1017,8 +1017,7 @@ function renderRatingRanking(records) {
         return;
     }
 
-    const teamRecords = records.filter(r => r.match_mode === 'チーム戦');
-    const ratingState = calculateRatingsForRecords(teamRecords);
+    const ratingState = calculateRatingsForRecords(records);
 
     const rankingList = Object.entries(ratingState)
         .map(([id, s]) => ({
