@@ -2222,8 +2222,13 @@
             container.innerHTML = '<div class="text-center py-3"><div class="spinner-border spinner-border-sm"></div> 読み込み中...</div>';
 
             try {
-                const { data: teams } = await supabaseClient.from('teams').select('*').order('team_name');
-                allTeamsForJoin = teams || [];
+                const [{ data: teams }, { data: memberData }] = await Promise.all([
+                    supabaseClient.from('teams').select('*').order('team_name'),
+                    supabaseClient.from('profiles').select('team_id').not('team_id', 'is', null)
+                ]);
+                // 現在メンバーがいるチームのみ（第三回チーム）に絞る
+                const activeTeamIds = new Set((memberData || []).map(p => p.team_id));
+                allTeamsForJoin = (teams || []).filter(t => activeTeamIds.has(t.id));
 
                 if (allTeamsForJoin.length === 0) {
                     container.innerHTML = '<p class="text-muted">参加可能なチームがありません</p>';

@@ -406,6 +406,8 @@
             });
             if (tab === '第三回麻雀大会') {
                 renderUsers();
+            } else if (tab === '第一回麻雀大会') {
+                renderFirstTournamentUsers();
             } else {
                 renderHistoricalUsers(tab);
             }
@@ -420,7 +422,6 @@
                 .from('match_results')
                 .select('discord_user_id, account_name, team_name')
                 .eq('tournament_type', tournamentType)
-                .eq('match_mode', 'チーム戦')
                 .not('team_name', 'is', null)
                 .neq('team_name', '');
 
@@ -455,6 +456,67 @@
             Object.entries(teamGroups).sort(([a], [b]) => a.localeCompare(b, 'ja')).forEach(([teamName, members], idx) => {
                 const collapseId = `collapseHist${idx}`;
                 // チームロゴ取得
+                const teamData = allTeams.find(t => t.team_name === teamName);
+                let logoHtml = '<span class="team-icon">🏅</span>';
+                if (teamData?.logo_badge?.image_url) {
+                    logoHtml = `<img src="${teamData.logo_badge.image_url}" alt="logo" class="team-icon">`;
+                }
+                html += `
+                    <div class="accordion-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#${collapseId}">
+                                <div class="d-flex align-items-center">
+                                    ${logoHtml}
+                                    <span class="fw-bold fs-5">${teamName}</span>
+                                    <span class="badge bg-secondary ms-3 rounded-pill">${members.length}名</span>
+                                </div>
+                            </button>
+                        </h2>
+                        <div id="${collapseId}" class="accordion-collapse collapse">
+                            <div class="accordion-body">
+                                <div class="team-members">
+                                    ${members.map(user => createUserCard(user)).join('')}
+                                </div>
+                            </div>
+                        </div>
+                    </div>`;
+            });
+            html += '</div>';
+            container.innerHTML = html;
+        }
+
+        async function renderFirstTournamentUsers() {
+            const container = document.getElementById('teams-container');
+            container.innerHTML = '<div class="text-center py-3"><div class="spinner-border spinner-border-sm"></div> 読み込み中...</div>';
+            document.querySelector('.team-section')?.style && (document.querySelector('.team-section').style.display = 'none');
+
+            const { data: snapData, error } = await supabaseClient
+                .from('tournament_player_stats_snapshot')
+                .select('discord_user_id, account_name, team_name')
+                .eq('tournament_type', '第一回麻雀大会')
+                .eq('match_mode', 'チーム戦')
+                .not('team_name', 'is', null)
+                .neq('team_name', '');
+
+            if (error || !snapData || snapData.length === 0) {
+                container.innerHTML = '<p class="text-muted text-center py-4">この大会のデータはありません</p>';
+                return;
+            }
+
+            // snapshotは1人1行なので直接チーム別にグループ化
+            const teamGroups = {};
+            snapData.forEach(r => {
+                if (!teamGroups[r.team_name]) teamGroups[r.team_name] = [];
+                const profile = r.discord_user_id
+                    ? allProfiles.find(p => p.discord_user_id === r.discord_user_id)
+                    : allProfiles.find(p => p.account_name === r.account_name);
+                teamGroups[r.team_name].push(profile || { discord_user_id: r.discord_user_id, account_name: r.account_name });
+            });
+
+            const accordionId = 'historicalAccordion';
+            let html = `<div class="accordion" id="${accordionId}">`;
+            Object.entries(teamGroups).sort(([a], [b]) => a.localeCompare(b, 'ja')).forEach(([teamName, members], idx) => {
+                const collapseId = `collapseHist${idx}`;
                 const teamData = allTeams.find(t => t.team_name === teamName);
                 let logoHtml = '<span class="team-icon">🏅</span>';
                 if (teamData?.logo_badge?.image_url) {
