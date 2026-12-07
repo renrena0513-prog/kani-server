@@ -126,6 +126,9 @@ async function fetchData() {
 
         showRanking(); // 初期表示
 
+        const loadingScreen = document.getElementById('loading-screen');
+        if (loadingScreen) loadingScreen.style.display = 'none';
+
         // アンカーへのスクロール処理
         const hash = window.location.hash;
         if (hash.startsWith('#rank-player-')) {
@@ -140,6 +143,8 @@ async function fetchData() {
         }
     } catch (err) {
         console.error('データ取得エラー:', err);
+        const loadingScreen = document.getElementById('loading-screen');
+        if (loadingScreen) loadingScreen.style.display = 'none';
     }
 }
 

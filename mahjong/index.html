@@ -39,6 +39,39 @@
             margin-bottom: 2rem;
         }
 
+        /* ローディング画面 */
+        #loading-screen {
+            position: fixed;
+            inset: 0;
+            background: linear-gradient(180deg, #2d8a5e 0%, #256b4a 50%, #1e5538 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            gap: 1.5rem;
+        }
+        #loading-screen .loading-title {
+            font-family: var(--font-title);
+            color: var(--cream);
+            font-size: 2rem;
+            font-weight: 700;
+            text-shadow: 2px 2px 8px rgba(0,0,0,0.3);
+        }
+        #loading-screen .loading-spinner {
+            width: 56px;
+            height: 56px;
+            border: 5px solid rgba(212,168,83,0.3);
+            border-top-color: var(--gold);
+            border-radius: 50%;
+            animation: spin 0.9s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        #loading-screen .loading-sub {
+            color: rgba(250,245,232,0.7);
+            font-size: 0.95rem;
+        }
+
         .back-button {
             position: fixed;
             top: 20px;
@@ -456,6 +489,13 @@
 </head>
 
 <body>
+
+    <!-- ローディング画面 -->
+    <div id="loading-screen">
+        <div class="loading-title">🀄 ランキング</div>
+        <div class="loading-spinner"></div>
+        <div class="loading-sub">データを読み込んでいます...</div>
+    </div>
 
     <!-- 右上のナビゲーションドロップダウン -->
     <div class="nav-dropdown dropdown">
