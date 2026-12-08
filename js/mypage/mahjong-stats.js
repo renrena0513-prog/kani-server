@@ -135,12 +135,9 @@
             updateStatCard('avoid-rate', myStats.avoidRate.toFixed(1) + '%', playerStats, 'avoidRate', true, games);
             updateStatCard('games', myStats.games, playerStats, 'games', true, games);
 
-            // 局数とレーティング（順位なし）
+            // 局数（順位なし）
             const handsEl = document.getElementById('stat-hands');
             if (handsEl) handsEl.textContent = myStats.hands || 0;
-
-            const ratingEl = document.getElementById('stat-rating');
-            if (ratingEl) ratingEl.textContent = '-'; // 未実装
 
             // 対戦相手統計を計算・表示
             displayOpponentStats(records, myAccountName);

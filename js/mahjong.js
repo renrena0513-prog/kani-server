@@ -1,6 +1,6 @@
 let allRecords = [];
 let allProfiles = []; // プロフィール情報（アイコン付き）
-let currentTournament = 'all'; // 初期表示は全シーズン
+let currentTournament = '第三回麻雀大会'; // 初期表示は第三回
 let currentMainFilter = 'individual_yonma'; // 個人戦（四麻）をデフォルト
 let currentSubFilter = 'all';  // 合計スコア, 平均スコア, 最大スコア, etc.
 
