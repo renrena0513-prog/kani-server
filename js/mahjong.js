@@ -240,8 +240,21 @@ function updateSubFilter(type) {
 
 // ランキング切り替え
 function showRanking() {
-    const type = currentSubFilter;
     const category = currentMainFilter;
+    const isTeamCategory = category === 'team';
+
+    // チーム戦にはウマ・オカがなく「スコア」という概念が不要なため、
+    // スコア系の指標は隠し、対応する得点系の指標に自動で切り替える
+    const scoreToPointsMap = { 'all': 'total_points', 'avg_score': 'avg_points', 'max_score': 'max_points' };
+    if (isTeamCategory && scoreToPointsMap[currentSubFilter]) {
+        currentSubFilter = scoreToPointsMap[currentSubFilter];
+    }
+    ['all', 'avg_score', 'max_score'].forEach(key => {
+        const btn = document.querySelector(`.sub-filter-btn[onclick="updateSubFilter('${key}')"]`);
+        if (btn) btn.style.display = isTeamCategory ? 'none' : '';
+    });
+
+    const type = currentSubFilter;
     const title = document.getElementById('ranking-title');
     const nameHeader = document.getElementById('name-header');
 

@@ -315,13 +315,13 @@
                 display: none;
             }
 
-            .member-score-table td[data-label="合計スコア"] { order: 2; }
+            .member-score-table td[data-label="合計得点"] { order: 2; }
             .member-score-table td[data-label="24時間比"] { order: 3; }
             .member-score-table td[data-label="試合数"] { order: 4; }
             .member-score-table td[data-label="四麻回数"] { order: 5; }
             .member-score-table td[data-label="三麻回数"] { order: 6; }
 
-            .member-score-table td[data-label="合計スコア"],
+            .member-score-table td[data-label="合計得点"],
             .member-score-table td[data-label="24時間比"],
             .member-score-table td[data-label="試合数"],
             .member-score-table td[data-label="四麻回数"],
@@ -830,9 +830,9 @@
                 </div>
             </div>
 
-            <!-- メンバースコアランキング -->
+            <!-- メンバー得点ランキング -->
             <div class="content-card mt-4">
-                <h3 class="section-title">🏆 メンバースコアランキング</h3>
+                <h3 class="section-title">🏆 メンバー得点ランキング</h3>
                 <div id="member-scores" class="mb-2">
                     <div class="text-center py-3">
                         <div class="spinner-border spinner-border-sm" role="status"></div>
@@ -882,21 +882,21 @@
                 </div>
                 <div id="team-stats-grid" class="row g-3 mb-4">
                     <div class="col-12 col-md-4">
-                        <div class="stat-card-mini clickable" data-rank-key="total" onclick="redirectToTeamRanking('all')">
-                            <div class="stat-label-mini">合計スコア</div>
+                        <div class="stat-card-mini clickable" data-rank-key="total" onclick="redirectToTeamRanking('total_points')">
+                            <div class="stat-label-mini">合計得点</div>
                             <div class="stat-value-mini" id="team-stat-total">-</div>
                             <div class="stat-rank" id="team-rank-total">-</div>
                         </div>
                     </div>
                     <div class="col-12 col-md-4">
-                        <div class="stat-card-mini clickable" data-rank-key="avgScore" onclick="redirectToTeamRanking('avg_score')">
+                        <div class="stat-card-mini clickable" data-rank-key="avgScore" onclick="redirectToTeamRanking('avg_points')">
                             <div class="stat-label-mini">平均得点</div>
                             <div class="stat-value-mini" id="team-stat-avg">-</div>
                             <div class="stat-rank" id="team-rank-avg">-</div>
                         </div>
                     </div>
                     <div class="col-12 col-md-4">
-                        <div class="stat-card-mini clickable" data-rank-key="maxScore" onclick="redirectToTeamRanking('max_score')">
+                        <div class="stat-card-mini clickable" data-rank-key="maxScore" onclick="redirectToTeamRanking('max_points')">
                             <div class="stat-label-mini">最大得点</div>
                             <div class="stat-value-mini" id="team-stat-max">-</div>
                             <div class="stat-rank" id="team-rank-max">-</div>
@@ -1790,7 +1790,7 @@
             applyTeamStatsFilter();
             await renderTeamRanks();
 
-            // メンバー別にスコアを集計（第三回デフォルト）
+            // メンバー別に得点を集計（第三回デフォルト）
             renderMemberScores(results, '第三回麻雀大会');
         }
 
@@ -1833,7 +1833,7 @@
                 }
             });
 
-            // スコア順にソート
+            // 得点順にソート
             const sortedMembers = Object.values(memberScores)
                 .filter(m => m.games > 0)
                 .map(m => ({
@@ -1842,7 +1842,7 @@
                 }))
                 .sort((a, b) => b.totalScore - a.totalScore);
 
-            // メンバースコアランキング表示
+            // メンバー得点ランキング表示
             const scoresContainer = document.getElementById('member-scores');
             if (sortedMembers.length === 0) {
                 scoresContainer.innerHTML = '<p class="text-muted">まだ対局記録がありません</p>';
@@ -1853,7 +1853,7 @@
                             <tr>
                                 <th>順位</th>
                                 <th>メンバー</th>
-                                <th>合計スコア</th>
+                                <th>合計得点</th>
                                 <th>24時間比</th>
                                 <th>試合数</th>
                                 <th>四麻回数</th>
@@ -1872,7 +1872,7 @@
                                         </div>
                                         <div class="member-score-mobile-stats">
                                             <div class="member-score-mobile-row">
-                                                <span>合計スコア ${m.totalScore >= 0 ? '+' : ''}${m.totalScore.toLocaleString()}</span>
+                                                <span>合計得点 ${m.totalScore >= 0 ? '+' : ''}${m.totalScore.toLocaleString()}</span>
                                                 <span class="${m.deltaScore === 0 ? 'text-muted' : (m.deltaScore > 0 ? 'text-success' : 'text-danger')}">24時間比 ${m.deltaScore === 0 ? '―' : (m.deltaScore > 0 ? '+' : '') + m.deltaScore.toFixed(1)}</span>
                                             </div>
                                             <div class="member-score-mobile-row">
@@ -1882,7 +1882,7 @@
                                             </div>
                                         </div>
                                     </td>
-                                    <td data-label="合計スコア" class="${m.totalScore >= 0 ? 'text-success' : 'text-danger'}">${m.totalScore >= 0 ? '+' : ''}${m.totalScore.toLocaleString()}</td>
+                                    <td data-label="合計得点" class="${m.totalScore >= 0 ? 'text-success' : 'text-danger'}">${m.totalScore >= 0 ? '+' : ''}${m.totalScore.toLocaleString()}</td>
                                     <td data-label="24時間比" class="${m.deltaScore === 0 ? 'text-muted' : (m.deltaScore > 0 ? 'text-success' : 'text-danger')}">${m.deltaScore === 0 ? '―' : (m.deltaScore > 0 ? '+' : '') + m.deltaScore.toFixed(1)}</td>
                                     <td data-label="試合数">${m.games}</td>
                                     <td data-label="四麻回数">${m.yonmaCount}</td>
@@ -2127,7 +2127,7 @@
             teamLogPage = 1;
             applyTeamLogFilters(memberId, mode, tournament);
 
-            // メンバースコアランキングも大会フィルターに連動
+            // メンバー得点ランキングも大会フィルターに連動
             if (teamStatsRecords.length > 0) {
                 renderMemberScores(teamStatsRecords, tournament);
             }
