@@ -534,14 +534,23 @@ function renderRanking(records, groupKey, type = 'all') {
             if (rounded === 0) return { text: '―', cls: 'delta-zero', color: '#6c757d' };
             return { text: `${sign}${rounded.toFixed(2)}`, cls: value > 0 ? 'delta-pos' : 'delta-neg', color: value > 0 ? '#0d6efd' : '#dc3545' };
         }
-        if (kind === 'avg_score' || kind === 'max_score' || kind === 'avg_points' || kind === 'max_points') {
-            const rounded = Number(value.toFixed(1));
+        if (kind === 'avg_score' || kind === 'max_score' || kind === 'all') {
+            // スコア（ウマ込み）は1000点を1.0とする表記
+            const scaled = value / 1000;
+            const rounded = Number(scaled.toFixed(1));
             if (rounded === 0) return { text: '―', cls: 'delta-zero', color: '#6c757d' };
-            return { text: `${sign}${rounded.toFixed(1)}`, cls: value > 0 ? 'delta-pos' : 'delta-neg', color: value > 0 ? '#0d6efd' : '#dc3545' };
+            const scaledSign = scaled > 0 ? '+' : '';
+            return { text: `${scaledSign}${rounded.toFixed(1)}`, cls: scaled > 0 ? 'delta-pos' : 'delta-neg', color: scaled > 0 ? '#0d6efd' : '#dc3545' };
+        }
+        if (kind === 'avg_points' || kind === 'max_points' || kind === 'total_points') {
+            // 得点（点数）は小数点なし
+            const rounded = Math.round(value);
+            if (rounded === 0) return { text: '―', cls: 'delta-zero', color: '#6c757d' };
+            return { text: `${sign}${rounded.toLocaleString()}`, cls: value > 0 ? 'delta-pos' : 'delta-neg', color: value > 0 ? '#0d6efd' : '#dc3545' };
         }
         const rounded = Math.round(value);
         if (rounded === 0) return { text: '―', cls: 'delta-zero', color: '#6c757d' };
-        return { text: `${sign}${rounded}`, cls: value > 0 ? 'delta-pos' : 'delta-neg', color: value > 0 ? '#0d6efd' : '#dc3545' };
+        return { text: `${sign}${rounded.toLocaleString()}`, cls: value > 0 ? 'delta-pos' : 'delta-neg', color: value > 0 ? '#0d6efd' : '#dc3545' };
     };
 
     // ソート
@@ -672,13 +681,13 @@ function renderRanking(records, groupKey, type = 'all') {
             else if (type === 'top') statValue = `${s.top_rate.toFixed(1)}%`;
             else if (type === 'avoid') statValue = `${s.avoid_rate.toFixed(1)}%`;
             else if (type === 'skill') statValue = `${s.skill.toFixed(1)}%`;
-            else if (type === 'max_score') statValue = `${s.max_score.toFixed(1)}`;
-            else if (type === 'avg_score') statValue = `${s.avg_score.toFixed(1)}`;
-            else if (type === 'max_points') statValue = `${(s.max_points > 0 ? '+' : '') + s.max_points.toFixed(1)}`;
-            else if (type === 'avg_points') statValue = `${(s.avg_points > 0 ? '+' : '') + s.avg_points.toFixed(1)}`;
+            else if (type === 'max_score') statValue = `${((s.max_score / 1000) > 0 ? '+' : '') + (s.max_score / 1000).toFixed(1)}`;
+            else if (type === 'avg_score') statValue = `${((s.avg_score / 1000) > 0 ? '+' : '') + (s.avg_score / 1000).toFixed(1)}`;
+            else if (type === 'max_points') statValue = `${(s.max_points > 0 ? '+' : '') + Math.round(s.max_points).toLocaleString()}`;
+            else if (type === 'avg_points') statValue = `${(s.avg_points > 0 ? '+' : '') + Math.round(s.avg_points).toLocaleString()}`;
             else if (type === 'match_count') statValue = `${s.count}`;
             else if (type === 'total_points') statValue = `${(s.raw_diff > 0 ? '+' : '') + s.raw_diff.toLocaleString()}`;
-            else statValue = `${s.score.toFixed(1)}`;
+            else statValue = `${((s.score / 1000) > 0 ? '+' : '') + (s.score / 1000).toFixed(1)}`;
 
             const statLabel = document.getElementById('stat-header')?.textContent || '合計スコア';
 
@@ -848,16 +857,20 @@ function renderRanking(records, groupKey, type = 'all') {
                 statValue = `${s.avg_rank.toFixed(2)}`;
                 statColorClass = 'text-dark';
             } else if (type === 'max_score') {
-                statValue = `${(s.max_score > 0 ? '+' : '') + s.max_score.toFixed(1)}`;
+                const v = s.max_score / 1000;
+                statValue = `${(v > 0 ? '+' : '') + v.toFixed(1)}`;
                 statColorClass = 'text-dark';
             } else if (type === 'avg_score') {
-                statValue = `${(s.avg_score > 0 ? '+' : '') + s.avg_score.toFixed(1)}`;
+                const v = s.avg_score / 1000;
+                statValue = `${(v > 0 ? '+' : '') + v.toFixed(1)}`;
                 statColorClass = 'text-dark';
             } else if (type === 'max_points') {
-                statValue = `${(s.max_points > 0 ? '+' : '') + s.max_points.toFixed(1)}`;
+                const v = Math.round(s.max_points);
+                statValue = `${(v > 0 ? '+' : '') + v.toLocaleString()}`;
                 statColorClass = 'text-dark';
             } else if (type === 'avg_points') {
-                statValue = `${(s.avg_points > 0 ? '+' : '') + s.avg_points.toFixed(1)}`;
+                const v = Math.round(s.avg_points);
+                statValue = `${(v > 0 ? '+' : '') + v.toLocaleString()}`;
                 statColorClass = 'text-dark';
             } else if (type === 'match_count') {
                 statValue = `${s.count}`;
@@ -869,7 +882,8 @@ function renderRanking(records, groupKey, type = 'all') {
                 statValue = `${(s.raw_diff > 0 ? '+' : '') + s.raw_diff.toLocaleString()}`;
                 statColorClass = 'text-dark';
             } else if (type === 'all' || type === 'individual_yonma' || type === 'individual_sanma') {
-                statValue = `${(s.score > 0 ? '+' : '') + s.score.toFixed(1)}`;
+                const v = s.score / 1000;
+                statValue = `${(v > 0 ? '+' : '') + v.toFixed(1)}`;
                 statColorClass = 'text-dark';
             }
 
