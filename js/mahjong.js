@@ -181,7 +181,16 @@ function renderMainFilters() {
     if (!container) return;
 
     let filters = [];
-    if (currentTournament === '第一回麻雀大会' || currentTournament === '第三回麻雀大会') {
+    if (currentTournament === 'all') {
+        // 全シーズンにチーム戦は不要
+        filters = [
+            { id: 'individual_yonma', label: '個人戦（四麻）' },
+            { id: 'individual_sanma', label: '個人戦（三麻）' }
+        ];
+        if (currentMainFilter === 'team') {
+            currentMainFilter = 'individual_yonma';
+        }
+    } else if (currentTournament === '第一回麻雀大会' || currentTournament === '第三回麻雀大会') {
         // 三麻なし
         filters = [
             { id: 'team', label: 'チーム戦' },
@@ -242,31 +251,37 @@ function updateSubFilter(type) {
 function showRanking() {
     const category = currentMainFilter;
     const isTeamCategory = category === 'team';
+    const isThirdTournament = currentTournament === '第三回麻雀大会';
+    const isFirstTournament = currentTournament === '第一回麻雀大会';
 
-    // チーム戦にはウマ・オカがなく「スコア」という概念が不要なため、
-    // スコア系の指標は隠し、対応する得点系の指標に自動で切り替える
+    const setOptionHidden = (value, hidden) => {
+        const opt = document.querySelector(`#sub-filter-select option[value="${value}"]`);
+        if (opt) opt.hidden = hidden;
+    };
+
+    // 第三回のチーム戦のみ：ウマ・オカがなく「スコア」という概念が不要なため、
+    // スコア系の指標は隠し、対応する得点系の指標に自動で切り替える（第二回以前は変更しない）
     const scoreToPointsMap = { 'all': 'total_points', 'avg_score': 'avg_points', 'max_score': 'max_points' };
-    if (isTeamCategory && scoreToPointsMap[currentSubFilter]) {
+    if (isTeamCategory && isThirdTournament && scoreToPointsMap[currentSubFilter]) {
         currentSubFilter = scoreToPointsMap[currentSubFilter];
     }
     ['all', 'avg_score', 'max_score'].forEach(key => {
-        const btn = document.querySelector(`.sub-filter-btn[onclick="updateSubFilter('${key}')"]`);
-        if (btn) btn.style.display = isTeamCategory ? 'none' : '';
+        setOptionHidden(key, isTeamCategory && isThirdTournament);
     });
+
+    // 第一回は raw_points を保持していないため得点系の指標が算出不可
+    ['total_points', 'avg_points', 'max_points'].forEach(key => setOptionHidden(key, isFirstTournament));
+    if (isFirstTournament && ['total_points', 'avg_points', 'max_points'].includes(currentSubFilter)) {
+        currentSubFilter = 'all';
+    }
 
     const type = currentSubFilter;
     const title = document.getElementById('ranking-title');
     const nameHeader = document.getElementById('name-header');
 
-    // ボタンのスタイル更新 (サブフィルターのみ)
-    const subButtons = document.querySelectorAll('#sub-filter-nav .sub-filter-btn');
-    const subTypeMap = {
-        'all': 0, 'total_points': 1, 'avg_score': 2, 'max_score': 3, 'avg_points': 4, 'max_points': 5,
-        'match_count': 6, 'win': 7, 'deal': 8, 'skill': 9, 'avg_rank': 10, 'top': 11, 'avoid': 12
-    };
-
-    subButtons.forEach(btn => btn.classList.remove('active'));
-    if (subButtons[subTypeMap[type]]) subButtons[subTypeMap[type]].classList.add('active');
+    // セレクトの表示値を同期
+    const subSelect = document.getElementById('sub-filter-select');
+    if (subSelect) subSelect.value = type;
 
     // 大会フィルタリング
     let seasonFiltered = allRecords;

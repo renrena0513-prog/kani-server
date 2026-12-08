@@ -251,6 +251,22 @@
             border-radius: 15px;
         }
 
+        .sub-filter-select {
+            max-width: 260px;
+            background: var(--cream);
+            border: 2px solid var(--gold);
+            color: #333;
+            border-radius: 20px;
+            padding: 6px 16px;
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+
+        .sub-filter-select:focus {
+            box-shadow: 0 0 0 0.2rem rgba(212, 168, 83, 0.4);
+            border-color: var(--gold);
+        }
+
         /* ハイライト表示用 */
         .highlight-row {
             animation: highlight-animation 3s ease-out;
@@ -548,21 +564,22 @@
                 <!-- サブフィルター（ランキング指標） -->
                 <div class="filter-section sub-filter-section">
                     <div class="filter-label">📊 ランキング指標</div>
-                    <div id="sub-filter-nav" class="d-flex flex-wrap justify-content-center gap-2">
-                        <button class="btn sub-filter-btn active" onclick="updateSubFilter('all')">合計スコア</button>
-                        <button class="btn sub-filter-btn" onclick="updateSubFilter('total_points')">合計得点</button>
-                        <button class="btn sub-filter-btn" onclick="updateSubFilter('avg_score')">平均スコア</button>
-                        <button class="btn sub-filter-btn" onclick="updateSubFilter('max_score')">最大スコア</button>
-                        <button class="btn sub-filter-btn" onclick="updateSubFilter('avg_points')">平均得点</button>
-                        <button class="btn sub-filter-btn" onclick="updateSubFilter('max_points')">最大得点</button>
-                        <button class="btn sub-filter-btn" onclick="updateSubFilter('match_count')">試合数</button>
-                        <button class="btn sub-filter-btn" onclick="updateSubFilter('win')">和了率</button>
-                        <button class="btn sub-filter-btn" onclick="updateSubFilter('deal')">放銃率</button>
-                        <button class="btn sub-filter-btn" onclick="updateSubFilter('skill')">バランス雀力</button>
-                        <button class="btn sub-filter-btn" onclick="updateSubFilter('avg_rank')">平均順位</button>
-                        <button class="btn sub-filter-btn" onclick="updateSubFilter('top')">トップ率</button>
-                        <button class="btn sub-filter-btn" onclick="updateSubFilter('avoid')">ラス回避</button>
-                    </div>
+                    <select id="sub-filter-select" class="form-select sub-filter-select mx-auto"
+                        onchange="updateSubFilter(this.value)">
+                        <option value="all">合計スコア</option>
+                        <option value="total_points">合計得点</option>
+                        <option value="avg_score">平均スコア</option>
+                        <option value="avg_points">平均得点</option>
+                        <option value="max_score">最大スコア</option>
+                        <option value="max_points">最大得点</option>
+                        <option value="match_count">試合数</option>
+                        <option value="win">和了率</option>
+                        <option value="deal">放銃率</option>
+                        <option value="skill">バランス雀力</option>
+                        <option value="avg_rank">平均順位</option>
+                        <option value="top">トップ率</option>
+                        <option value="avoid">ラス回避</option>
+                    </select>
                 </div>
             </div>
         </header>
