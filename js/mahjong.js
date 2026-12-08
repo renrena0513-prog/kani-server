@@ -352,6 +352,12 @@ function showRanking() {
     const currentStatLabel = document.getElementById('current-stat-label');
     if (currentStatLabel) currentStatLabel.textContent = `📊 ${subTitleMap[type] || '合計スコア'}`;
 
+    // 第三回（チーム戦・個人戦共通）の合計得点は本大会の正式な順位決定指標なので、その旨がわかるバッジを表示
+    const mainRankingBadge = document.getElementById('main-ranking-badge');
+    if (mainRankingBadge) {
+        mainRankingBadge.style.display = (currentTournament === '第三回麻雀大会' && type === 'total_points') ? '' : 'none';
+    }
+
     // 圏外セクションの表示制御
     const rankOutSection = document.getElementById('rank-out-section');
     const targetTypes = ['avg_score', 'max_score', 'avg_points', 'max_points', 'deal', 'win', 'skill', 'avg_rank', 'top', 'avoid'];
