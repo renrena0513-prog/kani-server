@@ -1381,7 +1381,6 @@ async function sendDiscordNotification(matchData, isTobiOn, isYakitoriOn, yakuma
     const first = matchData[0];
     const mode = first.mahjong_mode; // "三麻" or "四麻"
     const matchType = first.match_mode; // "個人戦" or "チーム戦"
-    const isTeamMatch = matchType === 'チーム戦';
 
     // ルール情報の取得（得点 = raw_points - 持ち点。ウマ・オカなし）
     const isSanma = mode === '三麻';
@@ -1401,12 +1400,9 @@ async function sendDiscordNotification(matchData, isTobiOn, isYakitoriOn, yakuma
         const pointDiff = p.raw_points - distPoints;
         const pointStr = (pointDiff > 0 ? '+' : '') + pointDiff.toLocaleString();
 
-        // 個人戦のみ: ウマ込みの「スコア」を括弧内に表示（チーム戦は得点＝スコアなので不要）
-        let scorePart = '';
-        if (!isTeamMatch) {
-            const scorePt = p.final_score / 1000;
-            scorePart = `（${scorePt > 0 ? '+' : ''}${scorePt.toFixed(1)}）`;
-        }
+        // ウマ込みの「スコア」を括弧内に表示（チーム戦はウマなしのため得点と同値になる）
+        const scorePt = p.final_score / 1000;
+        const scorePart = `（${scorePt > 0 ? '+' : ''}${scorePt.toFixed(1)}）`;
 
         // ユーザーIDがある場合はメンション形式にする
         const nameDisplay = p.discord_user_id ? `<@${p.discord_user_id}>` : p.account_name;
