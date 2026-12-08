@@ -845,7 +845,7 @@ async function sendDiscordEditLog(title, tournament, mode, matchId, summary) {
 
     try {
         const { error } = await supabaseClient.functions.invoke('notify-discord', {
-            body: { embeds: [embed] }
+            body: { target: 'mahjong', embeds: [embed] }
         });
         if (error) console.warn('Discord通知失敗:', error);
     } catch (err) {

@@ -1446,6 +1446,7 @@ async function sendDiscordNotification(matchData, isTobiOn, isYakitoriOn, yakuma
     try {
         const { error } = await supabaseClient.functions.invoke('notify-discord', {
             body: {
+                target: 'mahjong',
                 // 通知を飛ばすために本文にプレイヤー全員のメンションを入れる（表示はEmbedが主役）
                 content: matchData.filter(p => p.discord_user_id).map(p => `<@${p.discord_user_id}>`).join(' '),
                 embeds: [embed]
