@@ -317,15 +317,13 @@
 
             .member-score-table td[data-label="合計得点"] { order: 2; }
             .member-score-table td[data-label="24時間比"] { order: 3; }
-            .member-score-table td[data-label="試合数"] { order: 4; }
-            .member-score-table td[data-label="半荘回数"] { order: 5; }
-            .member-score-table td[data-label="東風回数"] { order: 6; }
+            .member-score-table td[data-label="合計スコア"] { order: 4; }
+            .member-score-table td[data-label="試合回数"] { order: 5; }
 
             .member-score-table td[data-label="合計得点"],
             .member-score-table td[data-label="24時間比"],
-            .member-score-table td[data-label="試合数"],
-            .member-score-table td[data-label="半荘回数"],
-            .member-score-table td[data-label="東風回数"] {
+            .member-score-table td[data-label="合計スコア"],
+            .member-score-table td[data-label="試合回数"] {
                 display: none;
             }
 
@@ -874,6 +872,14 @@
                     <div class="mahjong-filter-group" id="mode-filter-group">
                         <label class="filter-label-mini">🀄 試合形式</label>
                         <select id="team-stats-mode-filter" class="mahjong-filter-select">
+                            <option value="all">すべて</option>
+                            <option value="四麻">四麻</option>
+                            <option value="三麻">三麻</option>
+                        </select>
+                    </div>
+                    <div class="mahjong-filter-group" id="length-filter-group">
+                        <label class="filter-label-mini">⏱ 長さ</label>
+                        <select id="team-stats-length-filter" class="mahjong-filter-select">
                             <option value="all">すべて</option>
                             <option value="半荘戦">半荘</option>
                             <option value="東風戦">東風</option>
@@ -1804,11 +1810,10 @@
                 memberScores[m.discord_user_id] = {
                     name: m.account_name || '名称未設定',
                     avatar: m.avatar_url || 'https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=32',
+                    totalPoints: 0,
                     totalScore: 0,
                     games: 0,
-                    hanchanCount: 0,
-                    tonpuuCount: 0,
-                    recentScore: 0
+                    recentPoints: 0
                 };
             });
 
@@ -1822,13 +1827,14 @@
 
             filtered.forEach(r => {
                 if (memberScores[r.discord_user_id]) {
+                    const distPts = (r.mahjong_mode === '三麻') ? 35000 : 25000;
+                    const points = r.raw_points != null ? Number(r.raw_points) - distPts : 0;
                     const score = Number(r.final_score || r.score || 0);
+                    memberScores[r.discord_user_id].totalPoints += points;
                     memberScores[r.discord_user_id].totalScore += score;
                     memberScores[r.discord_user_id].games += 1;
-                    if (r.game_type === '東風戦') memberScores[r.discord_user_id].tonpuuCount += 1;
-                    if (r.game_type === '半荘戦') memberScores[r.discord_user_id].hanchanCount += 1;
                     if (!isRecent(r)) {
-                        memberScores[r.discord_user_id].recentScore += score;
+                        memberScores[r.discord_user_id].recentPoints += points;
                     }
                 }
             });
@@ -1838,9 +1844,9 @@
                 .filter(m => m.games > 0)
                 .map(m => ({
                     ...m,
-                    deltaScore: m.totalScore - m.recentScore
+                    deltaScore: m.totalPoints - m.recentPoints
                 }))
-                .sort((a, b) => b.totalScore - a.totalScore);
+                .sort((a, b) => b.totalPoints - a.totalPoints);
 
             // メンバー得点ランキング表示
             const scoresContainer = document.getElementById('member-scores');
@@ -1855,9 +1861,8 @@
                                 <th>メンバー</th>
                                 <th>合計得点</th>
                                 <th>24時間比</th>
-                                <th>試合数</th>
-                                <th>半荘回数</th>
-                                <th>東風回数</th>
+                                <th>合計スコア</th>
+                                <th>試合回数</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1872,21 +1877,19 @@
                                         </div>
                                         <div class="member-score-mobile-stats">
                                             <div class="member-score-mobile-row">
-                                                <span>合計得点 ${m.totalScore >= 0 ? '+' : ''}${m.totalScore.toLocaleString()}</span>
+                                                <span>合計得点 ${m.totalPoints >= 0 ? '+' : ''}${m.totalPoints.toLocaleString()}</span>
                                                 <span class="${m.deltaScore === 0 ? 'text-muted' : (m.deltaScore > 0 ? 'text-success' : 'text-danger')}">24時間比 ${m.deltaScore === 0 ? '―' : (m.deltaScore > 0 ? '+' : '') + Math.round(m.deltaScore).toLocaleString()}</span>
                                             </div>
                                             <div class="member-score-mobile-row">
-                                                <span>試合数 ${m.games}</span>
-                                                <span>半荘 ${m.hanchanCount}</span>
-                                                <span>東風 ${m.tonpuuCount}</span>
+                                                <span>合計スコア ${m.totalScore >= 0 ? '+' : ''}${m.totalScore.toLocaleString()}</span>
+                                                <span>試合回数 ${m.games}</span>
                                             </div>
                                         </div>
                                     </td>
-                                    <td data-label="合計得点" class="${m.totalScore >= 0 ? 'text-success' : 'text-danger'}">${m.totalScore >= 0 ? '+' : ''}${m.totalScore.toLocaleString()}</td>
+                                    <td data-label="合計得点" class="${m.totalPoints >= 0 ? 'text-success' : 'text-danger'}">${m.totalPoints >= 0 ? '+' : ''}${m.totalPoints.toLocaleString()}</td>
                                     <td data-label="24時間比" class="${m.deltaScore === 0 ? 'text-muted' : (m.deltaScore > 0 ? 'text-success' : 'text-danger')}">${m.deltaScore === 0 ? '―' : (m.deltaScore > 0 ? '+' : '') + Math.round(m.deltaScore).toLocaleString()}</td>
-                                    <td data-label="試合数">${m.games}</td>
-                                    <td data-label="半荘回数">${m.hanchanCount}</td>
-                                    <td data-label="東風回数">${m.tonpuuCount}</td>
+                                    <td data-label="合計スコア" class="${m.totalScore >= 0 ? 'text-success' : 'text-danger'}">${m.totalScore >= 0 ? '+' : ''}${m.totalScore.toLocaleString()}</td>
+                                    <td data-label="試合回数">${m.games}</td>
                                 </tr>
                             `).join('')}
                         </tbody>
@@ -1928,6 +1931,7 @@
                 return;
             }
 
+            const memberIds = teamMembers.map(m => m.discord_user_id).filter(id => id);
             teamLogPlayers = allMatchPlayers || [];
             teamLogMatches = buildTeamLogMatches(teamLogPlayers, memberIds, profileMap);
             applyTeamLogFilters(...Object.values(getCurrentTeamFilters()));
@@ -1950,14 +1954,16 @@
                     agg.max_score = Math.max(agg.max_score, Number(r.score_max || 0));
                     agg.hand_total += Number(r.hands_played || 0);
                 } else {
-                    agg.score += Number(r.final_score || 0);
+                    const distPts = (r.mahjong_mode === '三麻') ? 35000 : 25000;
+                    const points = r.raw_points != null ? Number(r.raw_points) - distPts : 0;
+                    agg.score += points;
                     agg.count += 1;
                     const rk = Number(r.rank);
                     if (rk === 1) agg.r1++;
                     else if (rk === 2) agg.r2++;
                     else if (rk === 3) agg.r3++;
                     else if (rk === 4) agg.r4++;
-                    agg.max_score = Math.max(agg.max_score, Number(r.final_score || 0));
+                    agg.max_score = Math.max(agg.max_score, points);
                     agg.hand_total += Number(r.hand_count || 0);
                 }
                 agg.win += Number(r.win_count || r.wins || 0);
@@ -2083,6 +2089,11 @@
                 modeSelect.dataset.bound = 'true';
                 modeSelect.addEventListener('change', () => applyTeamStatsFilter());
             }
+            const lengthSelect = document.getElementById('team-stats-length-filter');
+            if (lengthSelect && !lengthSelect.dataset.bound) {
+                lengthSelect.dataset.bound = 'true';
+                lengthSelect.addEventListener('change', () => applyTeamStatsFilter());
+            }
             const tournamentSelect = document.getElementById('team-stats-tournament-filter');
             if (tournamentSelect && !tournamentSelect.dataset.bound) {
                 tournamentSelect.dataset.bound = 'true';
@@ -2095,13 +2106,15 @@
             const memberId = select ? select.value : 'all';
             const modeSelect = document.getElementById('team-stats-mode-filter');
             const mode = modeSelect ? modeSelect.value : 'all';
+            const lengthSelect = document.getElementById('team-stats-length-filter');
+            const lengthMode = lengthSelect ? lengthSelect.value : 'all';
             const tournamentSelect = document.getElementById('team-stats-tournament-filter');
             const tournament = tournamentSelect ? tournamentSelect.value : '第三回麻雀大会';
-            return { memberId, mode, tournament };
+            return { memberId, mode, lengthMode, tournament };
         }
 
         function applyTeamStatsFilter() {
-            const { memberId, mode, tournament } = getCurrentTeamFilters();
+            const { memberId, mode, lengthMode, tournament } = getCurrentTeamFilters();
             let target = teamStatsRecords || [];
             if (tournament && tournament !== 'all') {
                 target = target.filter(r => (r.tournament_type || '') === tournament);
@@ -2110,17 +2123,25 @@
                 target = target.filter(r => r.discord_user_id === memberId);
             }
             if (mode && mode !== 'all') {
-                target = target.filter(r => (r.game_type || '') === mode);
+                target = target.filter(r => (r.mahjong_mode || '') === mode);
             }
+            if (lengthMode && lengthMode !== 'all') {
+                target = target.filter(r => (r.game_type || '') === lengthMode);
+            }
+            // 第三回は三麻なし → 試合形式フィルターの三麻オプションを制御
+            const modeSelect = document.getElementById('team-stats-mode-filter');
+            const sanmaOpt = modeSelect?.querySelector('option[value="三麻"]');
+            if (sanmaOpt) sanmaOpt.style.display = (tournament === '第三回麻雀大会') ? 'none' : '';
+            if (tournament === '第三回麻雀大会' && modeSelect?.value === '三麻') modeSelect.value = 'all';
 
             const stats = calculateTeamAggregate(target);
             renderTeamStats(stats);
 
-            const matchupList = calculateTeamMatchupFiltered(teamLogPlayers, myTeam?.team_name || '', memberId, mode, tournament);
+            const matchupList = calculateTeamMatchupFiltered(teamLogPlayers, myTeam?.team_name || '', memberId, mode, lengthMode, tournament);
             renderTeamMatchups(matchupList);
 
             teamLogPage = 1;
-            applyTeamLogFilters(memberId, mode, tournament);
+            applyTeamLogFilters(memberId, mode, lengthMode, tournament);
 
             // メンバー得点ランキングも大会フィルターに連動
             if (teamStatsRecords.length > 0) {
@@ -2128,14 +2149,15 @@
             }
         }
 
-        function calculateTeamMatchupFiltered(players, myTeamName, memberId, mode, tournament) {
+        function calculateTeamMatchupFiltered(players, myTeamName, memberId, mode, lengthMode, tournament) {
             const matchMap = {};
             const memberMatchSet = new Set();
 
             players.forEach(p => {
                 if (!p.match_id) return;
                 if (tournament && tournament !== 'all' && (p.tournament_type || '') !== tournament) return;
-                if (mode && mode !== 'all' && (p.game_type || '') !== mode) return;
+                if (mode && mode !== 'all' && (p.mahjong_mode || '') !== mode) return;
+                if (lengthMode && lengthMode !== 'all' && (p.game_type || '') !== lengthMode) return;
                 if (memberId && memberId !== 'all' && p.discord_user_id === memberId) {
                     memberMatchSet.add(p.match_id);
                 }
@@ -2189,7 +2211,8 @@
                         id: p.match_id,
                         ts: Number.isNaN(ts) ? 0 : ts,
                         date: new Date(p.event_datetime || p.created_at).toLocaleDateString('ja-JP'),
-                        mode: p.game_type || '半荘戦',
+                        mode: p.mahjong_mode || '四麻',
+                        length: p.game_type || '半荘戦',
                         players: []
                     };
                 }
@@ -2213,10 +2236,11 @@
         }
 
 
-        function applyTeamLogFilters(memberId = null, mode = null, tournament = null) {
+        function applyTeamLogFilters(memberId = null, mode = null, lengthMode = null, tournament = null) {
             const current = getCurrentTeamFilters();
             const targetMember = memberId ?? current.memberId ?? 'all';
             const targetMode = mode ?? current.mode ?? 'all';
+            const targetLengthMode = lengthMode ?? current.lengthMode ?? 'all';
             const targetTournament = tournament ?? current.tournament ?? '第三回麻雀大会';
             let filtered = teamLogMatches.slice();
             if (targetTournament && targetTournament !== 'all') {
@@ -2226,7 +2250,10 @@
                 filtered = filtered.filter(m => m.players.some(p => p.discord_user_id === targetMember));
             }
             if (targetMode && targetMode !== 'all') {
-                filtered = filtered.filter(m => (m.mode || '半荘戦') === targetMode);
+                filtered = filtered.filter(m => (m.mode || '四麻') === targetMode);
+            }
+            if (targetLengthMode && targetLengthMode !== 'all') {
+                filtered = filtered.filter(m => (m.length || '半荘戦') === targetLengthMode);
             }
             renderTeamBattleLog(filtered);
         }
@@ -2245,7 +2272,7 @@
                 const memberIds = teamMembers.map(m => m.discord_user_id);
                 logContainer.innerHTML = pageItems.map(match => `
                     <div class="match-log-row p-3 border-bottom hover-bg-light transition-all">
-                        <div class="date-badge small text-muted mb-2">${match.date}（${match.mode}）</div>
+                        <div class="date-badge small text-muted mb-2">${match.date}（${match.mode}・${match.length}）</div>
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             ${match.players.map(p => {
                                 const isMember = memberIds.includes(p.discord_user_id);
