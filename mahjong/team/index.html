@@ -318,14 +318,14 @@
             .member-score-table td[data-label="合計得点"] { order: 2; }
             .member-score-table td[data-label="24時間比"] { order: 3; }
             .member-score-table td[data-label="試合数"] { order: 4; }
-            .member-score-table td[data-label="四麻回数"] { order: 5; }
-            .member-score-table td[data-label="三麻回数"] { order: 6; }
+            .member-score-table td[data-label="半荘回数"] { order: 5; }
+            .member-score-table td[data-label="東風回数"] { order: 6; }
 
             .member-score-table td[data-label="合計得点"],
             .member-score-table td[data-label="24時間比"],
             .member-score-table td[data-label="試合数"],
-            .member-score-table td[data-label="四麻回数"],
-            .member-score-table td[data-label="三麻回数"] {
+            .member-score-table td[data-label="半荘回数"],
+            .member-score-table td[data-label="東風回数"] {
                 display: none;
             }
 
@@ -875,8 +875,8 @@
                         <label class="filter-label-mini">🀄 試合形式</label>
                         <select id="team-stats-mode-filter" class="mahjong-filter-select">
                             <option value="all">すべて</option>
-                            <option value="四麻">四麻</option>
-                            <option value="三麻">三麻</option>
+                            <option value="半荘戦">半荘</option>
+                            <option value="東風戦">東風</option>
                         </select>
                     </div>
                 </div>
@@ -1806,8 +1806,8 @@
                     avatar: m.avatar_url || 'https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=32',
                     totalScore: 0,
                     games: 0,
-                    yonmaCount: 0,
-                    sanmaCount: 0,
+                    hanchanCount: 0,
+                    tonpuuCount: 0,
                     recentScore: 0
                 };
             });
@@ -1825,8 +1825,8 @@
                     const score = Number(r.final_score || r.score || 0);
                     memberScores[r.discord_user_id].totalScore += score;
                     memberScores[r.discord_user_id].games += 1;
-                    if (r.mahjong_mode === '三麻') memberScores[r.discord_user_id].sanmaCount += 1;
-                    if (r.mahjong_mode === '四麻') memberScores[r.discord_user_id].yonmaCount += 1;
+                    if (r.game_type === '東風戦') memberScores[r.discord_user_id].tonpuuCount += 1;
+                    if (r.game_type === '半荘戦') memberScores[r.discord_user_id].hanchanCount += 1;
                     if (!isRecent(r)) {
                         memberScores[r.discord_user_id].recentScore += score;
                     }
@@ -1856,8 +1856,8 @@
                                 <th>合計得点</th>
                                 <th>24時間比</th>
                                 <th>試合数</th>
-                                <th>四麻回数</th>
-                                <th>三麻回数</th>
+                                <th>半荘回数</th>
+                                <th>東風回数</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1873,20 +1873,20 @@
                                         <div class="member-score-mobile-stats">
                                             <div class="member-score-mobile-row">
                                                 <span>合計得点 ${m.totalScore >= 0 ? '+' : ''}${m.totalScore.toLocaleString()}</span>
-                                                <span class="${m.deltaScore === 0 ? 'text-muted' : (m.deltaScore > 0 ? 'text-success' : 'text-danger')}">24時間比 ${m.deltaScore === 0 ? '―' : (m.deltaScore > 0 ? '+' : '') + m.deltaScore.toFixed(1)}</span>
+                                                <span class="${m.deltaScore === 0 ? 'text-muted' : (m.deltaScore > 0 ? 'text-success' : 'text-danger')}">24時間比 ${m.deltaScore === 0 ? '―' : (m.deltaScore > 0 ? '+' : '') + Math.round(m.deltaScore).toLocaleString()}</span>
                                             </div>
                                             <div class="member-score-mobile-row">
                                                 <span>試合数 ${m.games}</span>
-                                                <span>四麻 ${m.yonmaCount}</span>
-                                                <span>三麻 ${m.sanmaCount}</span>
+                                                <span>半荘 ${m.hanchanCount}</span>
+                                                <span>東風 ${m.tonpuuCount}</span>
                                             </div>
                                         </div>
                                     </td>
                                     <td data-label="合計得点" class="${m.totalScore >= 0 ? 'text-success' : 'text-danger'}">${m.totalScore >= 0 ? '+' : ''}${m.totalScore.toLocaleString()}</td>
-                                    <td data-label="24時間比" class="${m.deltaScore === 0 ? 'text-muted' : (m.deltaScore > 0 ? 'text-success' : 'text-danger')}">${m.deltaScore === 0 ? '―' : (m.deltaScore > 0 ? '+' : '') + m.deltaScore.toFixed(1)}</td>
+                                    <td data-label="24時間比" class="${m.deltaScore === 0 ? 'text-muted' : (m.deltaScore > 0 ? 'text-success' : 'text-danger')}">${m.deltaScore === 0 ? '―' : (m.deltaScore > 0 ? '+' : '') + Math.round(m.deltaScore).toLocaleString()}</td>
                                     <td data-label="試合数">${m.games}</td>
-                                    <td data-label="四麻回数">${m.yonmaCount}</td>
-                                    <td data-label="三麻回数">${m.sanmaCount}</td>
+                                    <td data-label="半荘回数">${m.hanchanCount}</td>
+                                    <td data-label="東風回数">${m.tonpuuCount}</td>
                                 </tr>
                             `).join('')}
                         </tbody>
@@ -2110,13 +2110,8 @@
                 target = target.filter(r => r.discord_user_id === memberId);
             }
             if (mode && mode !== 'all') {
-                target = target.filter(r => (r.mahjong_mode || '') === mode);
+                target = target.filter(r => (r.game_type || '') === mode);
             }
-            // 第三回は三麻なし → 試合形式フィルターの三麻オプションを制御
-            const modeSelect = document.getElementById('team-stats-mode-filter');
-            const sanmaOpt = modeSelect?.querySelector('option[value="三麻"]');
-            if (sanmaOpt) sanmaOpt.style.display = (tournament === '第三回麻雀大会') ? 'none' : '';
-            if (tournament === '第三回麻雀大会' && modeSelect?.value === '三麻') modeSelect.value = 'all';
 
             const stats = calculateTeamAggregate(target);
             renderTeamStats(stats);
@@ -2140,7 +2135,7 @@
             players.forEach(p => {
                 if (!p.match_id) return;
                 if (tournament && tournament !== 'all' && (p.tournament_type || '') !== tournament) return;
-                if (mode && mode !== 'all' && (p.mahjong_mode || '') !== mode) return;
+                if (mode && mode !== 'all' && (p.game_type || '') !== mode) return;
                 if (memberId && memberId !== 'all' && p.discord_user_id === memberId) {
                     memberMatchSet.add(p.match_id);
                 }
@@ -2194,7 +2189,7 @@
                         id: p.match_id,
                         ts: Number.isNaN(ts) ? 0 : ts,
                         date: new Date(p.event_datetime || p.created_at).toLocaleDateString('ja-JP'),
-                        mode: p.mahjong_mode || '四麻',
+                        mode: p.game_type || '半荘戦',
                         players: []
                     };
                 }
@@ -2231,7 +2226,7 @@
                 filtered = filtered.filter(m => m.players.some(p => p.discord_user_id === targetMember));
             }
             if (targetMode && targetMode !== 'all') {
-                filtered = filtered.filter(m => (m.mode || '四麻') === targetMode);
+                filtered = filtered.filter(m => (m.mode || '半荘戦') === targetMode);
             }
             renderTeamBattleLog(filtered);
         }
