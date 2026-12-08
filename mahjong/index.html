@@ -267,6 +267,88 @@
             border-color: var(--gold);
         }
 
+        /* チームのメンバー内訳（クリックで開閉） */
+        .team-toggle-arrow {
+            position: absolute;
+            top: 12px;
+            right: 16px;
+            font-size: 0.75rem;
+            color: rgba(0, 0, 0, 0.35);
+            transition: transform 0.25s ease;
+        }
+
+        .podium-card {
+            position: relative;
+        }
+
+        .podium-card.team-card-open .team-toggle-arrow,
+        tr.team-card-open .team-toggle-arrow {
+            transform: rotate(180deg);
+        }
+
+        .team-members-panel {
+            background: rgba(0, 0, 0, 0.04);
+            border-radius: 12px;
+            padding: 10px 16px;
+            margin-top: 10px;
+        }
+
+        .ranking-table .team-members-panel {
+            margin-top: 0;
+            border-radius: 0;
+            background: rgba(0, 0, 0, 0.02);
+        }
+
+        .team-member-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 6px 0;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+            flex-wrap: wrap;
+        }
+
+        .team-member-row:last-child {
+            border-bottom: none;
+        }
+
+        .team-member-link {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            text-decoration: none;
+            color: #333;
+        }
+
+        .team-member-link:hover {
+            text-decoration: underline;
+        }
+
+        .team-member-avatar {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+
+        .team-member-name {
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+
+        .team-member-stat {
+            font-size: 0.82rem;
+            color: #555;
+            white-space: nowrap;
+        }
+
+        .team-member-empty {
+            font-size: 0.85rem;
+            color: #999;
+            padding: 6px 0;
+        }
+
         /* ハイライト表示用 */
         .highlight-row {
             animation: highlight-animation 3s ease-out;

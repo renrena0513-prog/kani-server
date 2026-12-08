@@ -247,6 +247,24 @@ function updateSubFilter(type) {
     showRanking();
 }
 
+// チームカード（表彰台）クリックでメンバー内訳を開閉
+function toggleTeamMembers(cardEl) {
+    const panel = cardEl.parentElement.querySelector('.team-members-panel');
+    if (!panel) return;
+    const isOpen = panel.style.display === 'block';
+    panel.style.display = isOpen ? 'none' : 'block';
+    cardEl.classList.toggle('team-card-open', !isOpen);
+}
+
+// チーム行（テーブル）クリックでメンバー内訳を開閉
+function toggleTeamMembersRow(rowEl) {
+    const next = rowEl.nextElementSibling;
+    if (!next || !next.classList.contains('team-members-row')) return;
+    const isOpen = next.style.display === 'table-row';
+    next.style.display = isOpen ? 'none' : 'table-row';
+    rowEl.classList.toggle('team-card-open', !isOpen);
+}
+
 // ランキング切り替え
 function showRanking() {
     const category = currentMainFilter;
@@ -400,7 +418,8 @@ function renderRanking(records, groupKey, type = 'all') {
                 yonma_count: 0,
                 sanma_last: 0,
                 yonma_last: 0,
-                isTeam: (groupKey === 'team_name')
+                isTeam: (groupKey === 'team_name'),
+                members: (groupKey === 'team_name') ? {} : null
             };
         }
         return target[key];
@@ -466,6 +485,38 @@ function renderRanking(records, groupKey, type = 'all') {
             } else {
                 s.yonma_count++;
                 if (rk === 4) s.yonma_last++;
+            }
+        }
+
+        // チーム戦の場合、所属メンバー個人の内訳も集計
+        if (groupKey === 'team_name' && r.discord_user_id && r.discord_user_id !== 'null') {
+            const memberId = r.discord_user_id;
+            if (!s.members[memberId]) {
+                s.members[memberId] = {
+                    discord_user_id: memberId,
+                    nickname: r.nickname || r.account_name || memberId,
+                    score: 0,
+                    raw_diff: 0,
+                    count: 0,
+                    win: 0,
+                    deal: 0
+                };
+            }
+            const m = s.members[memberId];
+            if (r.tournament_type === '第一回麻雀大会') {
+                m.score += Number(r.score_total || 0);
+                m.count += Number(r.matches_played || 0);
+                m.win += Number(r.win_count || 0);
+                m.deal += Number(r.deal_in_count || 0);
+            } else {
+                m.score += Number(r.final_score || 0);
+                if (r.raw_points != null) {
+                    const distPts = (r.mahjong_mode === '三麻') ? 35000 : 25000;
+                    m.raw_diff += Number(r.raw_points) - distPts;
+                }
+                m.count += 1;
+                m.win += Number(r.win_count || 0);
+                m.deal += Number(r.deal_in_count || 0);
             }
         }
     };
@@ -595,6 +646,40 @@ function renderRanking(records, groupKey, type = 'all') {
     const outBody = document.getElementById('rank-out-body');
     const podiumContainer = document.getElementById('ranking-podium');
 
+    // チームのメンバー内訳HTML（クリックで開閉する部分）
+    const renderTeamMemberRows = (s) => {
+        if (!s.isTeam || !s.members) return '';
+        const members = Object.values(s.members).sort((a, b) => b.score - a.score);
+        if (members.length === 0) {
+            return '<div class="team-member-empty">記録なし</div>';
+        }
+        return members.map(m => {
+            const profile = allProfiles.find(p => p.discord_user_id === m.discord_user_id);
+            const displayName = profile?.account_name || m.nickname || 'Unknown';
+            const avatarUrl = profile?.avatar_url || '';
+            const linkUrl = `../mypage/index.html?user=${m.discord_user_id}`;
+            const scoreVal = m.score / 1000;
+            const scoreStr = `${scoreVal > 0 ? '+' : ''}${scoreVal.toFixed(1)}`;
+            const pointVal = Math.round(m.raw_diff);
+            const pointStr = `${pointVal > 0 ? '+' : ''}${pointVal.toLocaleString()}`;
+            const avatarHtml = avatarUrl
+                ? `<img src="${avatarUrl}" class="team-member-avatar" alt="${displayName}">`
+                : `<img src="https://cdn.discordapp.com/embed/avatars/0.png" class="team-member-avatar" alt="${displayName}">`;
+            return `
+                <div class="team-member-row">
+                    <a href="${linkUrl}" class="team-member-link">
+                        ${avatarHtml}
+                        <span class="team-member-name">${displayName}</span>
+                    </a>
+                    <span class="team-member-stat">
+                        スコア <b class="${scoreVal >= 0 ? 'delta-pos' : 'delta-neg'}">${scoreStr}</b>
+                        ／ 得点 <b class="${pointVal >= 0 ? 'delta-pos' : 'delta-neg'}">${pointStr}</b>
+                        ／ ${m.count}試合
+                    </span>
+                </div>`;
+        }).join('');
+    };
+
     // 表彰台のレンダリング
     const renderPodium = (top3, type) => {
         if (!top3 || top3.length === 0) return '';
@@ -699,7 +784,8 @@ function renderRanking(records, groupKey, type = 'all') {
             const anchorId = s.isTeam ? `rank-team-${encodeURIComponent(s.key)}` : `rank-player-${s.discord_user_id || 'unknown'}`;
             return `
                 <div class="col-12" id="${anchorId}">
-                    <div class="podium-card ${rankClass}">
+                    <div class="podium-card ${rankClass}" ${s.isTeam ? 'onclick="toggleTeamMembers(this)" style="cursor:pointer;"' : ''}>
+                        ${s.isTeam ? '<span class="team-toggle-arrow">▼</span>' : ''}
                         <div class="podium-card-left">
                             <div class="podium-rank-box">
                                 ${crown}
@@ -744,6 +830,7 @@ function renderRanking(records, groupKey, type = 'all') {
                             </div>
                         </div>
                     </div>
+                    ${s.isTeam ? `<div class="team-members-panel" style="display:none;">${renderTeamMemberRows(s)}</div>` : ''}
                 </div>
             `;
         }).join('');
@@ -893,10 +980,10 @@ function renderRanking(records, groupKey, type = 'all') {
 
             const anchorRowId = s.isTeam ? `rank-team-${encodeURIComponent(s.key)}` : `rank-player-${s.discord_user_id || 'unknown'}`;
             return `
-                <tr id="${anchorRowId}">
-                    <td>${rankValue}</td>
+                <tr id="${anchorRowId}" ${s.isTeam ? 'onclick="toggleTeamMembersRow(this)" style="cursor:pointer;"' : ''}>
+                    <td>${rankValue}${s.isTeam ? '<span class="team-toggle-arrow ms-1">▼</span>' : ''}</td>
                     <td class="ps-4 text-start">
-                        <a href="${linkUrl}" 
+                        <a href="${linkUrl}"
                            class="text-decoration-none d-flex align-items-center justify-content-start gap-2 ${linkClass}">
                             ${avatarHtml}
                             <span class="${canLink ? 'hover-underline' : ''} fw-bold">${displayName}</span>
@@ -909,6 +996,7 @@ function renderRanking(records, groupKey, type = 'all') {
                     ${(type === 'max_score' || type === 'max_points') ? '' : `<td data-label="24時間比"><span class="${delta.cls}" style="color: ${delta.color};">${delta.text}</span></td>`}
                     <td data-label="${type === 'match_count' ? '局数' : '試合数'}">${type === 'match_count' ? s.hand_total : s.count}</td>
                 </tr>
+                ${s.isTeam ? `<tr class="team-members-row" style="display:none;"><td colspan="4"><div class="team-members-panel">${renderTeamMemberRows(s)}</div></td></tr>` : ''}
             `;
         }).join('');
     };
