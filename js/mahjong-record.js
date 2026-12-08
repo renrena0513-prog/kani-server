@@ -1184,10 +1184,12 @@ async function submitScores() {
 
     // Step 2: final_score（スコア）計算
     // 得点 = 持ち点差分（ウマ・オカなし）。raw_points と mahjong_mode から常に算出できるため保存不要。
-    // スコア(final_score) = チーム戦: 得点そのまま（ウマなし） / 個人戦: 得点 + ウマ
+    // スコア(final_score) = 得点 + ウマ + オカ（チーム戦・個人戦共通）
     const isSanma = mode === '三麻';
     const numPlayers = tempData.length;
     const distPoints = (isSanma ? 35000 : 25000);
+    const returnPoints = (isSanma ? 40000 : 30000);
+    const okaTotal = (returnPoints - distPoints) * numPlayers;
     const isTeamMatch = match === 'チーム戦';
     const isTobiOn = document.querySelector('input[name="opt-tobi"]:checked').value === 'yes';
     const isYakitoriOn = document.querySelector('input[name="opt-yakitori"]:checked').value === 'yes';
@@ -1200,7 +1202,7 @@ async function submitScores() {
     updateRanks();
 
     // 順位と基本スコアの計算
-    let poolBonus = 0;
+    let poolBonus = okaTotal;
 
     for (let i = 0; i < tempData.length; i++) {
         // ⑥ DOM上のバッジから順位を取得 (行ID = i+1)
@@ -1217,17 +1219,15 @@ async function submitScores() {
 
         tempData[i].rank = currentRank;
 
-        // 得点: 持ち点差分（ウマ・オカなし）
-        const baseScore = tempData[i].raw_points - distPoints;
+        // スコアの基準点は「返し点」からの差分（オカ分は後でまとめて1位に加算するため、
+        // ここで配給原点を使うとオカが二重計上されてしまう）
+        const baseScore = tempData[i].raw_points - returnPoints;
 
-        // 個人戦のみ: ウマを加算してスコアとする（チーム戦はウマなし＝得点のまま）
-        let umaPoints = 0;
-        if (!isTeamMatch) {
-            const umaPointsMap = isSanma
-                ? { 1: 20000, 2: 0, 3: -20000 }
-                : { 1: 30000, 2: 10000, 3: -10000, 4: -30000 };
-            umaPoints = umaPointsMap[currentRank] || 0;
-        }
+        // ウマを加算してスコアとする（チーム戦・個人戦共通）
+        const umaPointsMap = isSanma
+            ? { 1: 20000, 2: 0, 3: -20000 }
+            : { 1: 30000, 2: 10000, 3: -10000, 4: -30000 };
+        const umaPoints = umaPointsMap[currentRank] || 0;
 
         let penalty = 0;
 
@@ -1247,7 +1247,7 @@ async function submitScores() {
         console.log(`プレイヤー ${i + 1}: ${tempData[i].account_name}, 点数: ${tempData[i].raw_points}, 順位: ${currentRank}, ペナルティ: ${penalty}, スコア: ${tempData[i].final_score}`);
     }
 
-    // プールボーナスを1位に加算（オカなし・飛び賞/やきとり分のみ）
+    // プールボーナス（オカ＋飛び賞/やきとり分）を1位に加算
     if (poolBonus > 0) {
         const topRankPlayers = tempData.filter(p => p.rank === 1);
         const bonusPerWinner = poolBonus / topRankPlayers.length;
@@ -1400,7 +1400,7 @@ async function sendDiscordNotification(matchData, isTobiOn, isYakitoriOn, yakuma
         const pointDiff = p.raw_points - distPoints;
         const pointStr = (pointDiff > 0 ? '+' : '') + pointDiff.toLocaleString();
 
-        // ウマ込みの「スコア」を括弧内に表示（チーム戦はウマなしのため得点と同値になる）
+        // ウマ・オカ込みの「スコア」を括弧内に表示（チーム戦・個人戦共通）
         const scorePt = p.final_score / 1000;
         const scorePart = `（${scorePt > 0 ? '+' : ''}${scorePt.toFixed(1)}）`;
 
