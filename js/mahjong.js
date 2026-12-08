@@ -403,13 +403,8 @@ function renderRanking(records, groupKey, type = 'all') {
         return target[key];
     };
 
-    // final_scoreのスケール差異を吸収する：
-    // 第三回（2026/12/7〜のルール変更）以降は生点スケールで保存されるため「スコア」単位に正規化する。
-    // 第二回以前・期間外はすでに「スコア」単位（例:74.3）で保存されているためそのまま使う。
-    const normalizeFinalScore = (r) => {
-        const raw = Number(r.final_score || 0);
-        return r.tournament_type === '第三回麻雀大会' ? raw / 1000 : raw;
-    };
+    // final_scoreは常に「スコア」単位（例:74.3）で保存されている
+    const normalizeFinalScore = (r) => Number(r.final_score || 0);
 
     const addRecord = (target, r) => {
         let key;

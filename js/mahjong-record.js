@@ -1184,7 +1184,7 @@ async function submitScores() {
 
     // Step 2: final_score（スコア）計算
     // 得点 = 持ち点差分（ウマ・オカなし）。raw_points と mahjong_mode から常に算出できるため保存不要。
-    // スコア(final_score) = 得点 + ウマ + オカ（チーム戦・個人戦共通）
+    // スコア(final_score) = 得点 + ウマ + オカ（チーム戦・個人戦共通）。DBにはスコア単位（例:71.2）で保存する
     const isSanma = mode === '三麻';
     const numPlayers = tempData.length;
     const distPoints = (isSanma ? 35000 : 25000);
@@ -1256,9 +1256,9 @@ async function submitScores() {
         });
     }
 
-    // 最終スコア（100点単位で丸め）
+    // 最終スコア（DB保存はスコア単位=点数/1000。0.1刻みで丸め）
     tempData.forEach(p => {
-        p.final_score = Math.round(p.final_score / 100) * 100;
+        p.final_score = Math.round(p.final_score / 100) / 10;
         console.log(`最終スコア - ${p.account_name}: ${p.final_score}`);
     });
     console.log('--- スコア計算終了 ---');
@@ -1400,8 +1400,8 @@ async function sendDiscordNotification(matchData, isTobiOn, isYakitoriOn, yakuma
         const pointDiff = p.raw_points - distPoints;
         const pointStr = (pointDiff > 0 ? '+' : '') + pointDiff.toLocaleString();
 
-        // ウマ・オカ込みの「スコア」を括弧内に表示（チーム戦・個人戦共通）
-        const scorePt = p.final_score / 1000;
+        // ウマ・オカ込みの「スコア」を括弧内に表示（チーム戦・個人戦共通、final_scoreは既にスコア単位）
+        const scorePt = p.final_score;
         const scorePart = `（${scorePt > 0 ? '+' : ''}${scorePt.toFixed(1)}）`;
 
         // ユーザーIDがある場合はメンション形式にする
