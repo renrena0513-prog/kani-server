@@ -167,6 +167,33 @@
             margin-bottom: 30px;
         }
 
+        /* ── ランキングセクション：ポーカー同様、背景カードなしで幅を抑える ── */
+        .ranking-surface {
+            background: transparent;
+            box-shadow: none;
+            padding: 0;
+            max-width: 900px;
+            margin: 0 auto 30px;
+        }
+
+        .ranking-surface h3 {
+            color: var(--cream);
+            text-shadow: 1px 1px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        .ranking-surface .current-stat-label {
+            color: rgba(255, 255, 255, 0.65);
+        }
+
+        .ranking-surface .section-label span {
+            color: rgba(255, 255, 255, 0.55);
+        }
+
+        .ranking-surface .section-label::before,
+        .ranking-surface .section-label::after {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
         .ranking-nav .btn {
             border-radius: 20px;
             margin: 5px;
@@ -295,12 +322,12 @@
 
         /* ── スクロールフェードイン ── */
         @keyframes fadeSlideUp {
-            from { opacity: 0; transform: translateY(40px); }
+            from { opacity: 0; transform: translateY(16px); }
             to { opacity: 1; transform: translateY(0); }
         }
 
-        .scroll-hidden { opacity: 0; transform: translateY(40px); }
-        .scroll-visible { animation: fadeSlideUp 0.6s cubic-bezier(.17, .84, .44, 1) both; }
+        .scroll-hidden { opacity: 0; transform: translateY(16px); }
+        .scroll-visible { animation: fadeSlideUp 0.25s cubic-bezier(.17, .84, .44, 1) both; }
 
         /* ── 1位シマー演出 ── */
         @keyframes mahjongShimmer {
@@ -362,7 +389,7 @@
 
         .rank-info { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
         .rank-name { font-weight: 700; font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .rank-stat-wrap { text-align: right; min-width: 70px; }
+        .rank-stat-wrap { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; column-gap: 8px; min-width: 70px; }
         .rank-score { font-weight: 800; font-size: 1.05rem; }
         .rank-delta { font-size: 0.72rem; font-weight: 700; }
         .rank-games { font-size: 0.78rem; color: #999; text-align: right; min-width: 54px; }
@@ -408,9 +435,9 @@
         .tc-icon-placeholder { width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; font-size: 2rem; flex-shrink: 0; }
         .tc-info { flex: 1; min-width: 0; }
         .tc-name { font-weight: 800; font-size: 1.1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .tc-score-wrap { text-align: right; min-width: 90px; }
+        .tc-score-wrap { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; column-gap: 10px; min-width: 90px; }
         .tc-score { font-weight: 900; font-size: 1.5rem; line-height: 1; }
-        .tc-delta { font-size: 0.75rem; font-weight: 700; margin-top: 2px; }
+        .tc-delta { font-size: 0.75rem; font-weight: 700; }
         .tc-stats { display: flex; padding: 0 16px 12px; gap: 16px; }
         .tc-stat { text-align: center; }
         .tc-stat-label { font-size: 0.68rem; color: rgba(0, 0, 0, 0.4); }
@@ -728,7 +755,7 @@
         </header>
 
         <!-- ランキングセクション -->
-        <div class="content-card">
+        <div class="content-card ranking-surface">
             <h3 class="mb-4 d-flex align-items-center">
                 📊 <span id="ranking-title" class="ms-2">総合個人ランキング</span>
                 <span id="current-stat-label" class="current-stat-label ms-2"></span>

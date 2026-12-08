@@ -1,8 +1,8 @@
 let allRecords = [];
 let allProfiles = []; // プロフィール情報（アイコン付き）
 let currentTournament = '第三回麻雀大会'; // 初期表示は第三回
-let currentMainFilter = 'individual_yonma'; // 個人戦（四麻）をデフォルト
-let currentSubFilter = 'all';  // 合計スコア, 平均スコア, 最大スコア, etc.
+let currentMainFilter = 'team'; // チーム戦をデフォルト
+let currentSubFilter = 'total_points';  // 合計得点, 平均スコア, 最大スコア, etc.
 
 document.addEventListener('DOMContentLoaded', () => {
     fetchData();
@@ -253,7 +253,7 @@ function toggleTeamMembers(cardEl) {
 }
 
 // スクロールで現れるフェードインアニメーション
-function applyScrollAnim(els, stagger = 60) {
+function applyScrollAnim(els, stagger = 20) {
     const obs = new IntersectionObserver((entries) => {
         entries.forEach(entry => {
             if (!entry.isIntersecting) return;
@@ -427,13 +427,15 @@ function renderRanking(records, groupKey, type = 'all') {
         const s = ensureSummary(target, key, r);
 
         if (r.tournament_type === '第一回麻雀大会') {
-            s.score += Number(r.score_total || 0);
+            // score_total/score_maxは「スコア」単位（例:722）で格納されているため、
+            // final_scoreと同じ生点スケールに揃えるために1000倍する
+            s.score += Number(r.score_total || 0) * 1000;
             s.count += Number(r.matches_played || 0);
             s.r1 += Number(r.rank1_count || 0);
             s.r2 += Number(r.rank2_count || 0);
             s.r3 += Number(r.rank3_count || 0);
             s.r4 += Number(r.rank4_count || 0);
-            s.max_score = Math.max(s.max_score, Number(r.score_max || 0));
+            s.max_score = Math.max(s.max_score, Number(r.score_max || 0) * 1000);
             s.hand_total += Number(r.hands_played || 0);
             s.win += Number(r.win_count || 0);
             s.deal += Number(r.deal_in_count || 0);
@@ -469,7 +471,7 @@ function renderRanking(records, groupKey, type = 'all') {
             }
         }
 
-        // チーム戦の場合、所属メンバー個人の内訳も集計
+        // チーム戦の場合、所属メンバー個人の内訳も集計（チーム本体と同じ指標が出せるようフィールドを揃える）
         if (groupKey === 'team_name' && r.discord_user_id && r.discord_user_id !== 'null') {
             const memberId = r.discord_user_id;
             if (!s.members[memberId]) {
@@ -478,26 +480,56 @@ function renderRanking(records, groupKey, type = 'all') {
                     nickname: r.nickname || r.account_name || memberId,
                     score: 0,
                     raw_diff: 0,
+                    point_count: 0,
                     count: 0,
                     win: 0,
-                    deal: 0
+                    deal: 0,
+                    r1: 0, r2: 0, r3: 0, r4: 0,
+                    max_score: -Infinity,
+                    max_points: -Infinity,
+                    hand_total: 0,
+                    sanma_last: 0,
+                    yonma_last: 0
                 };
             }
             const m = s.members[memberId];
             if (r.tournament_type === '第一回麻雀大会') {
-                m.score += Number(r.score_total || 0);
+                // score_total/score_maxは「スコア」単位のため、final_scoreと同じ生点スケールに揃える
+                m.score += Number(r.score_total || 0) * 1000;
                 m.count += Number(r.matches_played || 0);
+                m.r1 += Number(r.rank1_count || 0);
+                m.r2 += Number(r.rank2_count || 0);
+                m.r3 += Number(r.rank3_count || 0);
+                m.r4 += Number(r.rank4_count || 0);
+                m.max_score = Math.max(m.max_score, Number(r.score_max || 0) * 1000);
+                m.hand_total += Number(r.hands_played || 0);
                 m.win += Number(r.win_count || 0);
                 m.deal += Number(r.deal_in_count || 0);
+                m.yonma_last += Number(r.rank4_count || 0);
             } else {
                 m.score += Number(r.final_score || 0);
                 if (r.raw_points != null) {
                     const distPts = (r.mahjong_mode === '三麻') ? 35000 : 25000;
-                    m.raw_diff += Number(r.raw_points) - distPts;
+                    const pointDiff = Number(r.raw_points) - distPts;
+                    m.raw_diff += pointDiff;
+                    m.point_count += 1;
+                    m.max_points = Math.max(m.max_points, pointDiff);
                 }
                 m.count += 1;
+                const rk = Number(r.rank);
+                if (rk === 1) m.r1++;
+                else if (rk === 2) m.r2++;
+                else if (rk === 3) m.r3++;
+                else if (rk === 4) m.r4++;
+                m.max_score = Math.max(m.max_score, Number(r.final_score || 0));
+                m.hand_total += Number(r.hand_count || 0);
                 m.win += Number(r.win_count || 0);
                 m.deal += Number(r.deal_in_count || 0);
+                if (r.mahjong_mode === '三麻') {
+                    if (rk === 3) m.sanma_last++;
+                } else {
+                    if (rk === 4) m.yonma_last++;
+                }
             }
         }
     };
@@ -533,6 +565,8 @@ function renderRanking(records, groupKey, type = 'all') {
 
     finalizeSummary(summary);
     finalizeSummary(summaryOld);
+    Object.values(summary).forEach(s => { if (s.members) finalizeSummary(s.members); });
+    Object.values(summaryOld).forEach(s => { if (s.members) finalizeSummary(s.members); });
 
     const getStatValueNum = (s, kind) => {
         if (!s) return 0;
@@ -589,21 +623,23 @@ function renderRanking(records, groupKey, type = 'all') {
     const targetTypes = ['avg_score', 'max_score', 'avg_points', 'max_points', 'deal', 'win', 'skill', 'avg_rank', 'top', 'avoid'];
     const isTargetType = targetTypes.includes(type);
 
-    const fullSortedList = Object.values(summary).sort((a, b) => {
-        if (type === 'win') return b.avg_win - a.avg_win;
-        if (type === 'deal') return a.avg_deal - b.avg_deal;
-        if (type === 'top') return b.top_rate - a.top_rate;
-        if (type === 'avoid') return b.avoid_rate - a.avoid_rate;
-        if (type === 'avg_rank') return (a.avg_rank || 4) - (b.avg_rank || 4);
-        if (type === 'max_score') return b.max_score - a.max_score;
-        if (type === 'avg_score') return b.avg_score - a.avg_score;
-        if (type === 'max_points') return b.max_points - a.max_points;
-        if (type === 'avg_points') return b.avg_points - a.avg_points;
-        if (type === 'match_count') return b.count - a.count;
-        if (type === 'skill') return b.skill - a.skill;
-        if (type === 'total_points') return b.raw_diff - a.raw_diff;
+    const compareByType = (a, b, kind) => {
+        if (kind === 'win') return b.avg_win - a.avg_win;
+        if (kind === 'deal') return a.avg_deal - b.avg_deal;
+        if (kind === 'top') return b.top_rate - a.top_rate;
+        if (kind === 'avoid') return b.avoid_rate - a.avoid_rate;
+        if (kind === 'avg_rank') return (a.avg_rank || 4) - (b.avg_rank || 4);
+        if (kind === 'max_score') return b.max_score - a.max_score;
+        if (kind === 'avg_score') return b.avg_score - a.avg_score;
+        if (kind === 'max_points') return b.max_points - a.max_points;
+        if (kind === 'avg_points') return b.avg_points - a.avg_points;
+        if (kind === 'match_count') return b.count - a.count;
+        if (kind === 'skill') return b.skill - a.skill;
+        if (kind === 'total_points') return b.raw_diff - a.raw_diff;
         return b.score - a.score;
-    });
+    };
+
+    const fullSortedList = Object.values(summary).sort((a, b) => compareByType(a, b, type));
 
     // ランク内と圏外に分離
     let rankedPlayers = [];
@@ -632,21 +668,33 @@ function renderRanking(records, groupKey, type = 'all') {
     const isTeamGroup = (groupKey === 'team_name');
 
     // チームのメンバー内訳HTML（クリックで開閉する部分）
-    const renderTeamMemberRows = (s) => {
+    const memberStatLabelMap = {
+        'all': 'スコア', 'total_points': '得点',
+        'avg_score': '平均スコア', 'max_score': '最大スコア',
+        'avg_points': '平均得点', 'max_points': '最大得点',
+        'match_count': '試合数', 'win': '和了率', 'deal': '放銃率',
+        'skill': 'バランス雀力', 'avg_rank': '平均順位', 'top': 'トップ率', 'avoid': 'ラス回避'
+    };
+    const signedStatTypes = ['all', 'avg_score', 'max_score', 'total_points', 'avg_points', 'max_points'];
+
+    // チームの指標（スコア/得点/和了率など）を切り替えると、メンバー内訳の表示・並び順も連動する
+    const renderTeamMemberRows = (s, type) => {
         if (!s.isTeam || !s.members) return '';
-        const members = Object.values(s.members).sort((a, b) => b.score - a.score);
+        const members = Object.values(s.members).sort((a, b) => compareByType(a, b, type));
         if (members.length === 0) {
             return '<div class="team-member-empty">記録なし</div>';
         }
+        const label = memberStatLabelMap[type] || 'スコア';
         return members.map(m => {
             const profile = allProfiles.find(p => p.discord_user_id === m.discord_user_id);
             const displayName = profile?.account_name || m.nickname || 'Unknown';
             const avatarUrl = profile?.avatar_url || '';
             const linkUrl = `../mypage/index.html?user=${m.discord_user_id}`;
-            const scoreVal = m.score / 1000;
-            const scoreStr = `${scoreVal > 0 ? '+' : ''}${scoreVal.toFixed(1)}`;
-            const pointVal = Math.round(m.raw_diff);
-            const pointStr = `${pointVal > 0 ? '+' : ''}${pointVal.toLocaleString()}`;
+            const statValue = formatStatValue(m, type);
+            const statCls = signedStatTypes.includes(type)
+                ? (getStatValueNum(m, type) >= 0 ? 'delta-pos' : 'delta-neg')
+                : '';
+            const countLabel = type === 'match_count' ? `${m.hand_total}局` : `${m.count}試合`;
             const avatarHtml = avatarUrl
                 ? `<img src="${avatarUrl}" class="team-member-avatar" alt="${displayName}">`
                 : `<img src="https://cdn.discordapp.com/embed/avatars/0.png" class="team-member-avatar" alt="${displayName}">`;
@@ -657,9 +705,8 @@ function renderRanking(records, groupKey, type = 'all') {
                         <span class="team-member-name">${displayName}</span>
                     </a>
                     <span class="team-member-stat">
-                        スコア <b class="${scoreVal >= 0 ? 'delta-pos' : 'delta-neg'}">${scoreStr}</b>
-                        ／ 得点 <b class="${pointVal >= 0 ? 'delta-pos' : 'delta-neg'}">${pointStr}</b>
-                        ／ ${m.count}試合
+                        ${label} <b class="${statCls}">${statValue}</b>
+                        ／ ${countLabel}
                     </span>
                 </div>`;
         }).join('');
@@ -845,7 +892,7 @@ function renderRanking(records, groupKey, type = 'all') {
                         <div class="tc-stat-val">${type === 'match_count' ? s.hand_total : s.count}</div>
                     </div>
                 </div>
-                <div class="team-members-panel">${renderTeamMemberRows(s)}</div>
+                <div class="team-members-panel">${renderTeamMemberRows(s, type)}</div>
             </div>
         `;
     };
