@@ -276,23 +276,12 @@ function applyScrollAnim(els, stagger = 20) {
 function showRanking() {
     const category = currentMainFilter;
     const isTeamCategory = category === 'team';
-    const isThirdTournament = currentTournament === '第三回麻雀大会';
     const isFirstTournament = currentTournament === '第一回麻雀大会';
 
     const setOptionHidden = (value, hidden) => {
         const opt = document.querySelector(`#sub-filter-select option[value="${value}"]`);
         if (opt) opt.hidden = hidden;
     };
-
-    // 第三回のチーム戦のみ：ウマ・オカがなく「スコア」という概念が不要なため、
-    // スコア系の指標は隠し、対応する得点系の指標に自動で切り替える（第二回以前は変更しない）
-    const scoreToPointsMap = { 'all': 'total_points', 'avg_score': 'avg_points', 'max_score': 'max_points' };
-    if (isTeamCategory && isThirdTournament && scoreToPointsMap[currentSubFilter]) {
-        currentSubFilter = scoreToPointsMap[currentSubFilter];
-    }
-    ['all', 'avg_score', 'max_score'].forEach(key => {
-        setOptionHidden(key, isTeamCategory && isThirdTournament);
-    });
 
     // 第一回は raw_points を保持していないため得点系の指標が算出不可
     ['total_points', 'avg_points', 'max_points'].forEach(key => setOptionHidden(key, isFirstTournament));
