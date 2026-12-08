@@ -333,14 +333,14 @@ function showRanking() {
     } else if (category === 'individual_yonma') {
         title.textContent = '個人戦（四麻）ランキング';
         filtered = seasonFiltered.filter(r => {
-            if (r.match_mode === 'チーム戦') return false; // チーム戦のレコードは個人戦に含めない
+            // チーム戦の成績も、各プレイヤー個人の成績として個人戦ランキングに反映する
             if (r.tournament_type === '第一回麻雀大会') return true; // 第一回は四麻扱い
             return r.mahjong_mode === '四麻';
         });
     } else if (category === 'individual_sanma') {
         title.textContent = '個人戦（三麻）ランキング';
         filtered = seasonFiltered.filter(r => {
-            if (r.match_mode === 'チーム戦') return false; // チーム戦のレコードは個人戦に含めない
+            // チーム戦の成績も、各プレイヤー個人の成績として個人戦ランキングに反映する
             if (r.tournament_type === '第一回麻雀大会') return false; // 第一回に三麻はない
             return r.mahjong_mode === '三麻';
         });
