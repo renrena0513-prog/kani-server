@@ -247,22 +247,29 @@ function updateSubFilter(type) {
     showRanking();
 }
 
-// チームカード（表彰台）クリックでメンバー内訳を開閉
+// チームカードクリックでメンバー内訳を開閉
 function toggleTeamMembers(cardEl) {
-    const panel = cardEl.parentElement.querySelector('.team-members-panel');
-    if (!panel) return;
-    const isOpen = panel.style.display === 'block';
-    panel.style.display = isOpen ? 'none' : 'block';
-    cardEl.classList.toggle('team-card-open', !isOpen);
+    cardEl.classList.toggle('open');
 }
 
-// チーム行（テーブル）クリックでメンバー内訳を開閉
-function toggleTeamMembersRow(rowEl) {
-    const next = rowEl.nextElementSibling;
-    if (!next || !next.classList.contains('team-members-row')) return;
-    const isOpen = next.style.display === 'table-row';
-    next.style.display = isOpen ? 'none' : 'table-row';
-    rowEl.classList.toggle('team-card-open', !isOpen);
+// スクロールで現れるフェードインアニメーション
+function applyScrollAnim(els, stagger = 60) {
+    const obs = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (!entry.isIntersecting) return;
+            const t = entry.target;
+            setTimeout(() => {
+                t.classList.remove('scroll-hidden');
+                t.classList.add('scroll-visible');
+            }, Number(t.dataset.delay) || 0);
+            obs.unobserve(t);
+        });
+    }, { threshold: 0.05 });
+    Array.from(els).forEach((el, i) => {
+        el.classList.add('scroll-hidden');
+        el.dataset.delay = i * stagger;
+        obs.observe(el);
+    });
 }
 
 // ランキング切り替え
@@ -295,11 +302,16 @@ function showRanking() {
 
     const type = currentSubFilter;
     const title = document.getElementById('ranking-title');
-    const nameHeader = document.getElementById('name-header');
 
     // セレクトの表示値を同期
     const subSelect = document.getElementById('sub-filter-select');
     if (subSelect) subSelect.value = type;
+
+    // 個人戦／チーム戦でビューを切り替え
+    const viewIndividual = document.getElementById('view-individual');
+    const viewTeam = document.getElementById('view-team');
+    if (viewIndividual) viewIndividual.style.display = isTeamCategory ? 'none' : '';
+    if (viewTeam) viewTeam.style.display = isTeamCategory ? '' : 'none';
 
     // 大会フィルタリング
     let seasonFiltered = allRecords;
@@ -318,32 +330,27 @@ function showRanking() {
             return r.match_mode === 'チーム戦' && r.team_name;
         });
         groupKey = 'team_name';
-        nameHeader.textContent = 'チーム名';
     } else if (category === 'individual_yonma') {
         title.textContent = '個人戦（四麻）ランキング';
         filtered = seasonFiltered.filter(r => {
             if (r.tournament_type === '第一回麻雀大会') return true; // 第一回は四麻扱い
             return r.mahjong_mode === '四麻';
         });
-        nameHeader.textContent = '名前';
     } else if (category === 'individual_sanma') {
         title.textContent = '個人戦（三麻）ランキング';
         filtered = seasonFiltered.filter(r => {
             if (r.tournament_type === '第一回麻雀大会') return false; // 第一回に三麻はない
             return r.mahjong_mode === '三麻';
         });
-        nameHeader.textContent = '名前';
     } else {
         // デフォルト: 個人戦（四麻）
         title.textContent = '個人戦（四麻）ランキング';
-        nameHeader.textContent = '名前';
         filtered = seasonFiltered.filter(r => {
             if (r.tournament_type === '第一回麻雀大会') return true;
             return r.mahjong_mode === '四麻';
         });
     }
 
-    const statHeader = document.getElementById('stat-header');
     const subTitleMap = {
         'all': '合計スコア', 'total_points': '合計得点',
         'avg_score': '平均スコア', 'max_score': '最大スコア',
@@ -351,34 +358,8 @@ function showRanking() {
         'match_count': '試合数', 'win': '和了率', 'deal': '放銃率',
         'skill': 'バランス雀力', 'avg_rank': '平均順位', 'top': 'トップ率', 'avoid': 'ラス回避'
     };
-    if (statHeader) {
-        statHeader.style.display = ''; // チーム戦でも表示するように
-        statHeader.textContent = subTitleMap[type] || '合計スコア';
-    }
-
-    // 以前の注釈ロジックを削除
-    const noticeId = 'ranking-notice';
-    const oldNotice = document.getElementById(noticeId);
-    if (oldNotice) oldNotice.remove();
-
-    // テーブルヘッダーの取得または作成
-    let tableHeaderRow = document.getElementById('table-header-row');
-    if (!tableHeaderRow) {
-        tableHeaderRow = document.querySelector('.ranking-table thead tr');
-        if (tableHeaderRow) tableHeaderRow.id = 'table-header-row';
-    }
-
-    const headerContent = `
-            <th style="width: 80px;">順位</th>
-            <th id="name-header">${nameHeader?.textContent || '名前'}</th>
-            <th id="stat-header" style="width: 180px;">${statHeader?.textContent || '合計スコア'}</th>
-            ${(type === 'max_score' || type === 'max_points') ? '' : '<th style="width: 120px;">24時間比</th>'}
-            <th style="width: 120px;">${type === 'match_count' ? '局数' : '試合数'}</th>
-        `;
-
-    if (tableHeaderRow) tableHeaderRow.innerHTML = headerContent;
-    const rankOutHeader = document.getElementById('rank-out-header');
-    if (rankOutHeader) rankOutHeader.innerHTML = headerContent;
+    const currentStatLabel = document.getElementById('current-stat-label');
+    if (currentStatLabel) currentStatLabel.textContent = `📊 ${subTitleMap[type] || '合計スコア'}`;
 
     // 圏外セクションの表示制御
     const rankOutSection = document.getElementById('rank-out-section');
@@ -642,9 +623,13 @@ function renderRanking(records, groupKey, type = 'all') {
         rankedPlayers = fullSortedList;
     }
 
-    const mainBody = document.getElementById('ranking-body');
-    const outBody = document.getElementById('rank-out-body');
     const podiumContainer = document.getElementById('ranking-podium');
+    const rankingList = document.getElementById('ranking-list');
+    const restLabel = document.getElementById('rest-label');
+    const teamCardList = document.getElementById('team-card-list');
+    const rankOutList = document.getElementById('rank-out-list');
+    const rankOutTeamList = document.getElementById('rank-out-team-list');
+    const isTeamGroup = (groupKey === 'team_name');
 
     // チームのメンバー内訳HTML（クリックで開閉する部分）
     const renderTeamMemberRows = (s) => {
@@ -680,344 +665,229 @@ function renderRanking(records, groupKey, type = 'all') {
         }).join('');
     };
 
-    // 表彰台のレンダリング
-    const renderPodium = (top3, type) => {
-        if (!top3 || top3.length === 0) return '';
+    // 指標値の文字列フォーマット（スコアは1000点=1.0換算、得点は整数＋カンマ）
+    const formatStatValue = (s, type) => {
+        if (type === 'win') return `${s.avg_win.toFixed(1)}%`;
+        if (type === 'deal') return `${s.avg_deal.toFixed(1)}%`;
+        if (type === 'avg_rank') return `${s.avg_rank.toFixed(2)}`;
+        if (type === 'top') return `${s.top_rate.toFixed(1)}%`;
+        if (type === 'avoid') return `${s.avoid_rate.toFixed(1)}%`;
+        if (type === 'skill') return `${(s.skill > 0 ? '+' : '') + s.skill.toFixed(1)}%`;
+        if (type === 'max_score') { const v = s.max_score / 1000; return `${(v > 0 ? '+' : '') + v.toFixed(1)}`; }
+        if (type === 'avg_score') { const v = s.avg_score / 1000; return `${(v > 0 ? '+' : '') + v.toFixed(1)}`; }
+        if (type === 'max_points') { const v = Math.round(s.max_points); return `${(v > 0 ? '+' : '') + v.toLocaleString()}`; }
+        if (type === 'avg_points') { const v = Math.round(s.avg_points); return `${(v > 0 ? '+' : '') + v.toLocaleString()}`; }
+        if (type === 'match_count') return `${s.count}`;
+        if (type === 'total_points') return `${(s.raw_diff > 0 ? '+' : '') + s.raw_diff.toLocaleString()}`;
+        const v = s.score / 1000;
+        return `${(v > 0 ? '+' : '') + v.toFixed(1)}`;
+    };
 
-        const podiumHtml = top3.map((s, i) => {
-            if (!s) return '';
-
-            const rank = i + 1;
-            const rankClass = rank === 1 ? 'podium-first' : (rank === 2 ? 'podium-second' : 'podium-third');
-            const crown = rank === 1 ? '<div class="podium-crown">👑</div>' : '';
-
-            // プロフィール・アイコン取得
-            let profile = null;
-            let displayName = 'Unknown';
-            let avatarUrl = '';
-            let canLink = false;
-            let badgeHtmlLeft = '';
-            let badgeHtmlRight = '';
-
-            // 過去ログ用の名前マッピング（必要に応じて追加）
-            const legacyNameMap = {
-                'Yellow': 'Yellow', // もしprofilesに'Yellow'がいればそのまま、いなければID等で紐付け
-                // 例: '旧名': '新名' または '旧名': 'discord_id'
-            };
-
-            if (!s.isTeam) {
-                // 1. まずはIDで検索
-                if (s.discord_user_id) {
-                    profile = allProfiles.find(p => p.discord_user_id === s.discord_user_id);
-                }
-
-                // 2. IDでヒットしない場合は名前で検索
-                if (!profile) {
-                    const searchName = legacyNameMap[s.nickname] || s.nickname || s.account_name;
-                    profile = allProfiles.find(p => p.account_name === searchName);
-                }
-
-                if (profile) {
-                    displayName = profile.account_name;
-                    avatarUrl = profile.avatar_url;
-                    if (profile.discord_user_id) {
-                        canLink = true;
-                        // s に ID がない場合のために補完（リンク用）
-                        s.discord_user_id = profile.discord_user_id;
-                    }
-                } else {
-                    displayName = s.nickname || s.account_name || 'Unknown';
-                    avatarUrl = '';
-                }
-
-                const badge = profile?.badges;
-                const badgeRight = profile?.badges_right;
-
-                if (badge) {
-                    const isMutant = window.userMutantMap?.[`${profile.discord_user_id}_${profile.equipped_badge_id}`];
-                    badgeHtmlLeft = `
-                        <div class="mutant-badge-container ${isMutant ? 'active' : ''}">
-                            <div class="podium-badge-left">
-                                <img src="${badge.image_url}" title="${badge.name}">
-                            </div>
-                            ${MutantBadge.renderShine(isMutant)}
-                        </div>`;
-                }
-
-                if (badgeRight) {
-                    const isMutant = window.userMutantMap?.[`${profile.discord_user_id}_${profile.equipped_badge_id_right}`];
-                    badgeHtmlRight = `
-                        <div class="mutant-badge-container ${isMutant ? 'active' : ''}">
-                            <div class="podium-badge-right">
-                                <img src="${badgeRight.image_url}" title="${badgeRight.name}">
-                            </div>
-                            ${MutantBadge.renderShine(isMutant)}
-                        </div>`;
-                }
-            } else {
-                displayName = s.nickname || 'Unknown';
+    // プロフィール・バッジ取得（個人のみ）
+    const resolveProfile = (s) => {
+        let profile = null;
+        if (s.discord_user_id) {
+            profile = allProfiles.find(p => p.discord_user_id === s.discord_user_id);
+        }
+        if (!profile) {
+            profile = allProfiles.find(p => p.account_name === (s.nickname || s.account_name));
+        }
+        let displayName = s.nickname || s.account_name || 'Unknown';
+        let avatarUrl = '';
+        let canLink = false;
+        if (profile) {
+            displayName = profile.account_name;
+            avatarUrl = profile.avatar_url;
+            if (profile.discord_user_id) {
+                canLink = true;
+                s.discord_user_id = profile.discord_user_id;
             }
+        }
+        let badgeHtmlLeft = '';
+        let badgeHtmlRight = '';
+        const badge = profile?.badges;
+        const badgeRight = profile?.badges_right;
+        if (badge) {
+            const isMutant = window.userMutantMap?.[`${profile.discord_user_id}_${profile.equipped_badge_id}`];
+            badgeHtmlLeft = `
+                <div class="mutant-badge-container mini ${isMutant ? 'active' : ''}">
+                    <img src="${badge.image_url}" title="${badge.name}" style="width:22px;height:22px;object-fit:contain;border-radius:4px;">
+                    ${MutantBadge.renderShine(isMutant)}
+                </div>`;
+        }
+        if (badgeRight) {
+            const isMutant = window.userMutantMap?.[`${profile.discord_user_id}_${profile.equipped_badge_id_right}`];
+            badgeHtmlRight = `
+                <div class="mutant-badge-container mini ${isMutant ? 'active' : ''}">
+                    <img src="${badgeRight.image_url}" title="${badgeRight.name}" style="width:22px;height:22px;object-fit:contain;border-radius:4px;">
+                    ${MutantBadge.renderShine(isMutant)}
+                </div>`;
+        }
+        return { displayName, avatarUrl, canLink, badgeHtmlLeft, badgeHtmlRight };
+    };
 
-            // 指標値のフォーマット
-            let statValue = '';
-            if (type === 'win') statValue = `${s.avg_win.toFixed(1)}%`;
-            else if (type === 'deal') statValue = `${s.avg_deal.toFixed(1)}%`;
-            else if (type === 'avg_rank') statValue = `${s.avg_rank.toFixed(2)}`;
-            else if (type === 'top') statValue = `${s.top_rate.toFixed(1)}%`;
-            else if (type === 'avoid') statValue = `${s.avoid_rate.toFixed(1)}%`;
-            else if (type === 'skill') statValue = `${s.skill.toFixed(1)}%`;
-            else if (type === 'max_score') statValue = `${((s.max_score / 1000) > 0 ? '+' : '') + (s.max_score / 1000).toFixed(1)}`;
-            else if (type === 'avg_score') statValue = `${((s.avg_score / 1000) > 0 ? '+' : '') + (s.avg_score / 1000).toFixed(1)}`;
-            else if (type === 'max_points') statValue = `${(s.max_points > 0 ? '+' : '') + Math.round(s.max_points).toLocaleString()}`;
-            else if (type === 'avg_points') statValue = `${(s.avg_points > 0 ? '+' : '') + Math.round(s.avg_points).toLocaleString()}`;
-            else if (type === 'match_count') statValue = `${s.count}`;
-            else if (type === 'total_points') statValue = `${(s.raw_diff > 0 ? '+' : '') + s.raw_diff.toLocaleString()}`;
-            else statValue = `${((s.score / 1000) > 0 ? '+' : '') + (s.score / 1000).toFixed(1)}`;
+    // 個人戦：表彰台カード（上位3）
+    const renderPodiumCard = (s, rank, type) => {
+        const rankClass = rank === 1 ? 'podium-first' : (rank === 2 ? 'podium-second' : 'podium-third');
+        const crown = rank === 1 ? '<div class="podium-crown">👑</div>' : '';
+        const { displayName, avatarUrl, canLink, badgeHtmlLeft, badgeHtmlRight } = resolveProfile(s);
 
-            const statLabel = document.getElementById('stat-header')?.textContent || '合計スコア';
+        const statValue = formatStatValue(s, type);
+        const statLabel = (document.getElementById('current-stat-label')?.textContent || '').replace('📊 ', '') || '合計スコア';
+        const linkUrl = canLink ? `../mypage/index.html?user=${s.discord_user_id}` : '#';
+        const linkClass = canLink ? '' : 'pe-none text-dark';
+        const deltaValue = getStatValueNum(s, type) - getStatValueNum(summaryOld[s.key], type);
+        const delta = formatDelta(deltaValue, type);
+        const anchorId = `rank-player-${s.discord_user_id || 'unknown'}`;
 
-            const linkUrl = canLink ? `../mypage/index.html?user=${s.discord_user_id}` : '#';
-            const linkClass = canLink ? '' : 'pe-none text-dark';
-
-            const deltaValue = getStatValueNum(s, type) - getStatValueNum(summaryOld[s.key], type);
-            const delta = formatDelta(deltaValue, type);
-            const anchorId = s.isTeam ? `rank-team-${encodeURIComponent(s.key)}` : `rank-player-${s.discord_user_id || 'unknown'}`;
-            return `
-                <div class="col-12" id="${anchorId}">
-                    <div class="podium-card ${rankClass}" ${s.isTeam ? 'onclick="toggleTeamMembers(this)" style="cursor:pointer;"' : ''}>
-                        ${s.isTeam ? '<span class="team-toggle-arrow">▼</span>' : ''}
-                        <div class="podium-card-left">
-                            <div class="podium-rank-box">
-                                ${crown}
-                                <div class="podium-rank">${rank}</div>
-                            </div>
-                            <a href="${linkUrl}" class="text-decoration-none podium-player-info ${linkClass}">
-                                <div class="podium-avatar-wrapper">
-                                    <div style="width: 64px; height: 64px;" class="flex-shrink-0 d-flex align-items-center justify-content-center">
-                                        ${avatarUrl ?
-                    `<img src="${avatarUrl}" alt="${displayName}" class="podium-avatar">` :
-                    (s.isTeam ?
-                        (window.teamLogoMap && window.teamLogoMap[s.key] ?
-                            `<img src="${window.teamLogoMap[s.key]}" alt="${s.key}" class="podium-avatar" style="border-radius: 8px; border: none; box-shadow: none;">` :
-                            `<span style="font-size: 2rem;">🏅</span>`
-                        ) :
-                        `<img src="https://cdn.discordapp.com/embed/avatars/0.png" class="podium-avatar">`)}
-                                    </div>
-                                </div>
-                                <div class="podium-identity-row">
-                                    ${badgeHtmlLeft}
-                                    <div class="podium-name ${canLink ? 'hover-underline' : ''}">${displayName}</div>
-                                    ${badgeHtmlRight}
-                                </div>
-                            </a>
+        return `
+            <div class="col-12" id="${anchorId}">
+                <div class="podium-card ${rankClass}">
+                    <div class="podium-card-left">
+                        <div class="podium-rank-box">
+                            ${crown}
+                            <div class="podium-rank">${rank}</div>
                         </div>
-                        <div class="podium-card-right">
-                            <div class="podium-stat-grid">
-                                <div class="podium-stat-item">
-                                    <div class="podium-stat-label">${statLabel}</div>
-                                    <div class="podium-stat-value">${statValue}</div>
+                        <a href="${linkUrl}" class="text-decoration-none podium-player-info ${linkClass}">
+                            <div class="podium-avatar-wrapper">
+                                <div style="width: 64px; height: 64px;" class="flex-shrink-0 d-flex align-items-center justify-content-center">
+                                    ${avatarUrl
+                ? `<img src="${avatarUrl}" alt="${displayName}" class="podium-avatar">`
+                : `<img src="https://cdn.discordapp.com/embed/avatars/0.png" class="podium-avatar">`}
                                 </div>
-                                ${(type === 'max_score' || type === 'max_points') ? '' : `
-                                <div class="podium-stat-item">
-                                    <div class="podium-stat-label">24時間比</div>
-                                    <div class="podium-stat-value ${delta.cls}" style="color: ${delta.color};">${delta.text}</div>
-                                </div>
-                                `}
-                                <div class="podium-stat-item">
-                                    <div class="podium-stat-label">${type === 'match_count' ? '局数' : '試合数'}</div>
-                                    <div class="podium-stat-value podium-match-count">${type === 'match_count' ? s.hand_total : s.count}</div>
-                                </div>
+                            </div>
+                            <div class="podium-identity-row">
+                                ${badgeHtmlLeft}
+                                <div class="podium-name ${canLink ? 'hover-underline' : ''}">${displayName}</div>
+                                ${badgeHtmlRight}
+                            </div>
+                        </a>
+                    </div>
+                    <div class="podium-card-right">
+                        <div class="podium-stat-grid">
+                            <div class="podium-stat-item">
+                                <div class="podium-stat-label">${statLabel}</div>
+                                <div class="podium-stat-value">${statValue}</div>
+                            </div>
+                            ${(type === 'max_score' || type === 'max_points') ? '' : `
+                            <div class="podium-stat-item">
+                                <div class="podium-stat-label">24時間比</div>
+                                <div class="podium-stat-value ${delta.cls}" style="color: ${delta.color};">${delta.text}</div>
+                            </div>
+                            `}
+                            <div class="podium-stat-item">
+                                <div class="podium-stat-label">${type === 'match_count' ? '局数' : '試合数'}</div>
+                                <div class="podium-stat-value podium-match-count">${type === 'match_count' ? s.hand_total : s.count}</div>
                             </div>
                         </div>
                     </div>
-                    ${s.isTeam ? `<div class="team-members-panel" style="display:none;">${renderTeamMemberRows(s)}</div>` : ''}
                 </div>
-            `;
-        }).join('');
-        return podiumHtml;
+            </div>
+        `;
     };
 
-    const renderRows = (list, offset = 0) => {
-        return list.map((s, idx) => {
-            let rankValue = (offset === -1) ? '-' : (idx + 1 + offset);
+    // 個人戦：フラット行（4位以下・圏外）
+    const renderRankRow = (s, rank, type) => {
+        const { displayName, avatarUrl, canLink, badgeHtmlLeft, badgeHtmlRight } = resolveProfile(s);
+        const statValue = formatStatValue(s, type);
+        const deltaValue = getStatValueNum(s, type) - getStatValueNum(summaryOld[s.key], type);
+        const delta = formatDelta(deltaValue, type);
+        const linkUrl = canLink ? `../mypage/index.html?user=${s.discord_user_id}` : '#';
+        const linkClass = canLink ? '' : 'pe-none text-dark';
+        const anchorId = `rank-player-${s.discord_user_id || 'unknown'}`;
+        const avatarSrc = avatarUrl || 'https://cdn.discordapp.com/embed/avatars/0.png';
 
-            let profile = null;
-            let displayName = 'Unknown';
-            let avatarUrl = '';
-            let canLink = false;
-            let badgeHtmlLeft = '';
-            let badgeHtmlRight = '';
-
-            // 過去ログ用の名前マッピング（必要に応じて追加）
-            const legacyNameMap = {
-                'Yellow': 'Yellow',
-            };
-
-            if (!s.isTeam) {
-                if (s.discord_user_id) {
-                    profile = allProfiles.find(p => p.discord_user_id === s.discord_user_id);
-                }
-                if (!profile) {
-                    const searchName = legacyNameMap[s.nickname] || s.nickname || s.account_name;
-                    profile = allProfiles.find(p => p.account_name === searchName);
-                }
-
-                if (profile) {
-                    displayName = profile.account_name;
-                    avatarUrl = profile.avatar_url;
-                    if (profile.discord_user_id) {
-                        canLink = true;
-                        s.discord_user_id = profile.discord_user_id;
-                    }
-                } else {
-                    displayName = s.nickname || s.account_name || 'Unknown';
-                }
-
-                const badge = profile?.badges;
-                const badgeRight = profile?.badges_right;
-
-                if (badge) {
-                    const isMutant = window.userMutantMap?.[`${profile.discord_user_id}_${profile.equipped_badge_id}`];
-                    badgeHtmlLeft = `
-                        <div class="mutant-badge-container mini ${isMutant ? 'active' : ''}">
-                            <img src="${badge.image_url}" title="${badge.name}"
-                                 style="width: 24px; height: 24px; object-fit: contain; border-radius: 4px;">
-                            ${MutantBadge.renderShine(isMutant)}
-                        </div>`;
-                }
-
-                if (badgeRight) {
-                    const isMutant = window.userMutantMap?.[`${profile.discord_user_id}_${profile.equipped_badge_id_right}`];
-                    badgeHtmlRight = `
-                        <div class="mutant-badge-container mini ${isMutant ? 'active' : ''}">
-                            <img src="${badgeRight.image_url}" title="${badgeRight.name}"
-                                 style="width: 24px; height: 24px; object-fit: contain; border-radius: 4px;">
-                            ${MutantBadge.renderShine(isMutant)}
-                        </div>`;
-                }
-            } else {
-                displayName = s.nickname || 'Unknown';
-            }
-
-            let avatarHtml = '';
-            if (!s.isTeam) {
-                avatarHtml = `
-                    <div class="d-flex align-items-center gap-3">
-                        <div style="width: 32px; height: 32px;" class="flex-shrink-0 d-flex align-items-center justify-content-center">
-                            ${avatarUrl ?
-                        `<img src="${avatarUrl}"
-                                   alt="${displayName}"
-                                   class="rounded-circle"
-                                   style="width: 32px; height: 32px; object-fit: cover;">` : ''}
-                        </div>
-                        ${badgeHtmlLeft}
-                    </div>`;
-            } else {
-                const teamLogoUrl = window.teamLogoMap && window.teamLogoMap[s.key];
-                avatarHtml = `
-                    <div style="width: 32px; height: 32px;" class="flex-shrink-0 d-flex align-items-center justify-content-center">
-                        ${teamLogoUrl ?
-                        `<img src="${teamLogoUrl}" alt="${s.key}" style="width: 32px; height: 32px; object-fit: contain;">` :
-                        `<span style="font-size: 1.2rem;">🏅</span>`
-                    }
-                    </div>`;
-            }
-
-            const linkUrl = canLink ? `../mypage/index.html?user=${s.discord_user_id}` : '#';
-            const linkClass = canLink ? '' : 'pe-none text-dark';
-
-            let statValue = '';
-            let statColorClass = 'text-dark';
-
-            if (type === 'win') {
-                statValue = `${s.avg_win.toFixed(1)}%`;
-                statColorClass = 'text-dark';
-            } else if (type === 'deal') {
-                statValue = `${s.avg_deal.toFixed(1)}%`;
-                statColorClass = 'text-dark';
-            } else if (type === 'top') {
-                statValue = `${s.top_rate.toFixed(1)}%`;
-            } else if (type === 'avoid') {
-                statValue = `${s.avoid_rate.toFixed(1)}%`;
-                statColorClass = 'text-dark';
-            } else if (type === 'avg_rank') {
-                statValue = `${s.avg_rank.toFixed(2)}`;
-                statColorClass = 'text-dark';
-            } else if (type === 'max_score') {
-                const v = s.max_score / 1000;
-                statValue = `${(v > 0 ? '+' : '') + v.toFixed(1)}`;
-                statColorClass = 'text-dark';
-            } else if (type === 'avg_score') {
-                const v = s.avg_score / 1000;
-                statValue = `${(v > 0 ? '+' : '') + v.toFixed(1)}`;
-                statColorClass = 'text-dark';
-            } else if (type === 'max_points') {
-                const v = Math.round(s.max_points);
-                statValue = `${(v > 0 ? '+' : '') + v.toLocaleString()}`;
-                statColorClass = 'text-dark';
-            } else if (type === 'avg_points') {
-                const v = Math.round(s.avg_points);
-                statValue = `${(v > 0 ? '+' : '') + v.toLocaleString()}`;
-                statColorClass = 'text-dark';
-            } else if (type === 'match_count') {
-                statValue = `${s.count}`;
-                statColorClass = 'text-dark';
-            } else if (type === 'skill') {
-                statValue = `${(s.skill > 0 ? '+' : '') + s.skill.toFixed(1)}%`;
-                statColorClass = 'text-dark';
-            } else if (type === 'total_points') {
-                statValue = `${(s.raw_diff > 0 ? '+' : '') + s.raw_diff.toLocaleString()}`;
-                statColorClass = 'text-dark';
-            } else if (type === 'all' || type === 'individual_yonma' || type === 'individual_sanma') {
-                const v = s.score / 1000;
-                statValue = `${(v > 0 ? '+' : '') + v.toFixed(1)}`;
-                statColorClass = 'text-dark';
-            }
-
-            const labelText = document.getElementById('stat-header')?.textContent || '合計スコア';
-            const deltaValue = getStatValueNum(s, type) - getStatValueNum(summaryOld[s.key], type);
-            const delta = formatDelta(deltaValue, type);
-
-            const anchorRowId = s.isTeam ? `rank-team-${encodeURIComponent(s.key)}` : `rank-player-${s.discord_user_id || 'unknown'}`;
-            return `
-                <tr id="${anchorRowId}" ${s.isTeam ? 'onclick="toggleTeamMembersRow(this)" style="cursor:pointer;"' : ''}>
-                    <td>${rankValue}${s.isTeam ? '<span class="team-toggle-arrow ms-1">▼</span>' : ''}</td>
-                    <td class="ps-4 text-start">
-                        <a href="${linkUrl}"
-                           class="text-decoration-none d-flex align-items-center justify-content-start gap-2 ${linkClass}">
-                            ${avatarHtml}
-                            <span class="${canLink ? 'hover-underline' : ''} fw-bold">${displayName}</span>
-                            ${badgeHtmlRight}
-                        </a>
-                    </td>
-                    <td class="fw-bold ${statColorClass}" data-label="${labelText}" style="font-size: 1.1rem;">
-                        ${statValue}
-                    </td>
-                    ${(type === 'max_score' || type === 'max_points') ? '' : `<td data-label="24時間比"><span class="${delta.cls}" style="color: ${delta.color};">${delta.text}</span></td>`}
-                    <td data-label="${type === 'match_count' ? '局数' : '試合数'}">${type === 'match_count' ? s.hand_total : s.count}</td>
-                </tr>
-                ${s.isTeam ? `<tr class="team-members-row" style="display:none;"><td colspan="4"><div class="team-members-panel">${renderTeamMemberRows(s)}</div></td></tr>` : ''}
-            `;
-        }).join('');
+        return `
+            <a href="${linkUrl}" id="${anchorId}" class="rank-row ${linkClass}">
+                <span class="rank-no">${rank}</span>
+                <img src="${avatarSrc}" class="rank-avatar" alt="${displayName}">
+                <div class="rank-info">
+                    ${badgeHtmlLeft}
+                    <span class="rank-name ${canLink ? 'hover-underline' : ''}">${displayName}</span>
+                    ${badgeHtmlRight}
+                </div>
+                <div class="rank-stat-wrap">
+                    <div class="rank-score">${statValue}</div>
+                    ${(type === 'max_score' || type === 'max_points') ? '' : `<div class="rank-delta" style="color:${delta.color};">${delta.text}</div>`}
+                </div>
+                <div class="rank-games">${type === 'match_count' ? s.hand_total : s.count}${type === 'match_count' ? '局' : '試合'}</div>
+            </a>
+        `;
     };
 
-    // 表彰台とテーブルの振り分け
-    const top3 = rankedPlayers.slice(0, 3);
-    const others = rankedPlayers.slice(3);
+    // チーム戦：ゲーミーなチームカード（クリックでメンバー内訳展開）
+    const renderTeamCard = (s, rank, type) => {
+        const rankClass = rank === 1 ? 'r1' : rank === 2 ? 'r2' : rank === 3 ? 'r3' : 'rn';
+        const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `<span class="team-rank-no">${rank || '-'}</span>`;
+        const teamLogoUrl = window.teamLogoMap && window.teamLogoMap[s.key];
+        const statValue = formatStatValue(s, type);
+        const deltaValue = getStatValueNum(s, type) - getStatValueNum(summaryOld[s.key], type);
+        const delta = formatDelta(deltaValue, type);
+        const anchorId = `rank-team-${encodeURIComponent(s.key)}`;
 
-    if (podiumContainer) {
-        podiumContainer.innerHTML = renderPodium(top3, type);
-    }
+        return `
+            <div class="team-card ${rankClass}" id="${anchorId}" onclick="toggleTeamMembers(this)">
+                <div class="tc-header">
+                    <span class="tc-medal">${medal}</span>
+                    ${teamLogoUrl ? `<img src="${teamLogoUrl}" class="tc-icon" alt="${s.key}">` : `<div class="tc-icon-placeholder">🏅</div>`}
+                    <div class="tc-info">
+                        <div class="tc-name">${s.key}</div>
+                    </div>
+                    <div class="tc-score-wrap">
+                        <div class="tc-score">${statValue}</div>
+                        ${(type === 'max_score' || type === 'max_points') ? '' : `<div class="tc-delta" style="color:${delta.color};">${delta.text}</div>`}
+                    </div>
+                    <span class="team-toggle-arrow">▼</span>
+                </div>
+                <div class="tc-stats">
+                    <div class="tc-stat">
+                        <div class="tc-stat-label">${type === 'match_count' ? '局数' : '試合数'}</div>
+                        <div class="tc-stat-val">${type === 'match_count' ? s.hand_total : s.count}</div>
+                    </div>
+                </div>
+                <div class="team-members-panel">${renderTeamMemberRows(s)}</div>
+            </div>
+        `;
+    };
 
-    mainBody.innerHTML = renderRows(others, 3);
+    if (isTeamGroup) {
+        // チーム戦ビュー：全チームをゲーミーなカードで表示
+        if (teamCardList) {
+            if (rankedPlayers.length === 0) {
+                teamCardList.innerHTML = '<div class="text-muted py-4 text-center">該当するデータがありません</div>';
+            } else {
+                teamCardList.innerHTML = rankedPlayers.map((s, idx) => renderTeamCard(s, idx + 1, type)).join('');
+                applyScrollAnim(teamCardList.querySelectorAll('.team-card'));
+            }
+        }
+        if (rankOutTeamList) {
+            rankOutTeamList.innerHTML = rankOutPlayers.map(s => renderTeamCard(s, null, type)).join('');
+            applyScrollAnim(rankOutTeamList.querySelectorAll('.team-card'));
+        }
+    } else {
+        // 個人戦ビュー：上位3は表彰台、4位以下はフラットリスト
+        const top3 = rankedPlayers.slice(0, 3);
+        const others = rankedPlayers.slice(3);
 
-    if (outBody) {
-        outBody.innerHTML = renderRows(rankOutPlayers, -1);
-    }
+        if (podiumContainer) {
+            podiumContainer.innerHTML = top3.map((s, i) => renderPodiumCard(s, i + 1, type)).join('');
+            applyScrollAnim(podiumContainer.querySelectorAll('.col-12'));
+        }
+        if (restLabel) restLabel.style.display = others.length > 0 ? '' : 'none';
+        if (rankingList) {
+            rankingList.innerHTML = others.map((s, idx) => renderRankRow(s, idx + 4, type)).join('');
+            applyScrollAnim(rankingList.querySelectorAll('.rank-row'));
+        }
+        if (rankOutList) {
+            rankOutList.innerHTML = rankOutPlayers.map(s => renderRankRow(s, '-', type)).join('');
+            applyScrollAnim(rankOutList.querySelectorAll('.rank-row'));
+        }
 
-    if (rankedPlayers.length === 0) {
-        if (podiumContainer) podiumContainer.innerHTML = '';
-        mainBody.innerHTML = '<tr><td colspan="4" class="text-muted py-4">該当するデータがありません</td></tr>';
+        if (rankedPlayers.length === 0) {
+            if (podiumContainer) podiumContainer.innerHTML = '';
+            if (rankingList) rankingList.innerHTML = '<div class="text-muted py-4 text-center">該当するデータがありません</div>';
+            if (restLabel) restLabel.style.display = 'none';
+        }
     }
 }
 

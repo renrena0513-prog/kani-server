@@ -174,12 +174,6 @@
             font-weight: bold;
         }
 
-        .ranking-table thead th {
-            background-color: var(--deep-green);
-            color: white;
-            border: none;
-        }
-
         .submit-section {
             background: var(--cream);
             border-radius: 15px;
@@ -267,37 +261,179 @@
             border-color: var(--gold);
         }
 
-        /* チームのメンバー内訳（クリックで開閉） */
-        .team-toggle-arrow {
-            position: absolute;
-            top: 12px;
-            right: 16px;
-            font-size: 0.75rem;
-            color: rgba(0, 0, 0, 0.35);
-            transition: transform 0.25s ease;
+        /* ── 現在の指標ラベル ── */
+        .current-stat-label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: #999;
+            vertical-align: middle;
         }
 
-        .podium-card {
+        /* ── セクション区切り（4位以下 等） ── */
+        .section-label {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 6px 0 14px;
+        }
+
+        .section-label span {
+            font-size: 0.75rem;
+            font-weight: 700;
+            letter-spacing: 0.1em;
+            color: #aaa;
+            white-space: nowrap;
+        }
+
+        .section-label::before,
+        .section-label::after {
+            content: '';
+            flex: 1;
+            height: 1px;
+            background: rgba(0, 0, 0, 0.1);
+        }
+
+        /* ── スクロールフェードイン ── */
+        @keyframes fadeSlideUp {
+            from { opacity: 0; transform: translateY(40px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .scroll-hidden { opacity: 0; transform: translateY(40px); }
+        .scroll-visible { animation: fadeSlideUp 0.6s cubic-bezier(.17, .84, .44, 1) both; }
+
+        /* ── 1位シマー演出 ── */
+        @keyframes mahjongShimmer {
+            0%, 100% { opacity: 0.5; }
+            50% { opacity: 1; }
+        }
+
+        .podium-card { position: relative; overflow: hidden; }
+
+        .podium-first::after,
+        .team-card.r1::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.35) 50%, transparent 60%);
+            pointer-events: none;
+            animation: mahjongShimmer 2.6s ease-in-out infinite;
+        }
+
+        /* ── フラットランキング行（個人戦 4位以下） ── */
+        .rank-list { display: flex; flex-direction: column; gap: 8px; }
+
+        .rank-row {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            background: #fff;
+            border: 1px solid rgba(0, 0, 0, 0.06);
+            border-radius: 14px;
+            padding: 10px 18px;
+            text-decoration: none;
+            color: inherit;
+            transition: all 0.18s ease;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+        }
+
+        .rank-row:hover {
+            transform: translateX(4px);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+            color: inherit;
+        }
+
+        .rank-no {
+            font-weight: 900;
+            font-size: 1rem;
+            min-width: 24px;
+            text-align: center;
+            color: rgba(0, 0, 0, 0.3);
+        }
+
+        .rank-avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid rgba(0, 0, 0, 0.08);
+            flex-shrink: 0;
+        }
+
+        .rank-info { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+        .rank-name { font-weight: 700; font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .rank-stat-wrap { text-align: right; min-width: 70px; }
+        .rank-score { font-weight: 800; font-size: 1.05rem; }
+        .rank-delta { font-size: 0.72rem; font-weight: 700; }
+        .rank-games { font-size: 0.78rem; color: #999; text-align: right; min-width: 54px; }
+
+        /* ── チームカード（チーム戦） ── */
+        .team-list { display: flex; flex-direction: column; gap: 12px; }
+
+        .team-card {
+            border-radius: 18px;
+            overflow: hidden;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            background: #fff;
+            border: 1px solid rgba(0, 0, 0, 0.08);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
             position: relative;
         }
 
-        .podium-card.team-card-open .team-toggle-arrow,
-        tr.team-card-open .team-toggle-arrow {
-            transform: rotate(180deg);
+        .team-card:hover { transform: translateY(-2px); }
+
+        .team-card.r1 {
+            background: linear-gradient(135deg, #fff7ad 0%, #ffcc4d 100%);
+            border: 2px solid var(--gold);
+            box-shadow: 0 8px 24px rgba(212, 168, 83, 0.35);
         }
+
+        .team-card.r2 {
+            background: linear-gradient(135deg, #f5f5f5 0%, #d4d4d4 100%);
+            border: 2px solid #b0b0b0;
+            box-shadow: 0 6px 18px rgba(150, 150, 150, 0.25);
+        }
+
+        .team-card.r3 {
+            background: linear-gradient(135deg, #f5d4b5 0%, #d79a5f 100%);
+            border: 2px solid #b87333;
+            box-shadow: 0 6px 16px rgba(184, 115, 51, 0.22);
+        }
+
+        .tc-header { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+        .tc-medal { font-size: 1.8rem; min-width: 36px; text-align: center; line-height: 1; }
+        .team-rank-no { font-weight: 900; font-size: 1.1rem; color: rgba(0, 0, 0, 0.4); }
+        .tc-icon { width: 56px; height: 56px; object-fit: contain; flex-shrink: 0; border-radius: 8px; }
+        .tc-icon-placeholder { width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; font-size: 2rem; flex-shrink: 0; }
+        .tc-info { flex: 1; min-width: 0; }
+        .tc-name { font-weight: 800; font-size: 1.1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .tc-score-wrap { text-align: right; min-width: 90px; }
+        .tc-score { font-weight: 900; font-size: 1.5rem; line-height: 1; }
+        .tc-delta { font-size: 0.75rem; font-weight: 700; margin-top: 2px; }
+        .tc-stats { display: flex; padding: 0 16px 12px; gap: 16px; }
+        .tc-stat { text-align: center; }
+        .tc-stat-label { font-size: 0.68rem; color: rgba(0, 0, 0, 0.4); }
+        .tc-stat-val { font-size: 0.9rem; font-weight: 700; color: rgba(0, 0, 0, 0.75); }
+
+        /* チームのメンバー内訳（クリックで開閉） */
+        .team-toggle-arrow {
+            font-size: 0.8rem;
+            color: rgba(0, 0, 0, 0.3);
+            transition: transform 0.25s ease;
+            margin-left: 6px;
+        }
+
+        .team-card.open .team-toggle-arrow { transform: rotate(180deg); }
 
         .team-members-panel {
+            display: none;
             background: rgba(0, 0, 0, 0.04);
-            border-radius: 12px;
-            padding: 10px 16px;
-            margin-top: 10px;
+            padding: 10px 16px 14px;
+            border-top: 1px solid rgba(0, 0, 0, 0.08);
         }
 
-        .ranking-table .team-members-panel {
-            margin-top: 0;
-            border-radius: 0;
-            background: rgba(0, 0, 0, 0.02);
-        }
+        .team-card.open .team-members-panel { display: block; }
 
         .team-member-row {
             display: flex;
@@ -349,6 +485,14 @@
             padding: 6px 0;
         }
 
+        @media (max-width: 768px) {
+            .rank-row { padding: 10px 12px; gap: 10px; }
+            .rank-name { font-size: 0.85rem; }
+            .tc-header { padding: 12px; gap: 8px; }
+            .tc-icon, .tc-icon-placeholder { width: 46px; height: 46px; }
+            .tc-score { font-size: 1.2rem; }
+        }
+
         /* ハイライト表示用 */
         .highlight-row {
             animation: highlight-animation 3s ease-out;
@@ -367,70 +511,6 @@
         }
 
 
-        /* モバイル向けテーブル調整 */
-        @media (max-width: 768px) {
-            .ranking-table thead {
-                display: none;
-            }
-
-            .ranking-table,
-            .ranking-table tbody,
-            .ranking-table tr,
-            .ranking-table td {
-                display: block;
-                width: 100%;
-            }
-
-            .ranking-table tr {
-                background: white;
-                margin-bottom: 12px;
-                border: 1px solid #e0e0e0;
-                border-radius: 12px;
-                padding: 12px;
-                box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
-                position: relative;
-            }
-
-            .ranking-table td {
-                border: none !important;
-                padding: 4px 0 !important;
-                text-align: left !important;
-            }
-
-            /* 順位を左上に小さく表示 */
-            .ranking-table td:first-child {
-                font-weight: bold;
-                color: var(--gold);
-                font-size: 1.1rem;
-                border-bottom: 1px solid #f0f0f0 !important;
-                margin-bottom: 8px;
-                padding-bottom: 8px !important;
-            }
-
-            .ranking-table td:first-child::before {
-                content: "Rank ";
-                font-size: 0.8rem;
-                opacity: 0.7;
-            }
-
-            .ranking-table td:nth-child(3)::before {
-                content: attr(data-label) ": ";
-                color: #888;
-                font-size: 0.8rem;
-            }
-
-            .ranking-table td:nth-child(4)::before {
-                content: attr(data-label) ": ";
-                color: #888;
-                font-size: 0.8rem;
-            }
-
-        .ranking-table td:nth-child(5)::before {
-            content: attr(data-label) ": ";
-            color: #888;
-            font-size: 0.8rem;
-        }
-
         .delta-pos {
             color: #0d6efd;
             font-weight: 700;
@@ -446,18 +526,6 @@
             font-weight: 700;
         }
 
-        .ranking-table .delta-pos {
-            color: #0d6efd !important;
-        }
-
-        .ranking-table .delta-neg {
-            color: #dc3545 !important;
-        }
-
-        .ranking-table .delta-zero {
-            color: #6c757d !important;
-        }
-
         .podium-stat-value.delta-pos {
             color: #0d6efd;
         }
@@ -470,15 +538,8 @@
             color: #6c757d;
         }
 
-            .ranking-table td:nth-child(3),
-            .ranking-table td:nth-child(4),
-            .ranking-table td:nth-child(5) {
-                display: inline-block;
-                width: auto;
-                margin-right: 15px;
-                font-size: 0.9rem;
-            }
-
+        /* モバイル向け調整 */
+        @media (max-width: 768px) {
             .page-header {
                 font-size: 1.8rem !important;
             }
@@ -670,11 +731,26 @@
         <div class="content-card">
             <h3 class="mb-4 d-flex align-items-center">
                 📊 <span id="ranking-title" class="ms-2">総合個人ランキング</span>
+                <span id="current-stat-label" class="current-stat-label ms-2"></span>
             </h3>
 
-            <!-- 表彰台（ポディウム）セクション -->
-            <div id="ranking-podium" class="row g-4 mb-5 justify-content-center">
-                <!-- JSで動的に生成 -->
+            <!-- 個人戦ビュー -->
+            <div id="view-individual">
+                <!-- 表彰台（ポディウム）セクション -->
+                <div id="ranking-podium" class="row g-4 mb-4 justify-content-center">
+                    <!-- JSで動的に生成 -->
+                </div>
+                <div class="section-label" id="rest-label" style="display:none;"><span>4位以下</span></div>
+                <div id="ranking-list" class="rank-list">
+                    <!-- JSで生成 -->
+                </div>
+            </div>
+
+            <!-- チーム戦ビュー -->
+            <div id="view-team" style="display:none;">
+                <div id="team-card-list" class="team-list">
+                    <!-- JSで生成 -->
+                </div>
             </div>
 
             <style>
@@ -906,22 +982,6 @@
                     }
                 }
             </style>
-
-            <div class="table-responsive">
-                <table class="table ranking-table align-middle text-center">
-                    <thead>
-                        <tr>
-                            <th style="width: 80px;">順位</th>
-                            <th id="name-header">名前</th>
-                            <th id="stat-header" style="width: 180px;">指標</th>
-                            <th style="width: 120px;">試合数</th>
-                        </tr>
-                    </thead>
-                    <tbody id="ranking-body">
-                        <!-- JSで生成 -->
-                    </tbody>
-                </table>
-            </div>
         </div>
 
         <!-- ランク外セクション（10試合未満） -->
@@ -934,17 +994,11 @@
                     <span class="badge bg-warning text-dark">圏外</span>
                 </div>
                 <p class="text-muted small mb-4">※規定試合数（10試合）に満たないため、ランキング集計から除外されています。</p>
-                <div class="table-responsive">
-                    <table class="table ranking-table align-middle text-center mb-0">
-                        <thead>
-                            <tr id="rank-out-header">
-                                <!-- JSで動的に生成（メインテーブルと同期） -->
-                            </tr>
-                        </thead>
-                        <tbody id="rank-out-body">
-                            <!-- JSで生成 -->
-                        </tbody>
-                    </table>
+                <div id="rank-out-list" class="rank-list">
+                    <!-- JSで生成 -->
+                </div>
+                <div id="rank-out-team-list" class="team-list">
+                    <!-- JSで生成 -->
                 </div>
             </div>
         </div>
