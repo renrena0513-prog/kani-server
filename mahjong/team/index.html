@@ -958,13 +958,6 @@
                             <div class="stat-rank" id="team-rank-hands">-</div>
                         </div>
                     </div>
-                    <div class="col-12 col-md-4">
-                        <div class="stat-card-mini" data-rank-key="rating" style="cursor: default;">
-                            <div class="stat-label-mini">📊 レーティング</div>
-                            <div class="stat-value-mini" id="team-stat-rating">-</div>
-                            <div class="stat-rank no-data" id="team-rank-rating">-</div>
-                        </div>
-                    </div>
                 </div>
 
                 <!-- 対戦相性 -->
@@ -2003,8 +1996,6 @@
             set('team-stat-top', stats.topRate.toFixed(1) + '%');
             set('team-stat-avoid', stats.avoidRate.toFixed(1) + '%');
             set('team-stat-hands', stats.hands.toLocaleString());
-            const ratingEl = document.getElementById('team-stat-rating');
-            if (ratingEl) ratingEl.textContent = '-';
         }
 
         async function renderTeamRanks() {
@@ -2065,7 +2056,6 @@
                 setRank('team-rank-top', rankOf('topRate', true), 'topRate');
                 setRank('team-rank-avoid', rankOf('avoidRate', true), 'avoidRate');
                 setRank('team-rank-hands', rankOf('hands', true), 'hands');
-                setRank('team-rank-rating', '-', 'rating');
             } catch (err) {
                 console.error('チームランキング取得エラー:', err);
             }
