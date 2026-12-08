@@ -2196,7 +2196,7 @@
                 return `
                     <div class="matchup-card">
                         <span class="d-flex align-items-center gap-2 fw-bold">${logo}${item.team}</span>
-                        <span class="${cls} fw-bold">${prefix}${item.diff.toFixed(1)}</span>
+                        <span class="${cls} fw-bold">${prefix}${Math.round(item.diff).toLocaleString()}</span>
                     </div>
                 `;
             }).join('');
