@@ -1208,6 +1208,14 @@
         let selectedNewLeader = null;
         let effectiveDiscordId = null;
         let myRandomRequest = null;
+
+        // final_scoreのスケール差異を吸収する：
+        // 第三回（2026/12/7〜のルール変更）以降は生点スケールで保存されるため「スコア」単位に正規化する。
+        // 第二回以前・期間外はすでに「スコア」単位（例:74.3）で保存されているためそのまま使う。
+        const normalizeScore = (r) => {
+            const raw = Number(r.final_score || r.score || 0);
+            return r.tournament_type === '第三回麻雀大会' ? raw / 1000 : raw;
+        };
         let iconFileSelected = null;
 
         document.addEventListener('DOMContentLoaded', initTeamPage);
@@ -1850,7 +1858,7 @@
                 if (memberScores[r.discord_user_id]) {
                     const distPts = (r.mahjong_mode === '三麻') ? 35000 : 25000;
                     const points = r.raw_points != null ? Number(r.raw_points) - distPts : 0;
-                    const score = Number(r.final_score || r.score || 0);
+                    const score = normalizeScore(r);
                     memberScores[r.discord_user_id].totalPoints += points;
                     memberScores[r.discord_user_id].totalScore += score;
                     memberScores[r.discord_user_id].games += 1;
@@ -1902,14 +1910,14 @@
                                                 <span class="${m.deltaScore === 0 ? 'text-muted' : (m.deltaScore > 0 ? 'text-success' : 'text-danger')}">24時間比 ${m.deltaScore === 0 ? '―' : (m.deltaScore > 0 ? '+' : '') + Math.round(m.deltaScore).toLocaleString()}</span>
                                             </div>
                                             <div class="member-score-mobile-row">
-                                                <span>合計スコア ${m.totalScore >= 0 ? '+' : ''}${m.totalScore.toLocaleString()}</span>
+                                                <span>合計スコア ${m.totalScore >= 0 ? '+' : ''}${m.totalScore.toFixed(1)}</span>
                                                 <span>試合回数 ${m.games}</span>
                                             </div>
                                         </div>
                                     </td>
                                     <td data-label="合計得点" class="${m.totalPoints >= 0 ? 'text-success' : 'text-danger'}">${m.totalPoints >= 0 ? '+' : ''}${m.totalPoints.toLocaleString()}</td>
                                     <td data-label="24時間比" class="${m.deltaScore === 0 ? 'text-muted' : (m.deltaScore > 0 ? 'text-success' : 'text-danger')}">${m.deltaScore === 0 ? '―' : (m.deltaScore > 0 ? '+' : '') + Math.round(m.deltaScore).toLocaleString()}</td>
-                                    <td data-label="合計スコア" class="${m.totalScore >= 0 ? 'text-success' : 'text-danger'}">${m.totalScore >= 0 ? '+' : ''}${m.totalScore.toLocaleString()}</td>
+                                    <td data-label="合計スコア" class="${m.totalScore >= 0 ? 'text-success' : 'text-danger'}">${m.totalScore >= 0 ? '+' : ''}${m.totalScore.toFixed(1)}</td>
                                     <td data-label="試合回数">${m.games}</td>
                                 </tr>
                             `).join('')}
@@ -1981,7 +1989,7 @@
                 } else {
                     const distPts = (r.mahjong_mode === '三麻') ? 35000 : 25000;
                     const points = r.raw_points != null ? Number(r.raw_points) - distPts : 0;
-                    const score = Number(r.final_score || r.score || 0);
+                    const score = normalizeScore(r);
                     agg.score += points;
                     agg.scoreSum += score;
                     agg.count += 1;
@@ -2022,9 +2030,10 @@
                 const el = document.getElementById(id);
                 if (el) el.textContent = val;
             };
-            set('team-stat-score-total', Math.round(stats.scoreTotal).toLocaleString());
-            set('team-stat-score-avg', stats.scoreAvg.toFixed(1));
-            set('team-stat-score-max', Math.round(stats.scoreMax).toLocaleString());
+            const signedScore = (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
+            set('team-stat-score-total', signedScore(stats.scoreTotal));
+            set('team-stat-score-avg', signedScore(stats.scoreAvg));
+            set('team-stat-score-max', signedScore(stats.scoreMax));
             set('team-stat-total', stats.total.toLocaleString());
             set('team-stat-avg', stats.avgScore.toFixed(1));
             set('team-stat-max', stats.maxScore.toLocaleString());
@@ -2201,7 +2210,7 @@
                 if (!matchMap[p.match_id]) matchMap[p.match_id] = {};
                 const team = p.team_name;
                 if (!team) return;
-                matchMap[p.match_id][team] = (matchMap[p.match_id][team] || 0) + Number(p.final_score || p.score || 0);
+                matchMap[p.match_id][team] = (matchMap[p.match_id][team] || 0) + normalizeScore(p);
             });
 
             const diffMap = {};
@@ -2233,7 +2242,7 @@
                 return `
                     <div class="matchup-card">
                         <span class="d-flex align-items-center gap-2 fw-bold">${logo}${item.team}</span>
-                        <span class="${cls} fw-bold">${prefix}${Math.round(item.diff).toLocaleString()}</span>
+                        <span class="${cls} fw-bold">${prefix}${item.diff.toFixed(1)}</span>
                     </div>
                 `;
             }).join('');
@@ -2313,7 +2322,7 @@
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             ${match.players.map(p => {
                                 const isMember = memberIds.includes(p.discord_user_id);
-                                const score = p.final_score || p.score || 0;
+                                const score = normalizeScore(p);
                                 const scoreClass = score >= 0 ? 'text-success' : 'text-danger';
                                 const scorePrefix = score >= 0 ? '+' : '';
                                 const rankEmoji = getRankEmoji(p.rank);
@@ -2329,7 +2338,7 @@
                                             <img src="${p.avatar_url}" class="rounded-circle" width="22" height="22" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=22'">
                                             <span class="rank-emoji">${rankEmoji}</span>
                                             <span class="player-name text-truncate" style="flex-grow: 1;">${p.account_name}</span>
-                                            <span class="fw-bold ${scoreClass} ms-2" style="font-size: 0.95rem; min-width: 45px; text-align: right;">${scorePrefix}${Number(score).toLocaleString()}</span>
+                                            <span class="fw-bold ${scoreClass} ms-2" style="font-size: 0.95rem; min-width: 45px; text-align: right;">${scorePrefix}${score.toFixed(1)}</span>
                                         </div>
                                     </div>
                                 `;
