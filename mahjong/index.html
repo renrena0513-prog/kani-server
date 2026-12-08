@@ -435,31 +435,32 @@
         .team-card:hover { transform: translateY(-2px); }
 
         .team-card.r1 {
-            background: linear-gradient(135deg, #fff7ad 0%, #ffcc4d 100%);
+            background: linear-gradient(135deg, rgba(212, 168, 83, 0.22) 0%, rgba(255, 204, 77, 0.08) 100%);
             border: 2px solid var(--gold);
-            box-shadow: 0 8px 24px rgba(212, 168, 83, 0.35);
+            box-shadow: 0 0 24px rgba(212, 168, 83, 0.35), 0 4px 16px rgba(0, 0, 0, 0.15);
         }
 
         .team-card.r2 {
-            background: linear-gradient(135deg, #f5f5f5 0%, #d4d4d4 100%);
+            background: linear-gradient(135deg, rgba(160, 160, 160, 0.22) 0%, rgba(212, 212, 212, 0.08) 100%);
             border: 2px solid #b0b0b0;
-            box-shadow: 0 6px 18px rgba(150, 150, 150, 0.25);
+            box-shadow: 0 0 18px rgba(150, 150, 150, 0.3), 0 4px 14px rgba(0, 0, 0, 0.12);
         }
 
         .team-card.r3 {
-            background: linear-gradient(135deg, #f5d4b5 0%, #d79a5f 100%);
+            background: linear-gradient(135deg, rgba(184, 115, 51, 0.22) 0%, rgba(215, 154, 95, 0.08) 100%);
             border: 2px solid #b87333;
-            box-shadow: 0 6px 16px rgba(184, 115, 51, 0.22);
+            box-shadow: 0 0 16px rgba(184, 115, 51, 0.28), 0 4px 12px rgba(0, 0, 0, 0.12);
         }
 
         .tc-header { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+        .tc-rankicon { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
         .tc-medal { font-size: 1.8rem; min-width: 36px; text-align: center; line-height: 1; }
         .team-rank-no { font-weight: 900; font-size: 1.1rem; color: rgba(0, 0, 0, 0.4); }
         .tc-icon { width: 72px; height: 72px; object-fit: contain; flex-shrink: 0; border-radius: 10px; }
         .tc-icon-placeholder { width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; font-size: 2.4rem; flex-shrink: 0; }
-        .tc-info { flex: 1; min-width: 0; }
+        .tc-info { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
         .tc-name { font-weight: 800; font-size: 1.1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .tc-score-wrap { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; column-gap: 10px; min-width: 90px; }
+        .tc-score-wrap { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; column-gap: 10px; min-width: 90px; flex-shrink: 0; }
         .tc-score { font-weight: 900; font-size: 1.5rem; line-height: 1; }
         .tc-delta { font-size: 0.75rem; font-weight: 700; }
         .tc-games { font-size: 0.78rem; color: rgba(0, 0, 0, 0.45); text-align: right; min-width: 50px; white-space: nowrap; }
@@ -554,8 +555,12 @@
         @media (max-width: 768px) {
             .rank-row { padding: 10px 12px; gap: 10px; }
             .rank-name { font-size: 0.85rem; }
-            .tc-header { padding: 12px; gap: 8px; }
-            .tc-icon, .tc-icon-placeholder { width: 56px; height: 56px; }
+            /* チーム数が少ないため、縦に余裕を持たせて「名前の上段＋得点の下段」の2段組みにする */
+            .tc-header { padding: 16px 14px; gap: 10px; }
+            .tc-icon, .tc-icon-placeholder { width: 60px; height: 60px; }
+            .tc-info { flex-direction: column; align-items: flex-start; gap: 6px; }
+            .tc-name { white-space: normal; overflow: visible; text-overflow: clip; width: 100%; font-size: 1.05rem; }
+            .tc-score-wrap { width: 100%; justify-content: space-between; min-width: 0; }
             .tc-games { font-size: 0.68rem; min-width: 38px; }
             .tc-score { font-size: 1.2rem; }
         }

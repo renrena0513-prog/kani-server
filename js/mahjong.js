@@ -886,16 +886,18 @@ function renderRanking(records, groupKey, type = 'all') {
         return `
             <div class="team-card ${rankClass}" id="${anchorId}" onclick="toggleTeamMembers(this)">
                 <div class="tc-header">
-                    <span class="tc-medal">${medal}</span>
-                    ${teamLogoUrl ? `<img src="${teamLogoUrl}" class="tc-icon" alt="${s.key}">` : `<div class="tc-icon-placeholder">🏅</div>`}
+                    <div class="tc-rankicon">
+                        <span class="tc-medal">${medal}</span>
+                        ${teamLogoUrl ? `<img src="${teamLogoUrl}" class="tc-icon" alt="${s.key}">` : `<div class="tc-icon-placeholder">🏅</div>`}
+                    </div>
                     <div class="tc-info">
                         <div class="tc-name">${s.key}</div>
+                        <div class="tc-score-wrap">
+                            <div class="tc-score">${statValue}</div>
+                            ${(type === 'max_score' || type === 'max_points') ? '' : `<div class="tc-delta" style="color:${delta.color};">${delta.text}</div>`}
+                            <div class="tc-games">${type === 'match_count' ? s.hand_total : s.count}${type === 'match_count' ? '局' : '試合'}</div>
+                        </div>
                     </div>
-                    <div class="tc-score-wrap">
-                        <div class="tc-score">${statValue}</div>
-                        ${(type === 'max_score' || type === 'max_points') ? '' : `<div class="tc-delta" style="color:${delta.color};">${delta.text}</div>`}
-                    </div>
-                    <div class="tc-games">${type === 'match_count' ? s.hand_total : s.count}${type === 'match_count' ? '局' : '試合'}</div>
                     <span class="team-toggle-arrow">▼</span>
                 </div>
                 <div class="team-members-panel">${renderTeamMemberRows(s, type)}</div>
@@ -909,7 +911,13 @@ function renderRanking(records, groupKey, type = 'all') {
             if (rankedPlayers.length === 0) {
                 teamCardList.innerHTML = '<div class="text-muted py-4 text-center">該当するデータがありません</div>';
             } else {
-                teamCardList.innerHTML = rankedPlayers.map((s, idx) => renderTeamCard(s, idx + 1, type)).join('');
+                // 決勝卓進出ラインは第三回チーム戦・合計得点のときだけ、4位と5位の間に表示
+                const showFinalsLine = currentTournament === '第三回麻雀大会' && type === 'total_points';
+                const finalsLineHtml = '<div class="finals-line"><span>🏆 決勝卓進出ライン</span></div>';
+                teamCardList.innerHTML = rankedPlayers.map((s, idx) => {
+                    const card = renderTeamCard(s, idx + 1, type);
+                    return (showFinalsLine && idx === 4) ? finalsLineHtml + card : card;
+                }).join('');
                 applyScrollAnim(teamCardList.querySelectorAll('.team-card'));
             }
         }
@@ -928,12 +936,7 @@ function renderRanking(records, groupKey, type = 'all') {
         }
         if (restLabel) restLabel.style.display = others.length > 0 ? '' : 'none';
         if (rankingList) {
-            const finalsLineHtml = '<div class="finals-line"><span>🏆 決勝卓進出ライン</span></div>';
-            rankingList.innerHTML = others.map((s, idx) => {
-                const row = renderRankRow(s, idx + 4, type);
-                // 4位と5位の間に決勝卓進出ラインを表示
-                return idx === 1 ? finalsLineHtml + row : row;
-            }).join('');
+            rankingList.innerHTML = others.map((s, idx) => renderRankRow(s, idx + 4, type)).join('');
             applyScrollAnim(rankingList.querySelectorAll('.rank-row'));
         }
         if (rankOutList) {
