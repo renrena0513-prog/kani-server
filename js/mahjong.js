@@ -333,12 +333,14 @@ function showRanking() {
     } else if (category === 'individual_yonma') {
         title.textContent = '個人戦（四麻）ランキング';
         filtered = seasonFiltered.filter(r => {
+            if (r.match_mode === 'チーム戦') return false; // チーム戦のレコードは個人戦に含めない
             if (r.tournament_type === '第一回麻雀大会') return true; // 第一回は四麻扱い
             return r.mahjong_mode === '四麻';
         });
     } else if (category === 'individual_sanma') {
         title.textContent = '個人戦（三麻）ランキング';
         filtered = seasonFiltered.filter(r => {
+            if (r.match_mode === 'チーム戦') return false; // チーム戦のレコードは個人戦に含めない
             if (r.tournament_type === '第一回麻雀大会') return false; // 第一回に三麻はない
             return r.mahjong_mode === '三麻';
         });
@@ -406,6 +408,14 @@ function renderRanking(records, groupKey, type = 'all') {
         return target[key];
     };
 
+    // final_scoreのスケール差異を吸収する：
+    // 第三回（2026/12/7〜のルール変更）以降は生点スケールで保存されるため「スコア」単位に正規化する。
+    // 第二回以前・期間外はすでに「スコア」単位（例:74.3）で保存されているためそのまま使う。
+    const normalizeFinalScore = (r) => {
+        const raw = Number(r.final_score || 0);
+        return r.tournament_type === '第三回麻雀大会' ? raw / 1000 : raw;
+    };
+
     const addRecord = (target, r) => {
         let key;
         if (groupKey === 'team_name') {
@@ -427,22 +437,23 @@ function renderRanking(records, groupKey, type = 'all') {
         const s = ensureSummary(target, key, r);
 
         if (r.tournament_type === '第一回麻雀大会') {
-            // score_total/score_maxは「スコア」単位（例:722）で格納されているため、
-            // final_scoreと同じ生点スケールに揃えるために1000倍する
-            s.score += Number(r.score_total || 0) * 1000;
+            // score_total/score_max/final_scoreはいずれも「スコア」単位（例:722, 74.3）で
+            // 格納されているため、追加のスケール変換はしない
+            s.score += Number(r.score_total || 0);
             s.count += Number(r.matches_played || 0);
             s.r1 += Number(r.rank1_count || 0);
             s.r2 += Number(r.rank2_count || 0);
             s.r3 += Number(r.rank3_count || 0);
             s.r4 += Number(r.rank4_count || 0);
-            s.max_score = Math.max(s.max_score, Number(r.score_max || 0) * 1000);
+            s.max_score = Math.max(s.max_score, Number(r.score_max || 0));
             s.hand_total += Number(r.hands_played || 0);
             s.win += Number(r.win_count || 0);
             s.deal += Number(r.deal_in_count || 0);
             s.yonma_count += Number(r.matches_played || 0);
             s.yonma_last += Number(r.rank4_count || 0);
         } else {
-            s.score += Number(r.final_score || 0);
+            const normalizedScore = normalizeFinalScore(r);
+            s.score += normalizedScore;
             // 得点: raw_points - 持ち点（ウマ抜きの点数差分）
             if (r.raw_points != null) {
                 const distPts = (r.mahjong_mode === '三麻') ? 35000 : 25000;
@@ -457,7 +468,7 @@ function renderRanking(records, groupKey, type = 'all') {
             else if (rk === 2) s.r2++;
             else if (rk === 3) s.r3++;
             else if (rk === 4) s.r4++;
-            s.max_score = Math.max(s.max_score, Number(r.final_score || 0));
+            s.max_score = Math.max(s.max_score, normalizedScore);
             s.hand_total += Number(r.hand_count || 0);
             s.win += Number(r.win_count || 0);
             s.deal += Number(r.deal_in_count || 0);
@@ -494,20 +505,21 @@ function renderRanking(records, groupKey, type = 'all') {
             }
             const m = s.members[memberId];
             if (r.tournament_type === '第一回麻雀大会') {
-                // score_total/score_maxは「スコア」単位のため、final_scoreと同じ生点スケールに揃える
-                m.score += Number(r.score_total || 0) * 1000;
+                // score_total/score_max/final_scoreはいずれも「スコア」単位のため、追加のスケール変換はしない
+                m.score += Number(r.score_total || 0);
                 m.count += Number(r.matches_played || 0);
                 m.r1 += Number(r.rank1_count || 0);
                 m.r2 += Number(r.rank2_count || 0);
                 m.r3 += Number(r.rank3_count || 0);
                 m.r4 += Number(r.rank4_count || 0);
-                m.max_score = Math.max(m.max_score, Number(r.score_max || 0) * 1000);
+                m.max_score = Math.max(m.max_score, Number(r.score_max || 0));
                 m.hand_total += Number(r.hands_played || 0);
                 m.win += Number(r.win_count || 0);
                 m.deal += Number(r.deal_in_count || 0);
                 m.yonma_last += Number(r.rank4_count || 0);
             } else {
-                m.score += Number(r.final_score || 0);
+                const normalizedMemberScore = normalizeFinalScore(r);
+                m.score += normalizedMemberScore;
                 if (r.raw_points != null) {
                     const distPts = (r.mahjong_mode === '三麻') ? 35000 : 25000;
                     const pointDiff = Number(r.raw_points) - distPts;
@@ -521,7 +533,7 @@ function renderRanking(records, groupKey, type = 'all') {
                 else if (rk === 2) m.r2++;
                 else if (rk === 3) m.r3++;
                 else if (rk === 4) m.r4++;
-                m.max_score = Math.max(m.max_score, Number(r.final_score || 0));
+                m.max_score = Math.max(m.max_score, normalizedMemberScore);
                 m.hand_total += Number(r.hand_count || 0);
                 m.win += Number(r.win_count || 0);
                 m.deal += Number(r.deal_in_count || 0);
@@ -601,12 +613,10 @@ function renderRanking(records, groupKey, type = 'all') {
             return { text: `${sign}${rounded.toFixed(2)}`, cls: value > 0 ? 'delta-pos' : 'delta-neg', color: value > 0 ? '#0d6efd' : '#dc3545' };
         }
         if (kind === 'avg_score' || kind === 'max_score' || kind === 'all') {
-            // スコア（ウマ込み）は1000点を1.0とする表記
-            const scaled = value / 1000;
-            const rounded = Number(scaled.toFixed(1));
+            // final_score/score_totalはすでに「スコア」単位で格納されているため、そのまま小数点1桁で表示
+            const rounded = Number(value.toFixed(1));
             if (rounded === 0) return { text: '―', cls: 'delta-zero', color: '#6c757d' };
-            const scaledSign = scaled > 0 ? '+' : '';
-            return { text: `${scaledSign}${rounded.toFixed(1)}`, cls: scaled > 0 ? 'delta-pos' : 'delta-neg', color: scaled > 0 ? '#0d6efd' : '#dc3545' };
+            return { text: `${sign}${rounded.toFixed(1)}`, cls: value > 0 ? 'delta-pos' : 'delta-neg', color: value > 0 ? '#0d6efd' : '#dc3545' };
         }
         if (kind === 'avg_points' || kind === 'max_points' || kind === 'total_points') {
             // 得点（点数）は小数点なし
@@ -705,8 +715,9 @@ function renderRanking(records, groupKey, type = 'all') {
                         <span class="team-member-name">${displayName}</span>
                     </a>
                     <span class="team-member-stat">
-                        ${label} <b class="${statCls}">${statValue}</b>
-                        ／ ${countLabel}
+                        <span class="tms-label">${label}</span>
+                        <span class="tms-value ${statCls}">${statValue}</span>
+                        <span class="tms-count">／ ${countLabel}</span>
                     </span>
                 </div>`;
         }).join('');
@@ -720,13 +731,13 @@ function renderRanking(records, groupKey, type = 'all') {
         if (type === 'top') return `${s.top_rate.toFixed(1)}%`;
         if (type === 'avoid') return `${s.avoid_rate.toFixed(1)}%`;
         if (type === 'skill') return `${(s.skill > 0 ? '+' : '') + s.skill.toFixed(1)}%`;
-        if (type === 'max_score') { const v = s.max_score / 1000; return `${(v > 0 ? '+' : '') + v.toFixed(1)}`; }
-        if (type === 'avg_score') { const v = s.avg_score / 1000; return `${(v > 0 ? '+' : '') + v.toFixed(1)}`; }
+        if (type === 'max_score') { const v = s.max_score; return `${(v > 0 ? '+' : '') + v.toFixed(1)}`; }
+        if (type === 'avg_score') { const v = s.avg_score; return `${(v > 0 ? '+' : '') + v.toFixed(1)}`; }
         if (type === 'max_points') { const v = Math.round(s.max_points); return `${(v > 0 ? '+' : '') + v.toLocaleString()}`; }
         if (type === 'avg_points') { const v = Math.round(s.avg_points); return `${(v > 0 ? '+' : '') + v.toLocaleString()}`; }
         if (type === 'match_count') return `${s.count}`;
         if (type === 'total_points') return `${(s.raw_diff > 0 ? '+' : '') + s.raw_diff.toLocaleString()}`;
-        const v = s.score / 1000;
+        const v = s.score;
         return `${(v > 0 ? '+' : '') + v.toFixed(1)}`;
     };
 
@@ -884,13 +895,8 @@ function renderRanking(records, groupKey, type = 'all') {
                         <div class="tc-score">${statValue}</div>
                         ${(type === 'max_score' || type === 'max_points') ? '' : `<div class="tc-delta" style="color:${delta.color};">${delta.text}</div>`}
                     </div>
+                    <div class="tc-games">${type === 'match_count' ? s.hand_total : s.count}${type === 'match_count' ? '局' : '試合'}</div>
                     <span class="team-toggle-arrow">▼</span>
-                </div>
-                <div class="tc-stats">
-                    <div class="tc-stat">
-                        <div class="tc-stat-label">${type === 'match_count' ? '局数' : '試合数'}</div>
-                        <div class="tc-stat-val">${type === 'match_count' ? s.hand_total : s.count}</div>
-                    </div>
                 </div>
                 <div class="team-members-panel">${renderTeamMemberRows(s, type)}</div>
             </div>
@@ -922,7 +928,12 @@ function renderRanking(records, groupKey, type = 'all') {
         }
         if (restLabel) restLabel.style.display = others.length > 0 ? '' : 'none';
         if (rankingList) {
-            rankingList.innerHTML = others.map((s, idx) => renderRankRow(s, idx + 4, type)).join('');
+            const finalsLineHtml = '<div class="finals-line"><span>🏆 決勝卓進出ライン</span></div>';
+            rankingList.innerHTML = others.map((s, idx) => {
+                const row = renderRankRow(s, idx + 4, type);
+                // 4位と5位の間に決勝卓進出ラインを表示
+                return idx === 1 ? finalsLineHtml + row : row;
+            }).join('');
             applyScrollAnim(rankingList.querySelectorAll('.rank-row'));
         }
         if (rankOutList) {
