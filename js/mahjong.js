@@ -248,7 +248,8 @@ function showRanking() {
     // ボタンのスタイル更新 (サブフィルターのみ)
     const subButtons = document.querySelectorAll('#sub-filter-nav .sub-filter-btn');
     const subTypeMap = {
-        'all': 0, 'total_points': 1, 'avg_score': 2, 'max_score': 3, 'match_count': 4, 'win': 5, 'deal': 6, 'skill': 7, 'avg_rank': 8, 'top': 9, 'avoid': 10
+        'all': 0, 'total_points': 1, 'avg_score': 2, 'max_score': 3, 'avg_points': 4, 'max_points': 5,
+        'match_count': 6, 'win': 7, 'deal': 8, 'skill': 9, 'avg_rank': 10, 'top': 11, 'avoid': 12
     };
 
     subButtons.forEach(btn => btn.classList.remove('active'));
@@ -298,7 +299,9 @@ function showRanking() {
 
     const statHeader = document.getElementById('stat-header');
     const subTitleMap = {
-        'all': '合計スコア', 'total_points': '合計得点', 'avg_score': '平均スコア', 'max_score': '最大スコア',
+        'all': '合計スコア', 'total_points': '合計得点',
+        'avg_score': '平均スコア', 'max_score': '最大スコア',
+        'avg_points': '平均得点', 'max_points': '最大得点',
         'match_count': '試合数', 'win': '和了率', 'deal': '放銃率',
         'skill': 'バランス雀力', 'avg_rank': '平均順位', 'top': 'トップ率', 'avoid': 'ラス回避'
     };
@@ -323,7 +326,7 @@ function showRanking() {
             <th style="width: 80px;">順位</th>
             <th id="name-header">${nameHeader?.textContent || '名前'}</th>
             <th id="stat-header" style="width: 180px;">${statHeader?.textContent || '合計スコア'}</th>
-            ${type === 'max_score' ? '' : '<th style="width: 120px;">24時間比</th>'}
+            ${(type === 'max_score' || type === 'max_points') ? '' : '<th style="width: 120px;">24時間比</th>'}
             <th style="width: 120px;">${type === 'match_count' ? '局数' : '試合数'}</th>
         `;
 
@@ -333,7 +336,7 @@ function showRanking() {
 
     // 圏外セクションの表示制御
     const rankOutSection = document.getElementById('rank-out-section');
-    const targetTypes = ['avg_score', 'max_score', 'deal', 'win', 'skill', 'avg_rank', 'top', 'avoid'];
+    const targetTypes = ['avg_score', 'max_score', 'avg_points', 'max_points', 'deal', 'win', 'skill', 'avg_rank', 'top', 'avoid'];
     if (rankOutSection) {
         rankOutSection.style.display = targetTypes.includes(type) ? 'block' : 'none';
     }
@@ -357,11 +360,13 @@ function renderRanking(records, groupKey, type = 'all') {
                 display: key,
                 score: 0,
                 raw_diff: 0,
+                point_count: 0,
                 count: 0,
                 win: 0,
                 deal: 0,
                 r1: 0, r2: 0, r3: 0, r4: 0,
                 max_score: -Infinity,
+                max_points: -Infinity,
                 hand_total: 0,
                 sanma_count: 0,
                 yonma_count: 0,
@@ -408,10 +413,13 @@ function renderRanking(records, groupKey, type = 'all') {
             s.yonma_last += Number(r.rank4_count || 0);
         } else {
             s.score += Number(r.final_score || 0);
-            // 合計得点: raw_points - 持ち点（ウマ抜きの点数差分）
+            // 得点: raw_points - 持ち点（ウマ抜きの点数差分）
             if (r.raw_points != null) {
                 const distPts = (r.mahjong_mode === '三麻') ? 35000 : 25000;
-                s.raw_diff += Number(r.raw_points) - distPts;
+                const pointDiff = Number(r.raw_points) - distPts;
+                s.raw_diff += pointDiff;
+                s.point_count += 1;
+                s.max_points = Math.max(s.max_points, pointDiff);
             }
             s.count += 1;
             const rk = Number(r.rank);
@@ -444,6 +452,8 @@ function renderRanking(records, groupKey, type = 'all') {
             s.avg_rank = s.count > 0 ? (1 * s.r1 + 2 * s.r2 + 3 * s.r3 + 4 * s.r4) / s.count : 0;
             s.avg_score = s.count > 0 ? s.score / s.count : 0;
             if (s.max_score === -Infinity) s.max_score = 0;
+            s.avg_points = s.point_count > 0 ? s.raw_diff / s.point_count : 0;
+            if (s.max_points === -Infinity) s.max_points = 0;
             s.skill = s.hand_total > 0 ? ((s.win - s.deal) / s.hand_total * 100) : 0;
         });
     };
@@ -473,6 +483,8 @@ function renderRanking(records, groupKey, type = 'all') {
         if (kind === 'avg_rank') return s.avg_rank;
         if (kind === 'max_score') return s.max_score;
         if (kind === 'avg_score') return s.avg_score;
+        if (kind === 'max_points') return s.max_points;
+        if (kind === 'avg_points') return s.avg_points;
         if (kind === 'match_count') return s.count;
         if (kind === 'skill') return s.skill;
         if (kind === 'total_points') return s.raw_diff;
@@ -494,7 +506,7 @@ function renderRanking(records, groupKey, type = 'all') {
             if (rounded === 0) return { text: '―', cls: 'delta-zero', color: '#6c757d' };
             return { text: `${sign}${rounded.toFixed(2)}`, cls: value > 0 ? 'delta-pos' : 'delta-neg', color: value > 0 ? '#0d6efd' : '#dc3545' };
         }
-        if (kind === 'avg_score' || kind === 'max_score') {
+        if (kind === 'avg_score' || kind === 'max_score' || kind === 'avg_points' || kind === 'max_points') {
             const rounded = Number(value.toFixed(1));
             if (rounded === 0) return { text: '―', cls: 'delta-zero', color: '#6c757d' };
             return { text: `${sign}${rounded.toFixed(1)}`, cls: value > 0 ? 'delta-pos' : 'delta-neg', color: value > 0 ? '#0d6efd' : '#dc3545' };
@@ -505,7 +517,7 @@ function renderRanking(records, groupKey, type = 'all') {
     };
 
     // ソート
-    const targetTypes = ['avg_score', 'max_score', 'deal', 'win', 'skill', 'avg_rank', 'top', 'avoid'];
+    const targetTypes = ['avg_score', 'max_score', 'avg_points', 'max_points', 'deal', 'win', 'skill', 'avg_rank', 'top', 'avoid'];
     const isTargetType = targetTypes.includes(type);
 
     const fullSortedList = Object.values(summary).sort((a, b) => {
@@ -516,6 +528,8 @@ function renderRanking(records, groupKey, type = 'all') {
         if (type === 'avg_rank') return (a.avg_rank || 4) - (b.avg_rank || 4);
         if (type === 'max_score') return b.max_score - a.max_score;
         if (type === 'avg_score') return b.avg_score - a.avg_score;
+        if (type === 'max_points') return b.max_points - a.max_points;
+        if (type === 'avg_points') return b.avg_points - a.avg_points;
         if (type === 'match_count') return b.count - a.count;
         if (type === 'skill') return b.skill - a.skill;
         if (type === 'total_points') return b.raw_diff - a.raw_diff;
@@ -632,6 +646,8 @@ function renderRanking(records, groupKey, type = 'all') {
             else if (type === 'skill') statValue = `${s.skill.toFixed(1)}%`;
             else if (type === 'max_score') statValue = `${s.max_score.toFixed(1)}`;
             else if (type === 'avg_score') statValue = `${s.avg_score.toFixed(1)}`;
+            else if (type === 'max_points') statValue = `${(s.max_points > 0 ? '+' : '') + s.max_points.toFixed(1)}`;
+            else if (type === 'avg_points') statValue = `${(s.avg_points > 0 ? '+' : '') + s.avg_points.toFixed(1)}`;
             else if (type === 'match_count') statValue = `${s.count}`;
             else if (type === 'total_points') statValue = `${(s.raw_diff > 0 ? '+' : '') + s.raw_diff.toLocaleString()}`;
             else statValue = `${s.score.toFixed(1)}`;
@@ -678,7 +694,7 @@ function renderRanking(records, groupKey, type = 'all') {
                                     <div class="podium-stat-label">${statLabel}</div>
                                     <div class="podium-stat-value">${statValue}</div>
                                 </div>
-                                ${type === 'max_score' ? '' : `
+                                ${(type === 'max_score' || type === 'max_points') ? '' : `
                                 <div class="podium-stat-item">
                                     <div class="podium-stat-label">24時間比</div>
                                     <div class="podium-stat-value ${delta.cls}" style="color: ${delta.color};">${delta.text}</div>
@@ -809,6 +825,12 @@ function renderRanking(records, groupKey, type = 'all') {
             } else if (type === 'avg_score') {
                 statValue = `${(s.avg_score > 0 ? '+' : '') + s.avg_score.toFixed(1)}`;
                 statColorClass = 'text-dark';
+            } else if (type === 'max_points') {
+                statValue = `${(s.max_points > 0 ? '+' : '') + s.max_points.toFixed(1)}`;
+                statColorClass = 'text-dark';
+            } else if (type === 'avg_points') {
+                statValue = `${(s.avg_points > 0 ? '+' : '') + s.avg_points.toFixed(1)}`;
+                statColorClass = 'text-dark';
             } else if (type === 'match_count') {
                 statValue = `${s.count}`;
                 statColorClass = 'text-dark';
@@ -842,7 +864,7 @@ function renderRanking(records, groupKey, type = 'all') {
                     <td class="fw-bold ${statColorClass}" data-label="${labelText}" style="font-size: 1.1rem;">
                         ${statValue}
                     </td>
-                    ${type === 'max_score' ? '' : `<td data-label="24時間比"><span class="${delta.cls}" style="color: ${delta.color};">${delta.text}</span></td>`}
+                    ${(type === 'max_score' || type === 'max_points') ? '' : `<td data-label="24時間比"><span class="${delta.cls}" style="color: ${delta.color};">${delta.text}</span></td>`}
                     <td data-label="${type === 'match_count' ? '局数' : '試合数'}">${type === 'match_count' ? s.hand_total : s.count}</td>
                 </tr>
             `;

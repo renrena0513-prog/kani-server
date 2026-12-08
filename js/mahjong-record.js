@@ -1182,10 +1182,9 @@ async function submitScores() {
         }
     }
 
-    // Step 2: final_score 計算
-    // 第三回: ウマオカなし、持ち点25000差分方式
-    // チーム戦: final_score = raw_points - 持ち点 (ウマ・オカなし)
-    // 個人戦: final_score = (raw_points - 持ち点) + ウマ点数 (10-30スケール)
+    // Step 2: final_score（スコア）計算
+    // 得点 = 持ち点差分（ウマ・オカなし）。raw_points と mahjong_mode から常に算出できるため保存不要。
+    // スコア(final_score) = チーム戦: 得点そのまま（ウマなし） / 個人戦: 得点 + ウマ
     const isSanma = mode === '三麻';
     const numPlayers = tempData.length;
     const distPoints = (isSanma ? 35000 : 25000);
@@ -1218,17 +1217,16 @@ async function submitScores() {
 
         tempData[i].rank = currentRank;
 
-        let baseScore;
-        if (isTeamMatch) {
-            // チーム戦: 持ち点差分のみ（ウマ・オカなし）
-            baseScore = tempData[i].raw_points - distPoints;
-        } else {
-            // 個人戦: 持ち点差分 + ウマ（点数単位: 10-30 → ×1000）
+        // 得点: 持ち点差分（ウマ・オカなし）
+        const baseScore = tempData[i].raw_points - distPoints;
+
+        // 個人戦のみ: ウマを加算してスコアとする（チーム戦はウマなし＝得点のまま）
+        let umaPoints = 0;
+        if (!isTeamMatch) {
             const umaPointsMap = isSanma
                 ? { 1: 20000, 2: 0, 3: -20000 }
                 : { 1: 30000, 2: 10000, 3: -10000, 4: -30000 };
-            const umaPoints = umaPointsMap[currentRank] || 0;
-            baseScore = (tempData[i].raw_points - distPoints) + umaPoints;
+            umaPoints = umaPointsMap[currentRank] || 0;
         }
 
         let penalty = 0;
@@ -1245,8 +1243,8 @@ async function submitScores() {
             poolBonus += 10000;
         }
 
-        tempData[i].final_score = baseScore - penalty;
-        console.log(`プレイヤー ${i + 1}: ${tempData[i].account_name}, 点数: ${tempData[i].raw_points}, 順位: ${currentRank}, ペナルティ: ${penalty}, 暫定スコア: ${tempData[i].final_score}`);
+        tempData[i].final_score = baseScore + umaPoints - penalty;
+        console.log(`プレイヤー ${i + 1}: ${tempData[i].account_name}, 点数: ${tempData[i].raw_points}, 順位: ${currentRank}, ペナルティ: ${penalty}, スコア: ${tempData[i].final_score}`);
     }
 
     // プールボーナスを1位に加算（オカなし・飛び賞/やきとり分のみ）
@@ -1308,149 +1306,34 @@ async function submitScores() {
             throw error;
         }
 
-        // 報酬付与（マネー・チケット）とログ記録
-        const ticketDropMap = {}; // 確率付与の祈願符 { discord_user_id: count }
-        const ticketRankMap = {}; // 順位ボーナスの祈願符 { discord_user_id: count }
-        const manganRewardsMap = {}; // Discord通知用: { discord_user_id: count }
-
+        // 役満バッジ付与（マネー・祈願符・満願符の配布は第三回より廃止）
         for (const player of dataToInsert) {
             if (!player.discord_user_id) continue;
 
-            // 1. チケット報酬計算
-            // 四麻: 参加者40%, 記録者60%
-            // 三麻: 参加者30%, 記録者50%
-            let ticketDrop = 0;
-            let ticketRank = 0;
-            const isRecorder = player.discord_user_id === submittedBy;
-            let ticketChance;
-            if (mode === '四麻') {
-                ticketChance = isRecorder ? 0.60 : 0.40;
-            } else {
-                ticketChance = isRecorder ? 0.50 : 0.30;
-            }
-            if (Math.random() < ticketChance) {
-                ticketDrop += 1;
-            }
-            // 順位ボーナス祈願符
-            if (mode === '四麻' && player.rank === 1) {
-                ticketRank += 1; // 四麻1位: 祈願符1枚確定
-            } else if (mode === '四麻' && player.rank === 2) {
-                if (Math.random() < 0.50) ticketRank += 1; // 四麻2位: 50%で祈願符1枚
-            } else if (mode === '三麻' && player.rank === 1) {
-                if (Math.random() < 0.80) ticketRank += 1; // 三麻1位: 80%で祈願符1枚
-            }
-            const ticketReward = ticketDrop + ticketRank;
-            if (ticketDrop > 0) ticketDropMap[player.discord_user_id] = ticketDrop;
-            if (ticketRank > 0) ticketRankMap[player.discord_user_id] = ticketRank;
-
-            // 1.5 満願符報酬（5%）＋役満確定
-            let manganReward = 0;
-            if (Math.random() < 0.05) {
-                manganReward += 1;
-            }
             const yakumanList = yakumanMap[player.discord_user_id] || [];
-            if (yakumanList.length > 0) {
-                manganReward += (mode === '四麻') ? 2 : 1;
-            }
-            if (manganReward > 0) {
-                manganRewardsMap[player.discord_user_id] = manganReward;
-            }
+            if (yakumanList.length === 0) continue;
 
-            // 2. マネー報酬計算（チーム戦・個人戦共通）
-            let scoreBonus = 0;
-            let rankBonus = 0;
-            const baseReward = (mode === '三麻') ? 20 : 50;
-            scoreBonus = player.final_score > 0 ? Math.floor(player.final_score / 1000) : 0;
-            if (mode === '四麻') {
-                const yonmaRankBonus = { 1: 50, 2: 30, 3: 10, 4: 0 };
-                rankBonus = yonmaRankBonus[player.rank] || 0;
-            } else {
-                const sanmaRankBonus = { 1: 30, 2: 10, 3: 0 };
-                rankBonus = sanmaRankBonus[player.rank] || 0;
-            }
-            const coinReward = baseReward + scoreBonus + rankBonus;
-
-            // 3. DB更新とログ記録
             try {
-                // プロフィール取得
-                const { data: profile } = await supabaseClient
-                    .from('profiles')
-                    .select('coins, total_assets, gacha_tickets, mangan_tickets')
-                    .eq('discord_user_id', player.discord_user_id)
-                    .single();
-
-                const updates = {};
-                let updated = false;
-
-                // チケット更新
-                if (ticketReward > 0) {
-                    updates.gacha_tickets = (profile?.gacha_tickets || 0) + ticketReward;
-                    updated = true;
+                const badgeMap = (mode === '三麻') ? YAKUMAN_BADGE_MAP_SANMA : YAKUMAN_BADGE_MAP_YONMA;
+                const badgeIds = yakumanList.map(y => badgeMap[y]).filter(Boolean);
+                if (badgeIds.length > 0) {
+                    const inserts = badgeIds.map(badgeId => ({
+                        user_id: player.discord_user_id,
+                        badge_id: badgeId,
+                        purchased_price: 0,
+                        is_mutant: false
+                    }));
+                    await supabaseClient.from('user_badges_new').insert(inserts);
                 }
-                if (manganReward > 0) {
-                    updates.mangan_tickets = (profile?.mangan_tickets || 0) + manganReward;
-                    updated = true;
-                }
-
-                // マネー更新
-                if (coinReward > 0) {
-                    updates.coins = (profile?.coins || 0) + coinReward;
-                    updates.total_assets = (profile?.total_assets || 0) + coinReward;
-                    updated = true;
-                }
-
-                // 更新実行
-                if (updated) {
-                    await supabaseClient
-                        .from('profiles')
-                        .update(updates)
-                        .eq('discord_user_id', player.discord_user_id);
-                }
-
-                // 役満バッジ付与
-                if (yakumanList.length > 0) {
-                    const badgeMap = (mode === '三麻') ? YAKUMAN_BADGE_MAP_SANMA : YAKUMAN_BADGE_MAP_YONMA;
-                    const badgeIds = yakumanList.map(y => badgeMap[y]).filter(Boolean);
-                    if (badgeIds.length > 0) {
-                        const inserts = badgeIds.map(badgeId => ({
-                            user_id: player.discord_user_id,
-                            badge_id: badgeId,
-                            purchased_price: 0,
-                            is_mutant: false
-                        }));
-                        await supabaseClient.from('user_badges_new').insert(inserts);
-                    }
-                }
-
-                console.log(`${player.account_name} への報酬: マネー=${coinReward}, チケット=${ticketReward}, 満願符=${manganReward}`);
-
-                // 活動ログ記録 (マネーまたはチケットの変動がある場合)
-                if (updated) {
-                    await logActivity(player.discord_user_id, 'mahjong', {
-                        amount: coinReward, // メインの変動値としてマネーを設定
-                        matchId: matchId,
-                        details: {
-                            rank: player.rank,
-                            score: player.final_score,
-                            team: player.team_name,
-                            coin_reward: coinReward,
-                            ticket_reward: ticketReward,
-                            mangan_ticket_reward: manganReward,
-                            yakuman_list: yakumanList,
-                            breakdown: { base: baseReward, score: scoreBonus, rank: rankBonus }
-                        }
-                    });
-                }
-
             } catch (err) {
-                console.error(`報酬付与エラー (${player.account_name}):`, err);
+                console.error(`役満バッジ付与エラー (${player.account_name}):`, err);
             }
         }
 
-        showNotice('スコアを送信しました！マネーが各プレイヤーに付与されました。', 'success');
+        showNotice('スコアを送信しました！', 'success');
 
         // Discord通知を送信
-        await sendDiscordNotification(dataToInsert, isTobiOn, isYakitoriOn, ticketDropMap, ticketRankMap, manganRewardsMap, yakumanMap);
+        await sendDiscordNotification(dataToInsert, isTobiOn, isYakitoriOn, yakumanMap);
 
         // ⑨送信後、チーム名とアカウント名以外をクリア（効率的な連続送信のため）
         clearFormExceptTeamAndAccount();
@@ -1490,16 +1373,21 @@ function clearFormExceptTeamAndAccount() {
  * @param {Array} matchData 挿入された試合結果データ
  * @param {boolean} isTobiOn 飛び賞設定
  * @param {boolean} isYakitoriOn やきとり設定
- * @param {Object} ticketDropMap 確率付与の祈願符 { discordUserId: count }
- * @param {Object} ticketRankMap 順位ボーナスの祈願符 { discordUserId: count }
- * @param {Object} manganRewardsMap 満願符獲得情報のマップ { discordUserId: count }
+ * @param {Object} yakumanMap 役満情報のマップ { discordUserId: ['役満名', ...] }
  */
-async function sendDiscordNotification(matchData, isTobiOn, isYakitoriOn, ticketDropMap = {}, ticketRankMap = {}, manganRewardsMap = {}, yakumanMap = {}) {
+async function sendDiscordNotification(matchData, isTobiOn, isYakitoriOn, yakumanMap = {}) {
     if (!matchData || matchData.length === 0) return;
 
     const first = matchData[0];
     const mode = first.mahjong_mode; // "三麻" or "四麻"
     const matchType = first.match_mode; // "個人戦" or "チーム戦"
+    const isTeamMatch = matchType === 'チーム戦';
+
+    // ルール情報の取得（得点 = raw_points - 持ち点。ウマ・オカなし）
+    const isSanma = mode === '三麻';
+    const distPoints = (isSanma ? 35000 : 25000);
+    const returnPoints = (isSanma ? 40000 : 30000);
+    const umaDisplay = (isSanma ? '0-20' : '10-30');
 
     // 順位順にソート
     const sorted = [...matchData].sort((a, b) => a.rank - b.rank);
@@ -1508,56 +1396,40 @@ async function sendDiscordNotification(matchData, isTobiOn, isYakitoriOn, ticket
     let scoreDisplay = sorted.map(p => {
         const medal = p.rank === 1 ? '🥇' : p.rank === 2 ? '🥈' : p.rank === 3 ? '🥉' : '🔹';
         const teamInfo = p.team_name ? ` (${p.team_name})` : '';
-        const scoreStr = (p.final_score > 0 ? '+' : '') + p.final_score.toLocaleString();
+
+        // 得点: 持ち点差分（ウマ・オカなし、チーム戦・個人戦共通）
+        const pointDiff = p.raw_points - distPoints;
+        const pointStr = (pointDiff > 0 ? '+' : '') + pointDiff.toLocaleString();
+
+        // 個人戦のみ: ウマ込みの「スコア」を括弧内に表示（チーム戦は得点＝スコアなので不要）
+        let scorePart = '';
+        if (!isTeamMatch) {
+            const scorePt = p.final_score / 1000;
+            scorePart = `（${scorePt > 0 ? '+' : ''}${scorePt.toFixed(1)}）`;
+        }
 
         // ユーザーIDがある場合はメンション形式にする
         const nameDisplay = p.discord_user_id ? `<@${p.discord_user_id}>` : p.account_name;
 
-        // 報酬マネーの計算（チーム戦・個人戦共通）
-        let scoreBonus = 0;
-        let rankBonus = 0;
-        const baseReward = (mode === '三麻') ? 20 : 50;
-        scoreBonus = p.final_score > 0 ? Math.floor(p.final_score / 1000) : 0;
-        if (mode === '四麻') {
-            const yonmaRankBonus = { 1: 50, 2: 30, 3: 10, 4: 0 };
-            rankBonus = yonmaRankBonus[p.rank] || 0;
-        } else {
-            const sanmaRankBonus = { 1: 30, 2: 10, 3: 0 };
-            rankBonus = sanmaRankBonus[p.rank] || 0;
-        }
-        const reward = baseReward + scoreBonus + rankBonus;
-        const ticketsDrop = ticketDropMap[p.discord_user_id] || 0;
-        const ticketsRank = ticketRankMap[p.discord_user_id] || 0;
-        const mangans = manganRewardsMap[p.discord_user_id] || 0;
-        let ticketParts = [];
-        if (ticketsDrop > 0) ticketParts.push(`🎫+${ticketsDrop}`);
-        if (ticketsRank > 0) ticketParts.push(`🏆🎫+${ticketsRank}`);
-        const rewardText = `💵+${reward}${ticketParts.length ? ' ' + ticketParts.join(' ') : ''}${mangans > 0 ? ` 🧧+${mangans}` : ''}`;
         const yakumanList = yakumanMap[p.discord_user_id] || [];
         const yakumanText = yakumanList.length > 0
-            ? `　　 💮🎍✨役満: ${yakumanList.join(' / ')}（🧧+${mode === '四麻' ? 2 : 1} 確定）\n`
+            ? `　　 💮🎍✨役満: ${yakumanList.join(' / ')}\n`
             : '';
 
         // 和了数と放銃数を表示
         const winDealLine = `🀄和了${p.win_count || 0}　🔫放銃${p.deal_in_count || 0}`;
 
         return `${medal} **${p.rank}位**: ${nameDisplay}${teamInfo}\n` +
-            `　　 \`${p.raw_points.toLocaleString()}点\` ➡ **${scoreStr} pts**\n` +
-            `　　 ${winDealLine}　(${rewardText})\n` +
+            `　　 ${p.raw_points.toLocaleString()}点 ➡ ${pointStr}点${scorePart}\n` +
+            `　　 ${winDealLine}\n` +
             yakumanText;
     }).join('\n');
-
-    // ルール情報の取得
-    const isSanma = mode === '三麻';
-    const distPoints = (isSanma ? 35000 : 25000);
-    const returnPoints = (isSanma ? 40000 : 30000);
-    const umaDisplay = (isSanma ? '0-20' : '10-30');
 
     // 記録者の表示（メンション）
     const reporterMention = first.submitted_by_discord_user_id ? `<@${first.submitted_by_discord_user_id}>` : '不明';
 
     const embed = {
-        title: `🀄 ${matchType} (${mode})　結果`, // 「個人戦 (三麻)　結果」の形式に変更
+        title: `🀄 ${first.tournament_type}　${matchType}${first.game_type ? `（${first.game_type}）` : ''}　結果`,
         description: scoreDisplay + '\n━━━━━━━━━━━━━━━━',
         color: 0x2ecc71, // 鮮やかな緑色
         fields: [
