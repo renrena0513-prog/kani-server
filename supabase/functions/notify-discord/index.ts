@@ -1,13 +1,22 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
 serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
   if (req.method !== "POST") {
-    return new Response("Method Not Allowed", { status: 405 });
+    return new Response("Method Not Allowed", { status: 405, headers: corsHeaders });
   }
 
   const webhookUrl = Deno.env.get("DISCORD_WEBHOOK_URL");
   if (!webhookUrl) {
-    return new Response("Webhook URL not configured", { status: 500 });
+    return new Response("Webhook URL not configured", { status: 500, headers: corsHeaders });
   }
 
   const body = await req.json();
@@ -18,5 +27,10 @@ serve(async (req) => {
     body: JSON.stringify(body),
   });
 
-  return new Response(null, { status: res.ok ? 200 : 500 });
+  if (!res.ok) {
+    const text = await res.text();
+    return new Response(text, { status: 500, headers: corsHeaders });
+  }
+
+  return new Response(null, { status: 200, headers: corsHeaders });
 });

@@ -971,7 +971,6 @@ function clearFormAfterSubmit() {
 
 async function sendDiscordNotification(matchData, playerCount, bonusReceivers = [], chipTable = {}) {
     if (!matchData || matchData.length === 0) return;
-    if (typeof DISCORD_WEBHOOK_URL === 'undefined' || !DISCORD_WEBHOOK_URL) return;
 
     const first = matchData[0];
     const matchType = first.match_mode;
@@ -1016,17 +1015,14 @@ async function sendDiscordNotification(matchData, playerCount, bonusReceivers = 
     };
 
     try {
-        const res = await fetch(DISCORD_WEBHOOK_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
+        const { error } = await supabaseClient.functions.invoke('notify-discord', {
+            body: {
                 content: matchData.filter(p => p.discord_user_id).map(p => `<@${p.discord_user_id}>`).join(' '),
                 embeds: [embed]
-            })
+            }
         });
-        if (!res.ok) {
-            const body = await res.text();
-            console.error('Discord通知失敗:', res.status, body);
+        if (error) {
+            console.error('Discord通知失敗:', error);
         } else {
             console.log('Discord通知送信成功');
         }
@@ -1127,7 +1123,6 @@ async function submitCashGame() {
 
 async function sendCashDiscordNotification(matchData, submittedBy) {
     if (!matchData || matchData.length === 0) return;
-    if (typeof DISCORD_WEBHOOK_URL === 'undefined' || !DISCORD_WEBHOOK_URL) return;
 
     const sorted = [...matchData].sort((a, b) => b.chip_delta - a.chip_delta);
     const fields = sorted.map(p => {
@@ -1153,17 +1148,14 @@ async function sendCashDiscordNotification(matchData, submittedBy) {
     };
 
     try {
-        const res = await fetch(DISCORD_WEBHOOK_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
+        const { error } = await supabaseClient.functions.invoke('notify-discord', {
+            body: {
                 content: matchData.filter(p => p.discord_user_id).map(p => `<@${p.discord_user_id}>`).join(' '),
                 embeds: [embed]
-            })
+            }
         });
-        if (!res.ok) {
-            const body = await res.text();
-            console.error('Discord通知失敗:', res.status, body);
+        if (error) {
+            console.error('Discord通知失敗:', error);
         } else {
             console.log('Discord通知送信成功');
         }

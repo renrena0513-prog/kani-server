@@ -1450,9 +1450,7 @@ async function submitScores() {
         showNotice('スコアを送信しました！マネーが各プレイヤーに付与されました。', 'success');
 
         // Discord通知を送信
-        if (typeof DISCORD_WEBHOOK_URL !== 'undefined' && DISCORD_WEBHOOK_URL) {
-            await sendDiscordNotification(dataToInsert, isTobiOn, isYakitoriOn, ticketDropMap, ticketRankMap, manganRewardsMap, yakumanMap);
-        }
+        await sendDiscordNotification(dataToInsert, isTobiOn, isYakitoriOn, ticketDropMap, ticketRankMap, manganRewardsMap, yakumanMap);
 
         // ⑨送信後、チーム名とアカウント名以外をクリア（効率的な連続送信のため）
         clearFormExceptTeamAndAccount();
@@ -1578,15 +1576,14 @@ async function sendDiscordNotification(matchData, isTobiOn, isYakitoriOn, ticket
     };
 
     try {
-        await fetch(DISCORD_WEBHOOK_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
+        const { error } = await supabaseClient.functions.invoke('notify-discord', {
+            body: {
                 // 通知を飛ばすために本文にプレイヤー全員のメンションを入れる（表示はEmbedが主役）
                 content: matchData.filter(p => p.discord_user_id).map(p => `<@${p.discord_user_id}>`).join(' '),
                 embeds: [embed]
-            })
+            }
         });
+        if (error) throw error;
         console.log('Discord通知送信成功');
     } catch (err) {
         console.error('Discord通知送信エラー:', err);

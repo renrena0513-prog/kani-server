@@ -835,8 +835,6 @@ async function syncUserAssets(discordId, amount) {
  * 編集記録を Discord に送信
  */
 async function sendDiscordEditLog(title, tournament, mode, matchId, summary) {
-    const webhookUrl = DISCORD_WEBHOOK_URL;
-
     const embed = {
         title: title,
         description: `**大会:** ${tournament}\n**モード:** ${mode}\n**対局ID:** \`${matchId}\``,
@@ -846,12 +844,10 @@ async function sendDiscordEditLog(title, tournament, mode, matchId, summary) {
     };
 
     try {
-        if (!webhookUrl || webhookUrl.includes('placeholder')) return;
-        await fetch(webhookUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ embeds: [embed] })
+        const { error } = await supabaseClient.functions.invoke('notify-discord', {
+            body: { embeds: [embed] }
         });
+        if (error) console.warn('Discord通知失敗:', error);
     } catch (err) {
         console.warn('Discord通知失敗:', err);
     }

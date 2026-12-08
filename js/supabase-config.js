@@ -8,8 +8,7 @@ const ADMIN_DISCORD_IDS = [
     '1184908452959621233',
 ];
 
-// ===== Discord 通知設定 =====
-const DISCORD_WEBHOOK_URL = 'https://discord.com/api/webhooks/1577917141166989372/Wrr2zGCM6mFCA31LiR8vTLzoP4N676PKECPpV8wkxxmkY5TRawCOkFsrQ7ss5AltD8kZ';
+// Discord通知はSupabase Edge Function「notify-discord」経由で送信する（Webhook URLはサーバー側の環境変数で管理）
 
 // Supabase クライアント初期化
 const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
