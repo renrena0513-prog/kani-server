@@ -760,6 +760,10 @@
                         data-bs-target="#randomJoinModal">
                         🎲 ランダム参加
                     </button>
+                    <button class="btn btn-info btn-lg text-white" data-bs-toggle="modal"
+                        data-bs-target="#unlimitedJoinModal">
+                        🏠 人数制限なしチームに参加
+                    </button>
                 </div>
                 <!-- ランダム参加申請中 -->
                 <div id="random-join-pending" class="mt-4" style="display:none;">
@@ -819,11 +823,24 @@
 
                 <!-- 管理者用ボタン -->
                 <div id="admin-actions" class="admin-actions" style="display: none;">
-                    <button class="btn-warning-outline" data-bs-toggle="modal" data-bs-target="#transferModal">
+                    <button class="btn-warning-outline" data-bs-toggle="modal" data-bs-target="#transferModal" id="transfer-leader-btn">
                         👑 リーダーを譲渡
                     </button>
-                    <button class="btn-danger-outline" onclick="dissolveTeam()">
+                    <button class="btn-warning-outline" data-bs-toggle="modal" data-bs-target="#renameTeamModal">
+                        ✏️ チーム名変更
+                    </button>
+                    <button class="btn-danger-outline" onclick="dissolveTeam()" id="dissolve-team-btn">
                         💥 チームを解散
+                    </button>
+                </div>
+                <!-- サーバー管理者専用 -->
+                <div id="server-admin-actions" class="mt-3" style="display:none;">
+                    <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#adminTeamSwitchModal">
+                        🔀 チーム切り替え（管理者）
+                    </button>
+                    <span id="admin-view-badge" class="badge bg-warning text-dark ms-2" style="display:none;">管理者ビュー中</span>
+                    <button id="admin-view-exit-btn" class="btn btn-sm btn-outline-danger ms-2" onclick="exitAdminTeamView()" style="display:none;">
+                        元に戻す
                     </button>
                 </div>
             </div>
@@ -1070,6 +1087,87 @@
         </div></div>
     </div>
 
+    <!-- 人数制限なしチーム参加モーダル -->
+    <div class="modal fade" id="unlimitedJoinModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header" style="background: #0dcaf0; color: white;">
+                    <h5 class="modal-title">🏠 人数制限なしチームに参加</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted mb-4">参加するチームを選んでください。承認不要で即座に参加できます。</p>
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <div class="card border-success">
+                                <div class="card-body">
+                                    <h5 class="card-title fw-bold">🏆 あびす</h5>
+                                    <p class="card-text text-muted small">チーム戦決勝卓の参加権があるチームです。</p>
+                                    <button class="btn btn-success w-100" onclick="joinUnlimitedTeam('あびす')">あびすに参加</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <div class="card border-secondary">
+                                <div class="card-body">
+                                    <h5 class="card-title fw-bold">🌸 ななち</h5>
+                                    <p class="card-text text-muted small">チーム戦の決勝卓の参加権がないまったりチームです。<br>
+                                    <small class="text-warning">※ランキングには反映されますが、TOP4に入っても決勝卓の参加権がなく、5位のチームが決勝卓の参加になります。</small></p>
+                                    <button class="btn btn-secondary w-100" onclick="joinUnlimitedTeam('ななち')">ななちに参加</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="unlimited-join-error" class="text-danger mt-3" style="display:none;"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">キャンセル</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- チーム名変更モーダル -->
+    <div class="modal fade" id="renameTeamModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header" style="background: var(--deep-green); color: white;">
+                    <h5 class="modal-title">✏️ チーム名変更</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">新しいチーム名</label>
+                        <input type="text" class="form-control" id="renameTeamInput" placeholder="チーム名を入力" maxlength="30">
+                    </div>
+                    <div id="rename-team-error" class="text-danger" style="display:none;"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">キャンセル</button>
+                    <button type="button" class="btn btn-success" onclick="renameTeam()">変更</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 管理者チーム切り替えモーダル -->
+    <div class="modal fade" id="adminTeamSwitchModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header" style="background: #6c757d; color: white;">
+                    <h5 class="modal-title">🔀 チーム切り替え（管理者）</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted small mb-3">チームを選択するとそのチームのページを表示します。リーダーと同等の権限でチームを管理できます。</p>
+                    <div id="admin-team-switch-list">
+                        <div class="text-center py-3"><div class="spinner-border spinner-border-sm"></div> 読み込み中...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- チーム作成モーダル -->
     <div class="modal fade" id="createTeamModal" tabindex="-1">
         <div class="modal-dialog">
@@ -1198,6 +1296,8 @@
         let myProfile = null;
         let myTeam = null;
         let isTeamAdmin = false;
+        let isServerAdmin = false;
+        let isAdminView = false;
         let teamMembers = [];
         let teamLogPage = 1;
         const TEAM_LOG_PER_PAGE = 10;
@@ -1230,6 +1330,10 @@
                 ? impersonated.discord_user_id
                 : currentUser.user_metadata.provider_id;
 
+            // サーバー管理者チェック
+            const myDiscordId = currentUser.user_metadata.provider_id;
+            isServerAdmin = typeof ADMIN_DISCORD_IDS !== 'undefined' && ADMIN_DISCORD_IDS.includes(myDiscordId);
+
             // 対象ユーザーのプロフィール取得
             const { data: profile } = await supabaseClient
                 .from('profiles')
@@ -1238,6 +1342,50 @@
                 .maybeSingle();
 
             myProfile = profile;
+
+            // 管理者ビューチェック（管理者がチーム切り替えで別チームを表示中）
+            const adminViewTeamId = isServerAdmin ? sessionStorage.getItem('adminViewTeamId') : null;
+
+            if (adminViewTeamId) {
+                // 管理者ビュー: 指定チームのデータで表示
+                const { data: adminTeam } = await supabaseClient
+                    .from('teams')
+                    .select('*, logo_badge:badges!logo_badge_id(image_url)')
+                    .eq('id', adminViewTeamId)
+                    .single();
+
+                if (adminTeam) {
+                    isAdminView = true;
+                    isTeamAdmin = true;
+                    myTeam = adminTeam;
+
+                    const { data: teamsData } = await supabaseClient
+                        .from('teams')
+                        .select('team_name, logo_badge:badges!logo_badge_id(image_url)');
+                    teamLogoMap = {};
+                    (teamsData || []).forEach(t => {
+                        if (t.team_name && t.logo_badge?.image_url) teamLogoMap[t.team_name] = t.logo_badge.image_url;
+                    });
+
+                    await renderTeamContent();
+                    document.getElementById('loading').style.display = 'none';
+                    document.getElementById('team-content').style.display = 'block';
+
+                    // 管理者ビューバッジ表示
+                    const badge = document.getElementById('admin-view-badge');
+                    const exitBtn = document.getElementById('admin-view-exit-btn');
+                    if (badge) badge.style.display = '';
+                    if (exitBtn) exitBtn.style.display = '';
+                    // 譲渡・解散は管理者ビューでは非表示
+                    const transferBtn = document.getElementById('transfer-leader-btn');
+                    const dissolveBtn = document.getElementById('dissolve-team-btn');
+                    if (transferBtn) transferBtn.style.display = 'none';
+                    if (dissolveBtn) dissolveBtn.style.display = 'none';
+                    return;
+                } else {
+                    sessionStorage.removeItem('adminViewTeamId');
+                }
+            }
 
             if (!profile || !profile.team_id) {
                 document.getElementById('loading').style.display = 'none';
@@ -1285,6 +1433,11 @@
             if (isTeamAdmin) {
                 document.getElementById('icon-set-btn').style.display = '';
                 if (logoUrl) document.getElementById('remove-icon-btn').style.display = '';
+            }
+
+            // サーバー管理者ボタン表示
+            if (isServerAdmin) {
+                document.getElementById('server-admin-actions').style.display = 'block';
             }
 
             // 管理者の場合
@@ -2640,6 +2793,123 @@
                 console.error('申請取り消しエラー:', err);
                 alert('エラーが発生しました');
             }
+        }
+
+        // ========== 人数制限なしチーム即時参加 ==========
+
+        async function joinUnlimitedTeam(teamName) {
+            const errorDiv = document.getElementById('unlimited-join-error');
+            errorDiv.style.display = 'none';
+
+            try {
+                const { data: team, error: teamErr } = await supabaseClient
+                    .from('teams')
+                    .select('id')
+                    .eq('team_name', teamName)
+                    .maybeSingle();
+
+                if (teamErr || !team) {
+                    errorDiv.textContent = `チーム「${teamName}」が見つかりません。運営にお問い合わせください。`;
+                    errorDiv.style.display = 'block';
+                    return;
+                }
+
+                const { error: updateErr } = await supabaseClient
+                    .from('profiles')
+                    .update({ team_id: team.id })
+                    .eq('discord_user_id', effectiveDiscordId);
+
+                if (updateErr) throw updateErr;
+
+                bootstrap.Modal.getInstance(document.getElementById('unlimitedJoinModal')).hide();
+                alert(`「${teamName}」に参加しました！`);
+                location.reload();
+            } catch (err) {
+                console.error('即時参加エラー:', err);
+                errorDiv.textContent = 'エラーが発生しました。';
+                errorDiv.style.display = 'block';
+            }
+        }
+
+        // ========== チーム名変更 ==========
+
+        async function renameTeam() {
+            const newName = document.getElementById('renameTeamInput').value.trim();
+            const errorDiv = document.getElementById('rename-team-error');
+            errorDiv.style.display = 'none';
+
+            if (!newName) {
+                errorDiv.textContent = 'チーム名を入力してください';
+                errorDiv.style.display = 'block';
+                return;
+            }
+
+            try {
+                const { error } = await supabaseClient
+                    .from('teams')
+                    .update({ team_name: newName })
+                    .eq('id', myTeam.id);
+
+                if (error) throw error;
+
+                bootstrap.Modal.getInstance(document.getElementById('renameTeamModal')).hide();
+                alert('チーム名を変更しました！');
+                location.reload();
+            } catch (err) {
+                console.error('チーム名変更エラー:', err);
+                errorDiv.textContent = 'エラーが発生しました。';
+                errorDiv.style.display = 'block';
+            }
+        }
+
+        // ========== 管理者チーム切り替え ==========
+
+        document.getElementById('renameTeamModal')?.addEventListener('show.bs.modal', () => {
+            const input = document.getElementById('renameTeamInput');
+            if (input && myTeam) input.value = myTeam.team_name || '';
+        });
+
+        document.getElementById('adminTeamSwitchModal')?.addEventListener('show.bs.modal', loadAdminTeamSwitch);
+
+        async function loadAdminTeamSwitch() {
+            const container = document.getElementById('admin-team-switch-list');
+            container.innerHTML = '<div class="text-center py-3"><div class="spinner-border spinner-border-sm"></div> 読み込み中...</div>';
+
+            try {
+                const { data: teams } = await supabaseClient
+                    .from('teams')
+                    .select('id, team_name, logo_badge:badges!logo_badge_id(image_url)')
+                    .order('team_name');
+
+                if (!teams || teams.length === 0) {
+                    container.innerHTML = '<p class="text-muted">チームがありません</p>';
+                    return;
+                }
+
+                container.innerHTML = teams.map(t => {
+                    const logo = t.logo_badge?.image_url
+                        ? `<img src="${t.logo_badge.image_url}" style="width:32px;height:32px;object-fit:contain;border-radius:4px;" class="me-2">`
+                        : '<span class="me-2">🏅</span>';
+                    return `<button class="list-group-item list-group-item-action d-flex align-items-center" onclick="switchToAdminViewTeam('${t.id}')">
+                        ${logo}
+                        <span class="fw-bold">${t.team_name}</span>
+                    </button>`;
+                }).join('');
+            } catch (err) {
+                console.error('チーム一覧取得エラー:', err);
+                container.innerHTML = '<p class="text-danger">読み込みに失敗しました</p>';
+            }
+        }
+
+        function switchToAdminViewTeam(teamId) {
+            sessionStorage.setItem('adminViewTeamId', teamId);
+            bootstrap.Modal.getInstance(document.getElementById('adminTeamSwitchModal')).hide();
+            location.reload();
+        }
+
+        function exitAdminTeamView() {
+            sessionStorage.removeItem('adminViewTeamId');
+            location.reload();
         }
 
         function renderSkillDots(level) {
