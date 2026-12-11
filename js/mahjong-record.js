@@ -1,4 +1,4 @@
-﻿console.log('mahjong-record.js version: 2026-12-07-01');
+﻿console.log('mahjong-record.js version: 2026-12-11-01');
 // 麻雀スコア記録ページ用ロジック
 let allProfiles = [];
 let allTeams = [];
@@ -141,22 +141,17 @@ function changePlayerCount() {
 
 function changeTournament() {
     const tournament = document.getElementById('form-tournament').value;
-    const matchSelect = document.getElementById('form-match');
+    const modeSelect = document.getElementById('form-mode');
 
     if (tournament === '期間外') {
-        // 期間外選択時は試合形式を「個人戦（期間外）」に固定
-        matchSelect.value = '個人戦（期間外）';
-        matchSelect.disabled = true;
-        changeMatchMode();
+        // 期間外: 四麻/三麻 選択可
+        modeSelect.disabled = false;
     } else {
-        // 通常の大会選択時は試合形式を選択可能に戻す
-        matchSelect.disabled = false;
-        // 期間外から戻った場合、「個人戦（期間外）」が選ばれていたら個人戦にリセット
-        if (matchSelect.value === '個人戦（期間外）') {
-            matchSelect.value = '個人戦';
-        }
-        changeMatchMode();
+        // 第三回: 四麻固定・ルール変更不可
+        modeSelect.value = '四麻';
+        modeSelect.disabled = true;
     }
+    changePlayerCount();
 }
 
 function changeMatchMode() {
@@ -168,17 +163,19 @@ function changeMatchMode() {
     setupPlayerInputs(count);
     updateRuleDisplay();
 
-    // ⑪チーム戦時は飛び賞・やきとりを非表示にする
+    // 飛び賞・やきとりは「期間外 かつ 個人戦」のみ表示（第三回は常に非表示）
     const tobiSection = document.getElementById('tobi-section');
     const yakitoriSection = document.getElementById('yakitori-section');
     const penaltyExplanation = document.getElementById('penalty-explanation');
 
-    const displayStyle = isTeamMatch ? 'none' : 'block';
+    const tournament = document.getElementById('form-tournament').value;
+    const showPenalty = (tournament === '期間外') && !isTeamMatch;
+    const displayStyle = showPenalty ? 'block' : 'none';
     if (tobiSection) tobiSection.style.display = displayStyle;
     if (yakitoriSection) yakitoriSection.style.display = displayStyle;
     if (penaltyExplanation) penaltyExplanation.style.display = displayStyle;
 
-    if (isTeamMatch) {
+    if (!showPenalty) {
         // 非表示時は「なし」を選択状態にする
         document.getElementById('tobi-none').checked = true;
         document.getElementById('yakitori-none').checked = true;
@@ -207,6 +204,11 @@ function updateRuleDisplay() {
     document.getElementById('disp-return-points').textContent = returnPoints.toLocaleString() + '点';
     document.getElementById('disp-uma').textContent = (mode === '三麻' ? '0-20' : '10-30');
     document.getElementById('disp-oka').textContent = '+' + (oka / 1000).toFixed(1);
+
+    const formulaEl = document.getElementById('disp-score-formula');
+    if (formulaEl) {
+        formulaEl.textContent = `最終スコア = (得点 − ${returnPoints.toLocaleString()}) ÷ 1,000 + ウマ ± オカ`;
+    }
 }
 
 function setupPlayerInputs(count) {
@@ -793,6 +795,15 @@ function selectPlayer(idx, discordUserId, accountName) {
     badgeContainer.style.display = 'flex';
     document.getElementById(`dropdown-list-${idx}`).style.display = 'none';
     refreshYakumanPlayerOptions();
+
+    // チーム戦なら、プレイヤーの所属チームを自動選択
+    const match = document.getElementById('form-match').value;
+    if (match === 'チーム戦' && profile && profile.team_id) {
+        const team = allTeams.find(t => t.id === profile.team_id);
+        if (team) {
+            selectTeam(idx, team.id, team.team_name, team.logo_badge?.image_url || '');
+        }
+    }
 }
 
 function clearPlayer(idx) {

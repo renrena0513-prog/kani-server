@@ -468,13 +468,17 @@
             <div class="row g-3">
                 <div class="col-md-3">
                     <label class="form-label">大会名</label>
-                    <div class="fw-bold fs-5 text-dark py-2">第三回麻雀大会</div>
-                    <input type="hidden" id="form-tournament" value="第三回麻雀大会">
+                    <select id="form-tournament" class="form-select" onchange="changeTournament()">
+                        <option value="第三回麻雀大会" selected>第三回麻雀大会</option>
+                        <option value="期間外">期間外</option>
+                    </select>
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">試合種別</label>
-                    <div class="fw-bold fs-5 text-dark py-2">四麻</div>
-                    <input type="hidden" id="form-mode" value="四麻">
+                    <select id="form-mode" class="form-select" onchange="changePlayerCount()" disabled>
+                        <option value="四麻" selected>四麻</option>
+                        <option value="三麻">三麻</option>
+                    </select>
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">試合形式</label>
@@ -535,6 +539,12 @@
                         <label class="form-label">オカ (1位ボーナス)</label>
                         <div id="disp-oka" class="fw-bold fs-5 text-muted py-2">+20.0</div>
                     </div>
+                    <div class="col-12">
+                        <div id="disp-score-formula" class="small text-muted fst-italic">
+                            最終スコア = (得点 − 30,000) ÷ 1,000 + ウマ ± オカ
+                        </div>
+                        <div class="small text-muted">※ メインランキングはこの点数の差分を集計します</div>
+                    </div>
                     <div class="col-md-4" id="tobi-section">
                         <label class="form-label">飛び賞 (1位へ10000点)</label>
                         <div class="btn-group w-100" role="group">
@@ -569,8 +579,8 @@
                         <li><strong>思考時間</strong>： 卓内メンバーの了承があれば何秒でも設定OK</li>
                         <li><strong>飛び設定</strong>：
                             <ul class="ps-3 mb-0">
-                                <li>個人戦：自由（あり・なし不問）</li>
-                                <li>チーム戦：<strong>【飛びなし】</strong>で固定</li>
+                                <li>期間外 個人戦：飛び・焼き鳥を上で設定可</li>
+                                <li>第三回 / チーム戦：<strong>【飛びなし・焼き鳥なし】</strong>固定</li>
                             </ul>
                         </li>
                         <li><strong>詳細ルール</strong>： 赤ドラ数、ローカル役等は変更不可</li>
