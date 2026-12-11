@@ -1403,6 +1403,9 @@
 
             myTeam = team;
             isTeamAdmin = team.creator_discord_id === effectiveDiscordId;
+            // あびす・ななちはリーダー不在チームなので常に無効化
+            const LEADERLESS_TEAMS = ['あびす', 'ななち'];
+            if (LEADERLESS_TEAMS.includes(team.team_name)) isTeamAdmin = false;
 
             const { data: teamsData } = await supabaseClient
                 .from('teams')
