@@ -1904,7 +1904,7 @@
                     const profileMap = await fetchProfileMap(requests.map(r => r.requester_discord_id));
                     container.innerHTML = requests.map(r => renderRequestCard(
                         r, profileMap, '#e74c3c', 'leave-req',
-                        `approveLeaveAdmin('${r.id}', '${r.requester_discord_id}')`,
+                        `approveLeaveAdmin('${r.id}', '${r.requester_discord_id}', '${r.team_id}')`,
                         `rejectLeaveAdmin('${r.id}')`,
                         'を脱退希望'
                     )).join('');
@@ -1939,9 +1939,18 @@
                 }
             }
 
-            async function approveLeaveAdmin(requestId, discordId) {
+            async function approveLeaveAdmin(requestId, discordId, teamId) {
                 if (!confirm('脱退を承認しますか？')) return;
                 try {
+                    // チームバッジ剥奪
+                    if (teamId) {
+                        const { data: team } = await supabaseClient.from('teams').select('logo_badge_id').eq('id', teamId).single();
+                        if (team?.logo_badge_id) {
+                            await supabaseClient.from('user_badges_new').delete().eq('user_id', discordId).eq('badge_id', team.logo_badge_id);
+                            await supabaseClient.from('profiles').update({ equipped_badge_id: null }).eq('discord_user_id', discordId).eq('equipped_badge_id', team.logo_badge_id);
+                            await supabaseClient.from('profiles').update({ equipped_badge_id_right: null }).eq('discord_user_id', discordId).eq('equipped_badge_id_right', team.logo_badge_id);
+                        }
+                    }
                     await supabaseClient.from('profiles').update({ team_id: null }).eq('discord_user_id', discordId);
                     await supabaseClient.from('team_join_requests').update({ status: 'approved' }).eq('id', requestId);
                     document.getElementById(`leave-req-${requestId}`)?.remove();
