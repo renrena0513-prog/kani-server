@@ -528,10 +528,10 @@
                 }
             }
 
-            // スコア・試合数集計（final_score）
+            // スコア・試合数集計（チーム戦のみ）
             const histScoreMap = {};
             const histCountMap = {};
-            [...teamRecords, ...noTeamRecords].forEach(r => {
+            teamRecords.forEach(r => {
                 if (!r.discord_user_id) return;
                 if (r.final_score != null) histScoreMap[r.discord_user_id] = (histScoreMap[r.discord_user_id] || 0) + Number(r.final_score);
                 histCountMap[r.discord_user_id] = (histCountMap[r.discord_user_id] || 0) + 1;
