@@ -122,6 +122,27 @@
             gap: 6px;
         }
 
+        .user-stats-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .user-score-cell {
+            min-width: 72px;
+            text-align: right;
+            font-weight: 700;
+            font-size: 0.85rem;
+        }
+
+        .user-count-cell {
+            min-width: 46px;
+            text-align: right;
+            font-size: 0.75rem;
+            color: rgba(255,255,255,0.45);
+        }
+
         .user-name {
             font-weight: 600;
             color: #fff;
@@ -505,11 +526,13 @@
                 }
             }
 
-            // スコア集計（final_score）
+            // スコア・試合数集計（final_score）
             const histScoreMap = {};
+            const histCountMap = {};
             [...teamRecords, ...noTeamRecords].forEach(r => {
-                if (!r.discord_user_id || r.final_score == null) return;
-                histScoreMap[r.discord_user_id] = (histScoreMap[r.discord_user_id] || 0) + Number(r.final_score);
+                if (!r.discord_user_id) return;
+                if (r.final_score != null) histScoreMap[r.discord_user_id] = (histScoreMap[r.discord_user_id] || 0) + Number(r.final_score);
+                histCountMap[r.discord_user_id] = (histCountMap[r.discord_user_id] || 0) + 1;
             });
 
             // discord_user_id が null の場合は account_name をキーにする
@@ -568,7 +591,7 @@
                         <div id="${collapseId}" class="accordion-collapse collapse">
                             <div class="accordion-body">
                                 <div class="team-members">
-                                    ${members.map(user => createUserCard(user, false, histScoreMap, 'score')).join('')}
+                                    ${members.map(user => createUserCard(user, false, histScoreMap, 'score', histCountMap)).join('')}
                                 </div>
                             </div>
                         </div>
@@ -591,7 +614,7 @@
                         <div id="collapseHistUnaffiliated" class="accordion-collapse collapse">
                             <div class="accordion-body">
                                 <div class="team-members">
-                                    ${unaffiliatedPlayers.map(user => createUserCard(user, false, histScoreMap, 'score')).join('')}
+                                    ${unaffiliatedPlayers.map(user => createUserCard(user, false, histScoreMap, 'score', histCountMap)).join('')}
                                 </div>
                             </div>
                         </div>
@@ -718,9 +741,11 @@
                     }
                 }
                 window.userScoreMap = {};
+                window.userCountMap = {};
                 scoreRows.forEach(r => {
                     if (!r.discord_user_id) return;
                     window.userScoreMap[r.discord_user_id] = (window.userScoreMap[r.discord_user_id] || 0) + Number(r.raw_points);
+                    window.userCountMap[r.discord_user_id] = (window.userCountMap[r.discord_user_id] || 0) + 1;
                 });
 
                 renderUsers();
@@ -811,7 +836,7 @@
                                 ${teamMembers.length > 0
                                     ? teamMembers.map(user => {
                                         const isLeader = !LEADERLESS.includes(team.team_name) && user.discord_user_id === team.creator_discord_id;
-                                        return createUserCard(user, isLeader);
+                                        return createUserCard(user, isLeader, null, '点', window.userCountMap);
                                     }).join('')
                                     : '<p class="text-muted p-2">メンバーはいません</p>'}
                             </div>
@@ -842,7 +867,7 @@
                     <div id="${collapseId}" class="accordion-collapse collapse" aria-labelledby="${headingId}">
                         <div class="accordion-body">
                              <div class="team-members">
-                                ${unaffiliatedUsers.map(user => createUserCard(user, false)).join('')}
+                                ${unaffiliatedUsers.map(user => createUserCard(user, false, null, '点', window.userCountMap)).join('')}
                             </div>
                         </div>
                     </div>
@@ -853,7 +878,7 @@
             teamsContainer.appendChild(accordion);
         }
 
-        function createUserCard(user, isLeader = false, scoreMap = null, scoreLabel = '点') {
+        function createUserCard(user, isLeader = false, scoreMap = null, scoreLabel = '点', countMap = null) {
             const avatarUrl = user.avatar_url || 'https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=48';
             const name = user.account_name || '名称未設定';
             const badge = user.badges;
@@ -888,6 +913,9 @@
                 ? `<span style="font-size:0.72rem;font-weight:700;color:#7a5500;background:linear-gradient(135deg,#ffe066,#ffc200);padding:1px 7px;border-radius:10px;border:1px solid #e0aa00;white-space:nowrap;">👑 リーダー</span>`
                 : `<span style="font-size:0.72rem;color:rgba(255,255,255,0.6);background:rgba(255,255,255,0.12);padding:1px 7px;border-radius:10px;white-space:nowrap;">メンバー</span>`;
 
+            const countVal = countMap ? (countMap[user.discord_user_id] || 0) : null;
+            const countStr = countVal !== null ? `${countVal}試合` : '';
+
             return `
 <a href="../../mypage/index.html?user=${user.discord_user_id}" class="user-card text-decoration-none">
   <img src="${avatarUrl}" alt="${name}" class="user-avatar" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=44'">
@@ -898,8 +926,11 @@
       ${badgeHtmlRight}
     </div>
     <div class="user-card-bottom">
-      ${roleBadge}
-      <span style="margin-left:auto;font-weight:700;font-size:0.85rem;${scoreCls}">${scoreStr}</span>
+      <span style="flex:1;">${roleBadge}</span>
+      <div class="user-stats-right">
+        <span class="user-score-cell" style="${scoreCls}">${scoreStr}</span>
+        ${countStr ? `<span class="user-count-cell">${countStr}</span>` : ''}
+      </div>
     </div>
   </div>
 </a>
