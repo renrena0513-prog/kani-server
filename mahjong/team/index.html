@@ -2808,14 +2808,17 @@
                     .eq('team_name', teamName)
                     .maybeSingle();
 
-                // チームが存在しなければ自動作成（リーダーなし）
+                // チームが存在しなければ自動作成
                 if (!team) {
                     const { data: newTeam, error: createErr } = await supabaseClient
                         .from('teams')
-                        .insert({ team_name: teamName })
+                        .insert({ team_name: teamName, creator_discord_id: effectiveDiscordId })
                         .select('id')
                         .single();
-                    if (createErr) throw createErr;
+                    if (createErr) {
+                        console.error('チーム作成エラー詳細:', createErr);
+                        throw createErr;
+                    }
                     team = newTeam;
                 }
 
@@ -2831,7 +2834,7 @@
                 location.reload();
             } catch (err) {
                 console.error('即時参加エラー:', err);
-                errorDiv.textContent = 'エラーが発生しました。';
+                errorDiv.textContent = `エラーが発生しました: ${err.message || JSON.stringify(err)}`;
                 errorDiv.style.display = 'block';
             }
         }
