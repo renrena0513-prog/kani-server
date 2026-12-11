@@ -2802,16 +2802,21 @@
             errorDiv.style.display = 'none';
 
             try {
-                const { data: team, error: teamErr } = await supabaseClient
+                let { data: team } = await supabaseClient
                     .from('teams')
                     .select('id')
                     .eq('team_name', teamName)
                     .maybeSingle();
 
-                if (teamErr || !team) {
-                    errorDiv.textContent = `チーム「${teamName}」が見つかりません。運営にお問い合わせください。`;
-                    errorDiv.style.display = 'block';
-                    return;
+                // チームが存在しなければ自動作成（リーダーなし）
+                if (!team) {
+                    const { data: newTeam, error: createErr } = await supabaseClient
+                        .from('teams')
+                        .insert({ team_name: teamName })
+                        .select('id')
+                        .single();
+                    if (createErr) throw createErr;
+                    team = newTeam;
                 }
 
                 const { error: updateErr } = await supabaseClient
