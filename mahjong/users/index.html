@@ -184,9 +184,13 @@
 
         /* Accordion Customization */
         .accordion-button:not(.collapsed) {
-            background-color: rgba(45, 138, 94, 0.1);
+            background-color: rgba(45, 138, 94, 0.12) !important;
             color: var(--deep-green);
             font-weight: bold;
+        }
+
+        .accordion-button {
+            background: rgba(255,255,255,0.08) !important;
         }
 
         .accordion-button:focus {
@@ -195,10 +199,15 @@
         }
 
         .accordion-item {
-            border: 1px solid rgba(0, 0, 0, 0.125);
+            border: none !important;
+            background: transparent !important;
             margin-bottom: 10px;
             border-radius: 10px !important;
             overflow: hidden;
+        }
+
+        .accordion-body {
+            background: transparent !important;
         }
 
         /* PC View Adjustments */
