@@ -431,7 +431,7 @@
                 while (true) {
                     const { data, error: pageErr } = await supabaseClient
                         .from('match_results')
-                        .select('discord_user_id, account_name, team_name')
+                        .select('discord_user_id, account_name, team_name, final_score')
                         .eq('tournament_type', tournamentType)
                         .eq('match_mode', 'チーム戦')
                         .not('team_name', 'is', null)
@@ -457,7 +457,7 @@
                 while (true) {
                     const { data } = await supabaseClient
                         .from('match_results')
-                        .select('discord_user_id, account_name')
+                        .select('discord_user_id, account_name, final_score')
                         .eq('tournament_type', tournamentType)
                         .neq('match_mode', 'チーム戦')
                         .range(page * pageSize, (page + 1) * pageSize - 1);
@@ -467,6 +467,13 @@
                     page++;
                 }
             }
+
+            // スコア集計（final_score）
+            const histScoreMap = {};
+            [...teamRecords, ...noTeamRecords].forEach(r => {
+                if (!r.discord_user_id || r.final_score == null) return;
+                histScoreMap[r.discord_user_id] = (histScoreMap[r.discord_user_id] || 0) + Number(r.final_score);
+            });
 
             // discord_user_id が null の場合は account_name をキーにする
             const playerTeamCount = {};
@@ -524,7 +531,7 @@
                         <div id="${collapseId}" class="accordion-collapse collapse">
                             <div class="accordion-body">
                                 <div class="team-members">
-                                    ${members.map(user => createUserCard(user)).join('')}
+                                    ${members.map(user => createUserCard(user, false, histScoreMap, 'score')).join('')}
                                 </div>
                             </div>
                         </div>
@@ -547,7 +554,7 @@
                         <div id="collapseHistUnaffiliated" class="accordion-collapse collapse">
                             <div class="accordion-body">
                                 <div class="team-members">
-                                    ${unaffiliatedPlayers.map(user => createUserCard(user)).join('')}
+                                    ${unaffiliatedPlayers.map(user => createUserCard(user, false, histScoreMap, 'score')).join('')}
                                 </div>
                             </div>
                         </div>
@@ -565,7 +572,7 @@
 
             const { data: snapData, error } = await supabaseClient
                 .from('tournament_player_stats_snapshot')
-                .select('discord_user_id, account_name, team_name')
+                .select('discord_user_id, account_name, team_name, score_total')
                 .eq('tournament_type', '第一回麻雀大会')
                 .eq('match_mode', 'チーム戦')
                 .not('team_name', 'is', null)
@@ -575,6 +582,12 @@
                 container.innerHTML = '<p class="text-muted text-center py-4">この大会のデータはありません</p>';
                 return;
             }
+
+            // スコアマップ構築
+            const snap1ScoreMap = {};
+            snapData.forEach(r => {
+                if (r.discord_user_id) snap1ScoreMap[r.discord_user_id] = Number(r.score_total || 0);
+            });
 
             // snapshotは1人1行なので直接チーム別にグループ化
             const teamGroups = {};
@@ -609,7 +622,7 @@
                         <div id="${collapseId}" class="accordion-collapse collapse">
                             <div class="accordion-body">
                                 <div class="team-members">
-                                    ${members.map(user => createUserCard(user)).join('')}
+                                    ${members.map(user => createUserCard(user, false, snap1ScoreMap, 'score')).join('')}
                                 </div>
                             </div>
                         </div>
@@ -803,7 +816,7 @@
             teamsContainer.appendChild(accordion);
         }
 
-        function createUserCard(user, isLeader = false) {
+        function createUserCard(user, isLeader = false, scoreMap = null, scoreLabel = '点') {
             const avatarUrl = user.avatar_url || 'https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=48';
             const name = user.account_name || '名称未設定';
             const badge = user.badges;
@@ -831,9 +844,12 @@
                     </div>`;
             }
 
-            const sc = window.userScoreMap?.[user.discord_user_id] || 0;
+            const map = scoreMap !== null ? scoreMap : (window.userScoreMap || {});
+            const sc = map[user.discord_user_id] || 0;
             const scoreCls = sc > 0 ? 'color:#2d8a5e;' : sc < 0 ? 'color:#dc3545;' : 'color:#999;';
-            const scoreStr = sc !== 0 ? `${Math.round(sc).toLocaleString()}点` : '-';
+            const scoreStr = sc !== 0
+                ? (scoreLabel === '点' ? `${Math.round(sc).toLocaleString()}点` : `${Number(sc).toFixed(1)}`)
+                : '-';
 
             return `
 <a href="../../mypage/index.html?user=${user.discord_user_id}" class="user-card text-decoration-none" style="gap: 8px;">

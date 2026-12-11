@@ -54,7 +54,7 @@ function generateTopNav(basePath = '../') {
             </div>
 
             <!-- 管理画面（管理者のみ） -->
-            <a class="topnav-link admin-only" href="${basePath}admin/index.html" style="display:none;">⚙️ 管理</a>
+            <a class="topnav-link admin-only" href="${basePath}admin/index.html" style="display:none;">⚙️ 管理 <span id="admin-notification-badge" class="topnav-badge" style="display:none;"></span></a>
         </div>
 
         <!-- ハンバーガー（モバイル） -->
@@ -88,7 +88,7 @@ function generateTopNav(basePath = '../') {
         <a class="drawer-item drawer-sub" href="${basePath}giftcode/index.html" data-page-path="/giftcode" data-nav-group="fun">🎁 ギフトコード</a>
         <a class="drawer-item drawer-sub" href="${basePath}exchange/index.html" data-page-path="/exchange" data-nav-group="fun">🔄 交換所</a>
         <a class="drawer-item drawer-sub" href="${basePath}drill/index.html" data-page-path="/drill" data-nav-group="fun">⛏️ ほりほりドリル</a>
-        <a class="drawer-item admin-only" href="${basePath}admin/index.html" style="display:none;">⚙️ 管理画面</a>
+        <a class="drawer-item admin-only" href="${basePath}admin/index.html" style="display:none;">⚙️ 管理画面 <span id="admin-notification-badge-drawer" class="topnav-badge" style="display:none;"></span></a>
     </div>
     <div id="topnav-overlay"></div>
     `;
@@ -350,6 +350,31 @@ function initAccordionNav(basePath = '../') {
 
     // チーム通知バッジ
     updateNavTeamBadge();
+
+    // 管理者向け全申請通知バッジ
+    updateAdminNavBadge();
+}
+
+async function updateAdminNavBadge() {
+    try {
+        const { data: { user } } = await supabaseClient.auth.getUser();
+        if (!user) return;
+        const discordId = user.user_metadata?.provider_id;
+        if (typeof ADMIN_DISCORD_IDS === 'undefined' || !ADMIN_DISCORD_IDS.includes(discordId)) return;
+
+        const { data: pending, count } = await supabaseClient
+            .from('team_join_requests')
+            .select('id', { count: 'exact', head: false })
+            .in('status', ['pending', 'leave_pending']);
+
+        const total = count ?? pending?.length ?? 0;
+        if (total > 0) {
+            ['admin-notification-badge', 'admin-notification-badge-drawer'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) { el.textContent = total; el.style.display = 'inline'; }
+            });
+        }
+    } catch(e) { console.warn('updateAdminNavBadge:', e); }
 }
 
 async function applyAdminNav() {
