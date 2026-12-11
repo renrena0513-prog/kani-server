@@ -77,8 +77,9 @@
 
         .user-card {
             display: flex;
-            align-items: center;
-            padding: 12px;
+            flex-direction: column;
+            gap: 4px;
+            padding: 10px 12px;
             background: #f8f9fa;
             border-radius: 12px;
             margin-bottom: 10px;
@@ -90,12 +91,24 @@
             transform: translateX(5px);
         }
 
+        .user-card-top {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .user-card-bottom {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
         .user-avatar {
-            width: 48px;
-            height: 48px;
+            width: 32px;
+            height: 32px;
             border-radius: 50%;
-            margin-right: 15px;
             border: 2px solid var(--gold);
+            flex-shrink: 0;
         }
 
         .user-name {
@@ -825,22 +838,18 @@
             let badgeHtmlLeft = '';
             if (badge) {
                 const isMutant = window.userMutantMap?.[`${user.discord_user_id}_${user.equipped_badge_id}`];
-                badgeHtmlLeft = `
-                    <div class="mutant-badge-container mini ${isMutant ? 'active' : ''}" style="margin-right: 4px;">
-                        <img src="${badge.image_url}" title="${badge.name}"
-                            style="width: 24px; height: 24px; object-fit: contain; border-radius: 4px;">
-                        <div class="mutant-badge-shine" style="display: ${isMutant ? 'block' : 'none'};"></div>
+                badgeHtmlLeft = `<div class="mutant-badge-container mini ${isMutant ? 'active' : ''}">
+                        <img src="${badge.image_url}" title="${badge.name}" style="width:22px;height:22px;object-fit:contain;border-radius:4px;">
+                        <div class="mutant-badge-shine" style="display:${isMutant ? 'block' : 'none'};"></div>
                     </div>`;
             }
 
             let badgeHtmlRight = '';
             if (badgeRight) {
                 const isMutant = window.userMutantMap?.[`${user.discord_user_id}_${user.equipped_badge_id_right}`];
-                badgeHtmlRight = `
-                    <div class="mutant-badge-container mini ${isMutant ? 'active' : ''}" style="margin-left: 4px;">
-                        <img src="${badgeRight.image_url}" title="${badgeRight.name}"
-                            style="width: 24px; height: 24px; object-fit: contain; border-radius: 4px;">
-                        <div class="mutant-badge-shine" style="display: ${isMutant ? 'block' : 'none'};"></div>
+                badgeHtmlRight = `<div class="mutant-badge-container mini ${isMutant ? 'active' : ''}">
+                        <img src="${badgeRight.image_url}" title="${badgeRight.name}" style="width:22px;height:22px;object-fit:contain;border-radius:4px;">
+                        <div class="mutant-badge-shine" style="display:${isMutant ? 'block' : 'none'};"></div>
                     </div>`;
             }
 
@@ -851,14 +860,22 @@
                 ? (scoreLabel === '点' ? `${Math.round(sc).toLocaleString()}点` : `${Number(sc).toFixed(1)}`)
                 : '-';
 
+            const roleBadge = isLeader
+                ? `<span style="font-size:0.72rem;font-weight:700;color:#7a5500;background:linear-gradient(135deg,#ffe066,#ffc200);padding:1px 7px;border-radius:10px;border:1px solid #e0aa00;white-space:nowrap;">👑 リーダー</span>`
+                : `<span style="font-size:0.72rem;color:#888;background:#e9ecef;padding:1px 7px;border-radius:10px;white-space:nowrap;">メンバー</span>`;
+
             return `
-<a href="../../mypage/index.html?user=${user.discord_user_id}" class="user-card text-decoration-none" style="gap: 8px;">
-    <img src="${avatarUrl}" alt="${name}" class="user-avatar" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=48'">
+<a href="../../mypage/index.html?user=${user.discord_user_id}" class="user-card text-decoration-none">
+  <div class="user-card-top">
     ${badgeHtmlLeft}
     <span class="user-name">${name}</span>
     ${badgeHtmlRight}
-    ${isLeader ? '<span style="flex-shrink:0;font-size:0.75rem;font-weight:700;color:#7a5500;background:linear-gradient(135deg,#ffe066,#ffc200);padding:2px 8px;border-radius:12px;border:1px solid #e0aa00;white-space:nowrap;margin-left:6px;">👑 リーダー</span>' : ''}
-    <span style="flex-shrink:0;margin-left:auto;padding-left:8px;font-weight:700;font-size:0.85rem;${scoreCls}">${scoreStr}</span>
+  </div>
+  <div class="user-card-bottom">
+    <img src="${avatarUrl}" alt="${name}" class="user-avatar" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=32'">
+    ${roleBadge}
+    <span style="margin-left:auto;font-weight:700;font-size:0.85rem;${scoreCls}">${scoreStr}</span>
+  </div>
 </a>
 `;
         }
