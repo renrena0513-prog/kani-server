@@ -2808,18 +2808,10 @@
                     .eq('team_name', teamName)
                     .maybeSingle();
 
-                // チームが存在しなければ自動作成（リーダー不在: ダミー値で誰もリーダーにならない）
                 if (!team) {
-                    const { data: newTeam, error: createErr } = await supabaseClient
-                        .from('teams')
-                        .insert({ team_name: teamName, creator_discord_id: '__none__' })
-                        .select('id')
-                        .single();
-                    if (createErr) {
-                        console.error('チーム作成エラー詳細:', createErr);
-                        throw createErr;
-                    }
-                    team = newTeam;
+                    errorDiv.textContent = `チーム「${teamName}」が見つかりません。運営にお問い合わせください。`;
+                    errorDiv.style.display = 'block';
+                    return;
                 }
 
                 const { error: updateErr } = await supabaseClient
