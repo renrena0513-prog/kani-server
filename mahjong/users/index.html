@@ -101,6 +101,11 @@
         .user-name {
             font-weight: 600;
             color: #333;
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
         .action-buttons {
@@ -645,15 +650,27 @@
                     window.userMutantMap[`${ub.user_id}_${ub.badge_id}`] = true;
                 });
 
-                // スコア集計（第三回麻雀大会・チーム戦）
-                const { data: scoreData } = await supabaseClient
-                    .from('match_results')
-                    .select('discord_user_id, final_score')
-                    .eq('tournament_type', '第三回麻雀大会');
+                // 得点集計（第三回麻雀大会）
+                let scoreRows = [];
+                {
+                    let page = 0;
+                    const pageSize = 1000;
+                    while (true) {
+                        const { data } = await supabaseClient
+                            .from('match_results')
+                            .select('discord_user_id, raw_points')
+                            .eq('tournament_type', '第三回麻雀大会')
+                            .range(page * pageSize, (page + 1) * pageSize - 1);
+                        if (!data || data.length === 0) break;
+                        scoreRows = scoreRows.concat(data);
+                        if (data.length < pageSize) break;
+                        page++;
+                    }
+                }
                 window.userScoreMap = {};
-                (scoreData || []).forEach(r => {
+                scoreRows.forEach(r => {
                     if (!r.discord_user_id) return;
-                    window.userScoreMap[r.discord_user_id] = (window.userScoreMap[r.discord_user_id] || 0) + Number(r.final_score);
+                    window.userScoreMap[r.discord_user_id] = (window.userScoreMap[r.discord_user_id] || 0) + Number(r.raw_points);
                 });
 
                 renderUsers();
@@ -816,7 +833,7 @@
 
             const sc = window.userScoreMap?.[user.discord_user_id] || 0;
             const scoreCls = sc > 0 ? 'color:#2d8a5e;' : sc < 0 ? 'color:#dc3545;' : 'color:#999;';
-            const scoreStr = sc > 0 ? `+${sc.toFixed(1)}` : sc !== 0 ? sc.toFixed(1) : '-';
+            const scoreStr = sc !== 0 ? `${Math.round(sc).toLocaleString()}点` : '-';
 
             return `
 <a href="../../mypage/index.html?user=${user.discord_user_id}" class="user-card text-decoration-none" style="gap: 8px;">
@@ -824,8 +841,8 @@
     ${badgeHtmlLeft}
     <span class="user-name">${name}</span>
     ${badgeHtmlRight}
-    ${isLeader ? '<span style="font-size:0.75rem;font-weight:700;color:#7a5500;background:linear-gradient(135deg,#ffe066,#ffc200);padding:2px 8px;border-radius:12px;border:1px solid #e0aa00;white-space:nowrap;margin-left:6px;">👑 リーダー</span>' : ''}
-    <span style="margin-left:auto;font-weight:700;font-size:0.85rem;${scoreCls}">${scoreStr}</span>
+    ${isLeader ? '<span style="flex-shrink:0;font-size:0.75rem;font-weight:700;color:#7a5500;background:linear-gradient(135deg,#ffe066,#ffc200);padding:2px 8px;border-radius:12px;border:1px solid #e0aa00;white-space:nowrap;margin-left:6px;">👑 リーダー</span>' : ''}
+    <span style="flex-shrink:0;margin-left:auto;padding-left:8px;font-weight:700;font-size:0.85rem;${scoreCls}">${scoreStr}</span>
 </a>
 `;
         }
