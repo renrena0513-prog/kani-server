@@ -418,20 +418,50 @@
             container.innerHTML = '<div class="text-center py-3"><div class="spinner-border spinner-border-sm"></div> 読み込み中...</div>';
             document.querySelector('.team-section')?.style && (document.querySelector('.team-section').style.display = 'none');
 
-            // 全レコード取得（チームあり・なし含む）
-            const { data: allMatchData, error } = await supabaseClient
-                .from('match_results')
-                .select('discord_user_id, account_name, team_name')
-                .eq('tournament_type', tournamentType);
+            // チーム戦レコードのみ取得（1000件制限を避けるためページング）
+            let teamRecords = [];
+            {
+                let page = 0;
+                const pageSize = 1000;
+                while (true) {
+                    const { data, error: pageErr } = await supabaseClient
+                        .from('match_results')
+                        .select('discord_user_id, account_name, team_name')
+                        .eq('tournament_type', tournamentType)
+                        .eq('match_mode', 'チーム戦')
+                        .not('team_name', 'is', null)
+                        .neq('team_name', '')
+                        .range(page * pageSize, (page + 1) * pageSize - 1);
+                    if (!data || data.length === 0) break;
+                    teamRecords = teamRecords.concat(data);
+                    if (data.length < pageSize) break;
+                    page++;
+                }
+            }
 
-            if (error || !allMatchData || allMatchData.length === 0) {
+            if (teamRecords.length === 0) {
                 container.innerHTML = '<p class="text-muted text-center py-4">この大会のデータはありません</p>';
                 return;
             }
 
-            // チームあり / なし に分割
-            const teamRecords = allMatchData.filter(r => r.team_name && r.team_name.trim() !== '');
-            const noTeamRecords = allMatchData.filter(r => !r.team_name || r.team_name.trim() === '');
+            // 未所属用：個人戦参加者を別途取得
+            let noTeamRecords = [];
+            {
+                let page = 0;
+                const pageSize = 1000;
+                while (true) {
+                    const { data } = await supabaseClient
+                        .from('match_results')
+                        .select('discord_user_id, account_name')
+                        .eq('tournament_type', tournamentType)
+                        .neq('match_mode', 'チーム戦')
+                        .range(page * pageSize, (page + 1) * pageSize - 1);
+                    if (!data || data.length === 0) break;
+                    noTeamRecords = noTeamRecords.concat(data);
+                    if (data.length < pageSize) break;
+                    page++;
+                }
+            }
 
             // discord_user_id が null の場合は account_name をキーにする
             const playerTeamCount = {};
@@ -612,8 +642,18 @@
 
                 window.userMutantMap = {}; // global cache
                 (userBadges || []).forEach(ub => {
-                    // user_badges_new.user_id is discord_user_id string
                     window.userMutantMap[`${ub.user_id}_${ub.badge_id}`] = true;
+                });
+
+                // スコア集計（第三回麻雀大会・チーム戦）
+                const { data: scoreData } = await supabaseClient
+                    .from('match_results')
+                    .select('discord_user_id, final_score')
+                    .eq('tournament_type', '第三回麻雀大会');
+                window.userScoreMap = {};
+                (scoreData || []).forEach(r => {
+                    if (!r.discord_user_id) return;
+                    window.userScoreMap[r.discord_user_id] = (window.userScoreMap[r.discord_user_id] || 0) + Number(r.final_score);
                 });
 
                 renderUsers();
@@ -674,13 +714,13 @@
 
             // チームごとにアコーディオンアイテム作成
             allTeams.forEach(team => {
+                const LEADERLESS = ['あびす', 'ななち'];
                 const teamMembers = allProfiles.filter(p => p.team_id === team.id);
                 if (teamMembers.length === 0) return;
 
                 const collapseId = `collapseTeam${team.id}`;
                 const headingId = `headingTeam${team.id}`;
 
-                // チームロゴまたはデフォルト絵文字
                 let logoHtml = '<span class="team-icon">🏅</span>';
                 if (team.logo_badge && team.logo_badge.image_url) {
                     logoHtml = `<img src="${team.logo_badge.image_url}" alt="logo" title="${team.team_name}" class="team-icon">`;
@@ -701,7 +741,12 @@
                     <div id="${collapseId}" class="accordion-collapse collapse" aria-labelledby="${headingId}">
                         <div class="accordion-body">
                             <div class="team-members">
-                                ${teamMembers.length > 0 ? teamMembers.map(user => createUserCard(user)).join('') : '<p class="text-muted p-2">メンバーはいません</p>'}
+                                ${teamMembers.length > 0
+                                    ? teamMembers.map(user => {
+                                        const isLeader = !LEADERLESS.includes(team.team_name) && user.discord_user_id === team.creator_discord_id;
+                                        return createUserCard(user, isLeader);
+                                    }).join('')
+                                    : '<p class="text-muted p-2">メンバーはいません</p>'}
                             </div>
                         </div>
                     </div>
@@ -730,7 +775,7 @@
                     <div id="${collapseId}" class="accordion-collapse collapse" aria-labelledby="${headingId}">
                         <div class="accordion-body">
                              <div class="team-members">
-                                ${unaffiliatedUsers.map(user => createUserCard(user)).join('')}
+                                ${unaffiliatedUsers.map(user => createUserCard(user, false)).join('')}
                             </div>
                         </div>
                     </div>
@@ -741,7 +786,7 @@
             teamsContainer.appendChild(accordion);
         }
 
-        function createUserCard(user) {
+        function createUserCard(user, isLeader = false) {
             const avatarUrl = user.avatar_url || 'https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=48';
             const name = user.account_name || '名称未設定';
             const badge = user.badges;
@@ -769,12 +814,18 @@
                     </div>`;
             }
 
+            const sc = window.userScoreMap?.[user.discord_user_id] || 0;
+            const scoreCls = sc > 0 ? 'color:#2d8a5e;' : sc < 0 ? 'color:#dc3545;' : 'color:#999;';
+            const scoreStr = sc > 0 ? `+${sc.toFixed(1)}` : sc !== 0 ? sc.toFixed(1) : '-';
+
             return `
 <a href="../../mypage/index.html?user=${user.discord_user_id}" class="user-card text-decoration-none" style="gap: 8px;">
     <img src="${avatarUrl}" alt="${name}" class="user-avatar" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=48'">
     ${badgeHtmlLeft}
     <span class="user-name">${name}</span>
     ${badgeHtmlRight}
+    ${isLeader ? '<span style="font-size:0.75rem;font-weight:700;color:#7a5500;background:linear-gradient(135deg,#ffe066,#ffc200);padding:2px 8px;border-radius:12px;border:1px solid #e0aa00;white-space:nowrap;margin-left:6px;">👑 リーダー</span>' : ''}
+    <span style="margin-left:auto;font-weight:700;font-size:0.85rem;${scoreCls}">${scoreStr}</span>
 </a>
 `;
         }
