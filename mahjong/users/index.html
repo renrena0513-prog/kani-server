@@ -81,7 +81,6 @@
             gap: 10px;
             padding: 10px 12px;
             background: rgba(255,255,255,0.08);
-            border: 1px solid rgba(255,255,255,0.1);
             border-radius: 12px;
             margin-bottom: 8px;
             transition: all 0.2s ease;
@@ -880,7 +879,7 @@
 
             const map = scoreMap !== null ? scoreMap : (window.userScoreMap || {});
             const sc = map[user.discord_user_id] || 0;
-            const scoreCls = sc > 0 ? 'color:#2d8a5e;' : sc < 0 ? 'color:#dc3545;' : 'color:#999;';
+            const scoreCls = sc > 0 ? 'color:#5ba4f5;' : sc < 0 ? 'color:#ff6b6b;' : 'color:rgba(255,255,255,0.4);';
             const scoreStr = sc !== 0
                 ? (scoreLabel === '点' ? `${Math.round(sc).toLocaleString()}点` : `${Number(sc).toFixed(1)}`)
                 : '-';
