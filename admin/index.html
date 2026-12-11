@@ -874,6 +874,22 @@
                             <h2 class="mb-4" style="font-family: var(--font-title); color: var(--deep-gray);">🏅
                                 チーム管理申請</h2>
 
+                            <!-- 脱退申請 -->
+                            <div class="admin-section" style="border-left-color: #e74c3c;">
+                                <h5 class="mb-3">🚪 チーム脱退申請</h5>
+                                <div id="leave-requests-admin-list">
+                                    <p class="text-muted">読み込み中...</p>
+                                </div>
+                            </div>
+
+                            <!-- 加入申請 -->
+                            <div class="admin-section" style="border-left-color: #2ecc71;">
+                                <h5 class="mb-3">🤝 チーム加入申請</h5>
+                                <div id="join-requests-admin-list">
+                                    <p class="text-muted">読み込み中...</p>
+                                </div>
+                            </div>
+
                             <!-- 追放申請 -->
                             <div class="admin-section">
                                 <h5 class="mb-3">🚫 メンバー追放申請</h5>
@@ -1829,7 +1845,144 @@
                 }
             }
 
-            document.addEventListener('DOMContentLoaded', checkAdminAccess);
+            document.addEventListener('DOMContentLoaded', () => {
+                checkAdminAccess();
+                // チーム管理申請タブが表示されたらロード
+                document.getElementById('team-requests-tab')?.addEventListener('shown.bs.tab', () => {
+                    loadAdminTeamRequests();
+                    updateAdminBadge();
+                });
+            });
+
+            // ===== チーム管理申請 =====
+            async function loadAdminTeamRequests() {
+                await Promise.all([loadAdminLeaveRequests(), loadAdminJoinRequests()]);
+            }
+
+            async function loadAdminLeaveRequests() {
+                const container = document.getElementById('leave-requests-admin-list');
+                try {
+                    const { data: requests } = await supabaseClient
+                        .from('team_join_requests')
+                        .select('id, requester_discord_id, team_id, teams(team_name), profiles!requester_discord_id(account_name, avatar_url)')
+                        .eq('status', 'leave_pending')
+                        .order('created_at', { ascending: false });
+
+                    if (!requests || requests.length === 0) {
+                        container.innerHTML = '<p class="text-muted mb-0">脱退申請はありません</p>';
+                        return;
+                    }
+                    container.innerHTML = requests.map(r => {
+                        const name = r.profiles?.account_name || r.requester_discord_id;
+                        const avatar = r.profiles?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=1a4d8c&color=fff`;
+                        const teamName = r.teams?.team_name || r.team_id;
+                        return `
+                        <div class="d-flex align-items-center gap-3 p-3 border rounded-3 mb-2 bg-white" id="leave-req-${r.id}">
+                            <img src="${avatar}" style="width:40px;height:40px;border-radius:50%;border:2px solid #e74c3c;" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff'">
+                            <div class="flex-grow-1">
+                                <div class="fw-bold">${name}</div>
+                                <div class="text-muted small">🏅 ${teamName} を脱退希望</div>
+                            </div>
+                            <button class="btn btn-success btn-sm" onclick="approveLeaveAdmin('${r.id}', '${r.requester_discord_id}')">承認</button>
+                            <button class="btn btn-outline-danger btn-sm" onclick="rejectLeaveAdmin('${r.id}')">却下</button>
+                        </div>`;
+                    }).join('');
+                } catch(e) {
+                    container.innerHTML = `<p class="text-danger">読み込みエラー: ${e.message}</p>`;
+                }
+            }
+
+            async function loadAdminJoinRequests() {
+                const container = document.getElementById('join-requests-admin-list');
+                try {
+                    const { data: requests } = await supabaseClient
+                        .from('team_join_requests')
+                        .select('id, requester_discord_id, team_id, teams(team_name, creator_discord_id), profiles!requester_discord_id(account_name, avatar_url)')
+                        .eq('status', 'pending')
+                        .order('created_at', { ascending: false });
+
+                    if (!requests || requests.length === 0) {
+                        container.innerHTML = '<p class="text-muted mb-0">加入申請はありません</p>';
+                        return;
+                    }
+                    container.innerHTML = requests.map(r => {
+                        const name = r.profiles?.account_name || r.requester_discord_id;
+                        const avatar = r.profiles?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=1a4d8c&color=fff`;
+                        const teamName = r.teams?.team_name || r.team_id;
+                        return `
+                        <div class="d-flex align-items-center gap-3 p-3 border rounded-3 mb-2 bg-white" id="join-req-${r.id}">
+                            <img src="${avatar}" style="width:40px;height:40px;border-radius:50%;border:2px solid #2ecc71;" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff'">
+                            <div class="flex-grow-1">
+                                <div class="fw-bold">${name}</div>
+                                <div class="text-muted small">🏅 ${teamName} への加入希望</div>
+                            </div>
+                            <button class="btn btn-success btn-sm" onclick="approveJoinAdmin('${r.id}', '${r.requester_discord_id}', '${r.team_id}')">承認</button>
+                            <button class="btn btn-outline-danger btn-sm" onclick="rejectJoinAdmin('${r.id}')">却下</button>
+                        </div>`;
+                    }).join('');
+                } catch(e) {
+                    container.innerHTML = `<p class="text-danger">読み込みエラー: ${e.message}</p>`;
+                }
+            }
+
+            async function approveLeaveAdmin(requestId, discordId) {
+                if (!confirm('脱退を承認しますか？')) return;
+                try {
+                    await supabaseClient.from('profiles').update({ team_id: null }).eq('discord_user_id', discordId);
+                    await supabaseClient.from('team_join_requests').update({ status: 'approved' }).eq('id', requestId);
+                    document.getElementById(`leave-req-${requestId}`)?.remove();
+                    const c = document.getElementById('leave-requests-admin-list');
+                    if (c && !c.querySelector('[id^="leave-req-"]')) c.innerHTML = '<p class="text-muted mb-0">脱退申請はありません</p>';
+                    updateAdminBadge();
+                } catch(e) { alert('エラー: ' + e.message); }
+            }
+
+            async function rejectLeaveAdmin(requestId) {
+                if (!confirm('脱退申請を却下しますか？')) return;
+                try {
+                    await supabaseClient.from('team_join_requests').update({ status: 'rejected' }).eq('id', requestId);
+                    document.getElementById(`leave-req-${requestId}`)?.remove();
+                    const c = document.getElementById('leave-requests-admin-list');
+                    if (c && !c.querySelector('[id^="leave-req-"]')) c.innerHTML = '<p class="text-muted mb-0">脱退申請はありません</p>';
+                    updateAdminBadge();
+                } catch(e) { alert('エラー: ' + e.message); }
+            }
+
+            async function approveJoinAdmin(requestId, discordId, teamId) {
+                if (!confirm('加入を承認しますか？')) return;
+                try {
+                    await supabaseClient.from('profiles').update({ team_id: teamId }).eq('discord_user_id', discordId);
+                    await supabaseClient.from('team_join_requests').update({ status: 'approved' }).eq('id', requestId);
+                    document.getElementById(`join-req-${requestId}`)?.remove();
+                    const c = document.getElementById('join-requests-admin-list');
+                    if (c && !c.querySelector('[id^="join-req-"]')) c.innerHTML = '<p class="text-muted mb-0">加入申請はありません</p>';
+                    updateAdminBadge();
+                } catch(e) { alert('エラー: ' + e.message); }
+            }
+
+            async function rejectJoinAdmin(requestId) {
+                if (!confirm('加入申請を却下しますか？')) return;
+                try {
+                    await supabaseClient.from('team_join_requests').update({ status: 'rejected' }).eq('id', requestId);
+                    document.getElementById(`join-req-${requestId}`)?.remove();
+                    const c = document.getElementById('join-requests-admin-list');
+                    if (c && !c.querySelector('[id^="join-req-"]')) c.innerHTML = '<p class="text-muted mb-0">加入申請はありません</p>';
+                    updateAdminBadge();
+                } catch(e) { alert('エラー: ' + e.message); }
+            }
+
+            async function updateAdminBadge() {
+                const { data } = await supabaseClient
+                    .from('team_join_requests')
+                    .select('id')
+                    .in('status', ['pending', 'leave_pending']);
+                const count = data?.length || 0;
+                const badge = document.getElementById('team-requests-badge');
+                if (badge) {
+                    if (count > 0) { badge.textContent = count; badge.style.display = 'inline'; }
+                    else badge.style.display = 'none';
+                }
+            }
         </script>
     </div> <!-- admin-content -->
     </div> <!-- container -->
