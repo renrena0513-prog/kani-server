@@ -77,8 +77,9 @@
 
         .user-card {
             display: flex;
-            flex-direction: column;
-            gap: 4px;
+            flex-direction: row;
+            align-items: stretch;
+            gap: 10px;
             padding: 10px 12px;
             background: #f8f9fa;
             border-radius: 12px;
@@ -91,30 +92,41 @@
             transform: translateX(5px);
         }
 
+        .user-avatar {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            border: 2px solid var(--gold);
+            flex-shrink: 0;
+            align-self: center;
+        }
+
+        .user-card-right {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 3px;
+        }
+
         .user-card-top {
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 5px;
+            min-width: 0;
         }
 
         .user-card-bottom {
             display: flex;
             align-items: center;
-            gap: 8px;
-        }
-
-        .user-avatar {
-            width: 32px;
-            height: 32px;
-            border-radius: 50%;
-            border: 2px solid var(--gold);
-            flex-shrink: 0;
+            gap: 6px;
         }
 
         .user-name {
             font-weight: 600;
             color: #333;
-            flex: 1;
+            flex-shrink: 1;
             min-width: 0;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -866,15 +878,17 @@
 
             return `
 <a href="../../mypage/index.html?user=${user.discord_user_id}" class="user-card text-decoration-none">
-  <div class="user-card-top">
-    ${badgeHtmlLeft}
-    <span class="user-name">${name}</span>
-    ${badgeHtmlRight}
-  </div>
-  <div class="user-card-bottom">
-    <img src="${avatarUrl}" alt="${name}" class="user-avatar" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=32'">
-    ${roleBadge}
-    <span style="margin-left:auto;font-weight:700;font-size:0.85rem;${scoreCls}">${scoreStr}</span>
+  <img src="${avatarUrl}" alt="${name}" class="user-avatar" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=44'">
+  <div class="user-card-right">
+    <div class="user-card-top">
+      ${badgeHtmlLeft}
+      <span class="user-name">${name}</span>
+      ${badgeHtmlRight}
+    </div>
+    <div class="user-card-bottom">
+      ${roleBadge}
+      <span style="margin-left:auto;font-weight:700;font-size:0.85rem;${scoreCls}">${scoreStr}</span>
+    </div>
   </div>
 </a>
 `;
