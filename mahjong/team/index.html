@@ -2808,22 +2808,17 @@
                     .eq('team_name', teamName)
                     .maybeSingle();
 
-                // チームが存在しなければ自動作成（作成後にリーダーをnullにしてリーダー不在にする）
+                // チームが存在しなければ自動作成（リーダー不在: ダミー値で誰もリーダーにならない）
                 if (!team) {
                     const { data: newTeam, error: createErr } = await supabaseClient
                         .from('teams')
-                        .insert({ team_name: teamName, creator_discord_id: effectiveDiscordId })
+                        .insert({ team_name: teamName, creator_discord_id: '__none__' })
                         .select('id')
                         .single();
                     if (createErr) {
                         console.error('チーム作成エラー詳細:', createErr);
                         throw createErr;
                     }
-                    // リーダー不在にする
-                    await supabaseClient
-                        .from('teams')
-                        .update({ creator_discord_id: null })
-                        .eq('id', newTeam.id);
                     team = newTeam;
                 }
 
