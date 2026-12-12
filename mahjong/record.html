@@ -507,6 +507,43 @@
                     <label class="form-label">対局数</label>
                     <input type="number" id="form-hands" class="form-control" placeholder="局数を入力" min="1">
                 </div>
+                <div class="col-md-3">
+                    <label class="form-label">賭け麻雀</label>
+                    <div class="btn-group w-100" role="group">
+                        <input type="radio" class="btn-check" name="opt-betting" id="betting-none" value="none"
+                            autocomplete="off" checked onchange="toggleBettingOptions()">
+                        <label class="btn btn-outline-success" for="betting-none">なし</label>
+                        <input type="radio" class="btn-check" name="opt-betting" id="betting-yes" value="yes"
+                            autocomplete="off" onchange="toggleBettingOptions()">
+                        <label class="btn btn-outline-success" for="betting-yes">あり</label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-3 mt-1" id="betting-options" style="display: none;">
+                <div class="col-md-3">
+                    <label class="form-label">やきとり（賭け）</label>
+                    <select id="betting-yakitori" class="form-select" onchange="toggleBettingYakitoriColumns()">
+                        <option value="none" selected>なし</option>
+                        <option value="yes">あり</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">祝儀単価（1枚いくら）</label>
+                    <input type="number" id="betting-chip-price" class="form-control" placeholder="例: 100" min="0"
+                        oninput="toggleChipCountColumns()">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">賭けレート（1000点いくら）</label>
+                    <input type="number" id="betting-rate" class="form-control" placeholder="例: 10" min="0">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">支払い方法</label>
+                    <select id="betting-payment-method" class="form-select">
+                        <option value="マネー" selected>マネー</option>
+                        <option value="チップ">チップ</option>
+                    </select>
+                </div>
             </div>
         </div>
 

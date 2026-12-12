@@ -1,4 +1,4 @@
-﻿console.log('mahjong-record.js version: 2026-12-12-01');
+﻿console.log('mahjong-record.js version: 2026-12-12-02');
 // 麻雀スコア記録ページ用ロジック
 let allProfiles = [];
 let allTeams = [];
@@ -244,6 +244,53 @@ function updateRuleDisplay() {
     }
 }
 
+// ===== 賭け麻雀設定 =====
+
+function isBettingEnabled() {
+    return document.getElementById('betting-yes')?.checked === true;
+}
+
+function isBettingYakitoriEnabled() {
+    return isBettingEnabled() && document.getElementById('betting-yakitori')?.value === 'yes';
+}
+
+function isChipCountEnabled() {
+    const priceVal = parseFloat(document.getElementById('betting-chip-price')?.value);
+    return isBettingEnabled() && !isNaN(priceVal) && priceVal > 0;
+}
+
+function toggleBettingOptions() {
+    const optionsBlock = document.getElementById('betting-options');
+    const enabled = isBettingEnabled();
+    if (optionsBlock) optionsBlock.style.display = enabled ? '' : 'none';
+
+    if (!enabled) {
+        // 賭けなしに戻したら、賭け関連の入力もリセット
+        const yakitoriSelect = document.getElementById('betting-yakitori');
+        const chipPriceInput = document.getElementById('betting-chip-price');
+        const rateInput = document.getElementById('betting-rate');
+        if (yakitoriSelect) yakitoriSelect.value = 'none';
+        if (chipPriceInput) chipPriceInput.value = '';
+        if (rateInput) rateInput.value = '';
+    }
+    toggleBettingYakitoriColumns();
+    toggleChipCountColumns();
+}
+
+function toggleBettingYakitoriColumns() {
+    const show = isBettingYakitoriEnabled();
+    document.querySelectorAll('.betting-yakitori-col').forEach(col => {
+        col.style.display = show ? 'block' : 'none';
+    });
+}
+
+function toggleChipCountColumns() {
+    const show = isChipCountEnabled();
+    document.querySelectorAll('.betting-chip-col').forEach(col => {
+        col.style.display = show ? 'block' : 'none';
+    });
+}
+
 function setupPlayerInputs(count) {
     const container = document.getElementById('players-container');
     container.innerHTML = '';
@@ -253,6 +300,10 @@ function setupPlayerInputs(count) {
 
     // チームオプションを生成
     const teamOptions = allTeams.map(t => `<option value="${t.id}">${t.team_name}</option>`).join('');
+
+    // 賭け麻雀関連列の初期表示判定
+    const showBettingYakitori = isBettingYakitoriEnabled();
+    const showChipCount = isChipCountEnabled();
 
     // ③順位ラベル
     const rankLabels = ['1着', '2着', '3着', '4着'];
@@ -297,7 +348,7 @@ function setupPlayerInputs(count) {
                                 <div class="badge-left-container mutant-badge-container mini" style="display: none;"></div>
                                 <span class="name"></span>
                                 <div class="badge-right-container mutant-badge-container mini" style="display: none;"></div>
-                                <span class="btn-clear" onclick="clearPlayer(${i})">×</span>
+                                <span class="btn-clear" onclick="clearPlayerFull(${i})">×</span>
                             </div>
                             <div class="custom-dropdown-list" id="dropdown-list-${i}"></div>
                         </div>
@@ -314,6 +365,19 @@ function setupPlayerInputs(count) {
                     <div class="col deal-col">
                         <label class="small text-muted">放銃数</label>
                         <input type="number" class="form-control form-control-sm player-deal" placeholder="0" min="0">
+                    </div>
+                    <div class="col betting-yakitori-col" style="display: ${showBettingYakitori ? 'block' : 'none'};">
+                        <label class="small text-muted">やきとり対象</label>
+                        <div class="btn-group w-100" role="group">
+                            <input type="radio" class="btn-check player-betting-yakitori" name="betting-yakitori-row-${i}" id="betting-yakitori-no-${i}" value="no" autocomplete="off" checked>
+                            <label class="btn btn-sm btn-outline-secondary" for="betting-yakitori-no-${i}">-</label>
+                            <input type="radio" class="btn-check player-betting-yakitori" name="betting-yakitori-row-${i}" id="betting-yakitori-yes-${i}" value="yes" autocomplete="off">
+                            <label class="btn btn-sm btn-outline-danger" for="betting-yakitori-yes-${i}">対象</label>
+                        </div>
+                    </div>
+                    <div class="col betting-chip-col" style="display: ${showChipCount ? 'block' : 'none'};">
+                        <label class="small text-muted">チップ枚数</label>
+                        <input type="number" class="form-control form-control-sm player-chip-count" placeholder="0" min="0">
                     </div>
                 </div>
             </div>
@@ -892,6 +956,14 @@ function clearPlayer(idx) {
     badge.style.display = 'none';
     input.focus();
     refreshYakumanPlayerOptions();
+}
+
+/**
+ * ×ボタンでアカウント選択を解除する際に、チーム選択も一緒に未選択へ戻す
+ */
+function clearPlayerFull(idx) {
+    clearPlayer(idx);
+    clearTeam(idx);
 }
 
 function toggleYakumanPanel() {
