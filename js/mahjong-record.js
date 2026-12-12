@@ -183,6 +183,11 @@ function changeTournament() {
     }
     if (modeHint) modeHint.style.display = modeSelect.disabled ? 'block' : 'none';
     if (matchHint) matchHint.style.display = matchSelect.disabled ? 'block' : 'none';
+
+    // メインランキング集計の注意書きは第三回のみ表示（期間外は対象外）
+    const mainRankingNote = document.getElementById('main-ranking-note');
+    if (mainRankingNote) mainRankingNote.style.display = (tournament === '期間外') ? 'none' : 'block';
+
     changeMatchMode();
 }
 
@@ -301,8 +306,8 @@ function toggleYakitoriTarget(btn) {
 }
 
 /**
- * 賭け麻雀の収支（お金）とやきとり反映後の順位をプレイヤーごとに計算して表示する。
- * 公式の得点・順位バッジ・ウマオカ・DB保存値には一切影響しない（表示専用）。
+ * 賭け麻雀の収支（お金）とやきとり反映後の順位をプレイヤーごとに計算する。
+ * 公式の得点・順位バッジ・ウマオカ・DB保存値には一切影響しない計算用データを返す。
  *
  * 計算順序:
  * 1. やきとり（賭け）対象者は30000点を払い、非対象者に均等に配られる
@@ -310,16 +315,19 @@ function toggleYakitoriTarget(btn) {
  * 2. その調整後の点数で収支計算用の順位を決める（通常の順位と異なる場合は「(◯位)」を表示）
  * 3. その順位でウマ・オカを計算し、(調整後得点 + ウマ + オカ) / 1000 × 賭けレート + 祝儀枚数 × 祝儀単価 = 収支
  */
-function updateBettingMoney() {
+function computeBettingResults() {
     const entries = Array.from(document.querySelectorAll('.player-entry'));
-    if (entries.length === 0) return;
+    const moneyEnabled = isBettingMoneyEnabled();
+    const paymentMethod = document.getElementById('betting-payment-method')?.value || 'マネー';
+    if (entries.length === 0) {
+        return { moneyEnabled, paymentMethod, players: [] };
+    }
 
     const mode = document.getElementById('form-mode').value;
     const isSanma = mode === '三麻';
     const distPoints = isSanma ? 35000 : 25000;
     const returnPoints = isSanma ? 40000 : 30000;
     const yakitoriBettingOn = isBettingYakitoriEnabled();
-    const moneyEnabled = isBettingMoneyEnabled();
     const rate = parseFloat(document.getElementById('betting-rate')?.value) || 0;
     const chipPriceVal = parseFloat(document.getElementById('betting-chip-price')?.value);
     const chipPrice = (!isNaN(chipPriceVal) && chipPriceVal > 0) ? chipPriceVal : 0;
@@ -327,6 +335,9 @@ function updateBettingMoney() {
 
     const players = entries.map(entry => {
         const idx = entry.dataset.rowIndex;
+        const accountInput = entry.querySelector('.player-account');
+        const discordUserId = accountInput?.dataset.discordUserId || '';
+        const accountName = accountInput?.dataset.accountName || accountInput?.value || '';
         const rawScoreStr = entry.querySelector('.player-score').value;
         const hasScore = rawScoreStr !== '';
         const rawPoints = hasScore ? Number(rawScoreStr) : 0;
@@ -337,7 +348,7 @@ function updateBettingMoney() {
         const badge = document.getElementById(`rank-badge-${idx}`);
         const officialRankText = badge ? badge.textContent.replace('着', '') : '-';
         const officialRank = (officialRankText === '-' || isNaN(Number(officialRankText))) ? null : Number(officialRankText);
-        return { idx, hasScore, rawPoints, isYakitoriTarget, chipCount, officialRank };
+        return { idx, discordUserId, accountName, hasScore, rawPoints, isYakitoriTarget, chipCount, officialRank };
     });
 
     const numPlayers = players.length;
@@ -361,17 +372,8 @@ function updateBettingMoney() {
     const ranked = [...players].sort((a, b) => b.adjustedPoints - a.adjustedPoints);
     ranked.forEach((p, i) => { p.moneyRank = i + 1; });
 
-    // 通常の順位と異なる場合のみ「(◯位)」を表示
     players.forEach(p => {
-        const el = document.getElementById(`betting-rank-${p.idx}`);
-        if (!el) return;
-        const showRankDiff = yakitoriBettingOn && p.hasScore && p.officialRank !== null && p.officialRank !== p.moneyRank;
-        if (showRankDiff) {
-            el.textContent = `(${p.moneyRank}位)`;
-            el.style.display = '';
-        } else {
-            el.style.display = 'none';
-        }
+        p.showRankDiff = yakitoriBettingOn && p.hasScore && p.officialRank !== null && p.officialRank !== p.moneyRank;
     });
 
     const umaPointsMap = isSanma
@@ -390,21 +392,47 @@ function updateBettingMoney() {
         topRankPlayers.forEach(p => { p.moneyScore += bonusPerWinner; });
     }
 
-    // 3. 収支 = 点数収支をレートで換算 + 祝儀収支（レート未入力時は表示しない）
+    // 3. 収支 = 点数収支をレートで換算 + 祝儀収支（レート未入力時は0扱い）
     players.forEach(p => {
-        const el = document.getElementById(`betting-money-${p.idx}`);
-        if (!el) return;
         if (!moneyEnabled || !p.hasScore) {
-            el.textContent = '0';
-            el.classList.remove('text-success', 'text-danger');
+            p.total = 0;
             return;
         }
         const pointsMoney = (p.moneyScore / 1000) * rate;
         const chipMoney = p.chipCount * chipPrice;
-        const total = Math.round(pointsMoney + chipMoney);
-        el.textContent = `${total >= 0 ? '+' : ''}${total.toLocaleString()}`;
-        el.classList.toggle('text-success', total > 0);
-        el.classList.toggle('text-danger', total < 0);
+        p.total = Math.round(pointsMoney + chipMoney);
+    });
+
+    return { moneyEnabled, paymentMethod, players };
+}
+
+/**
+ * 賭け麻雀の収支（お金）とやきとり反映後の順位の表示を更新する（表示専用）。
+ */
+function updateBettingMoney() {
+    const { moneyEnabled, players } = computeBettingResults();
+
+    players.forEach(p => {
+        const rankEl = document.getElementById(`betting-rank-${p.idx}`);
+        if (rankEl) {
+            if (p.showRankDiff) {
+                rankEl.textContent = `(${p.moneyRank}位)`;
+                rankEl.style.display = '';
+            } else {
+                rankEl.style.display = 'none';
+            }
+        }
+
+        const moneyEl = document.getElementById(`betting-money-${p.idx}`);
+        if (!moneyEl) return;
+        if (!moneyEnabled || !p.hasScore) {
+            moneyEl.textContent = '0';
+            moneyEl.classList.remove('text-success', 'text-danger');
+            return;
+        }
+        moneyEl.textContent = `${p.total >= 0 ? '+' : ''}${p.total.toLocaleString()}`;
+        moneyEl.classList.toggle('text-success', p.total > 0);
+        moneyEl.classList.toggle('text-danger', p.total < 0);
     });
 }
 
@@ -493,8 +521,9 @@ function setupPlayerInputs(count) {
                                 data-active="false" onclick="toggleYakitoriTarget(this)">ー</button>
                     </div>
                     <div class="col betting-chip-col" style="display: ${showChipCount ? 'block' : 'none'};">
-                        <label class="small text-muted">祝儀枚数</label>
-                        <input type="number" class="form-control form-control-sm player-chip-count" placeholder="0" oninput="updateBettingMoney()">
+                        <label class="small text-muted">祝儀枚数 <span class="remaining-chip text-primary fw-bold" id="remaining-chip-${i}"></span></label>
+                        <input type="number" class="form-control form-control-sm player-chip-count" placeholder="0"
+                               oninput="updateRemainingChipCounts(); updateBettingMoney();" onfocus="autoCalculateRemainingChipCount(${i})">
                     </div>
                     <div class="col betting-money-col" style="display: ${showBettingMoney ? 'block' : 'none'};">
                         <label class="small text-muted">収支</label>
@@ -822,6 +851,74 @@ function updateRemainingScores() {
             } else {
                 remainingSpan.textContent = '';
             }
+        }
+    }
+}
+
+/**
+ * 祝儀枚数の残り自動計算（得点と同じ処理）
+ * 祝儀はプラマイ0になる前提のため、自分以外の全員が入力済みで自分が未入力の場合、
+ * 合計が0になるよう残りを自動入力する
+ */
+function autoCalculateRemainingChipCount(idx) {
+    const mode = document.getElementById('form-mode').value;
+    const count = (mode === '三麻') ? 3 : 4;
+
+    const currentInput = document.querySelector(`#player-row-${idx} .player-chip-count`);
+    if (!currentInput || currentInput.value !== '') return;
+
+    let filledCount = 0;
+    let sumOthers = 0;
+
+    for (let i = 1; i <= count; i++) {
+        if (i === idx) continue;
+        const chipInput = document.querySelector(`#player-row-${i} .player-chip-count`);
+        if (chipInput && chipInput.value !== '') {
+            filledCount++;
+            sumOthers += Number(chipInput.value);
+        }
+    }
+
+    if (filledCount === count - 1) {
+        currentInput.value = -sumOthers;
+        currentInput.select();
+        updateBettingMoney();
+    }
+
+    updateRemainingChipCounts();
+}
+
+/**
+ * 祝儀枚数の残り（0になるまでの差分）をリアルタイム表示する
+ */
+function updateRemainingChipCounts() {
+    const mode = document.getElementById('form-mode').value;
+    const count = (mode === '三麻') ? 3 : 4;
+
+    let totalEntered = 0;
+    let emptyCount = 0;
+
+    for (let i = 1; i <= count; i++) {
+        const chipInput = document.querySelector(`#player-row-${i} .player-chip-count`);
+        if (chipInput && chipInput.value !== '') {
+            totalEntered += Number(chipInput.value);
+        } else {
+            emptyCount++;
+        }
+    }
+
+    const remainingTotal = 0 - totalEntered;
+
+    for (let i = 1; i <= count; i++) {
+        const chipInput = document.querySelector(`#player-row-${i} .player-chip-count`);
+        const remainingSpan = document.getElementById(`remaining-chip-${i}`);
+        if (!remainingSpan) continue;
+
+        if (chipInput && chipInput.value === '' && emptyCount === 1) {
+            remainingSpan.textContent = `(残${remainingTotal.toLocaleString()})`;
+            remainingSpan.style.color = remainingTotal < 0 ? '#dc3545' : '#0d6efd';
+        } else {
+            remainingSpan.textContent = '';
         }
     }
 }
@@ -1536,25 +1633,36 @@ async function submitScores() {
     const submittedBy = effectiveUserId;
     const yakumanMap = getYakumanSelections();
 
+    // 賭け麻雀の収支を計算（DOMがまだ残っているこの時点で行う。公式スコアには影響しない）
+    const bettingResult = computeBettingResults();
+    const bettingByAccountName = {};
+    bettingResult.players.forEach(p => { bettingByAccountName[p.accountName] = p; });
+
     // Step 5: 最終的な挿入データを構築
-    const dataToInsert = tempData.map(player => ({
-        match_id: matchId,
-        event_datetime: now,
-        discord_user_id: player.discord_user_id,
-        account_name: player.account_name,
-        tournament_type: tournament,
-        mahjong_mode: mode,
-        match_mode: match,
-        game_type: gameType,
-        team_name: player.team_name,
-        rank: player.rank,
-        raw_points: player.raw_points,
-        final_score: player.final_score,
-        hand_count: hands,
-        win_count: player.win_count,
-        deal_in_count: player.deal_in_count,
-        submitted_by_discord_user_id: submittedBy
-    }));
+    const dataToInsert = tempData.map(player => {
+        const bettingPlayer = bettingByAccountName[player.account_name];
+        const hasBetting = bettingResult.moneyEnabled && bettingPlayer && bettingPlayer.hasScore;
+        return {
+            match_id: matchId,
+            event_datetime: now,
+            discord_user_id: player.discord_user_id,
+            account_name: player.account_name,
+            tournament_type: tournament,
+            mahjong_mode: mode,
+            match_mode: match,
+            game_type: gameType,
+            team_name: player.team_name,
+            rank: player.rank,
+            raw_points: player.raw_points,
+            final_score: player.final_score,
+            hand_count: hands,
+            win_count: player.win_count,
+            deal_in_count: player.deal_in_count,
+            submitted_by_discord_user_id: submittedBy,
+            betting_amount: hasBetting ? bettingPlayer.total : null,
+            betting_payment_method: hasBetting ? bettingResult.paymentMethod : null
+        };
+    });
 
     // Step 6: データベースに挿入
     document.getElementById('loading-overlay').style.display = 'flex';
@@ -1592,6 +1700,28 @@ async function submitScores() {
                 }
             } catch (err) {
                 console.error(`役満バッジ付与エラー (${player.account_name}):`, err);
+            }
+        }
+
+        // 賭け麻雀の収支をプレイヤーの所持マネー/チップに反映
+        for (const player of dataToInsert) {
+            if (!player.discord_user_id || !player.betting_amount) continue;
+
+            try {
+                const rpcName = player.betting_payment_method === 'チップ' ? 'adjust_poker_chips' : 'adjust_user_coins';
+                const rpcParams = player.betting_payment_method === 'チップ'
+                    ? { p_discord_user_id: player.discord_user_id, p_chip_delta: player.betting_amount }
+                    : { p_discord_user_id: player.discord_user_id, p_coin_delta: player.betting_amount };
+                const { error: adjustError } = await supabaseClient.rpc(rpcName, rpcParams);
+                if (adjustError) throw adjustError;
+
+                await logActivity(player.discord_user_id, 'mahjong', {
+                    amount: player.betting_amount,
+                    matchId: matchId,
+                    details: { type: '賭け麻雀', payment_method: player.betting_payment_method }
+                });
+            } catch (err) {
+                console.error(`賭け麻雀収支反映エラー (${player.account_name}):`, err);
             }
         }
 
@@ -1678,9 +1808,15 @@ async function sendDiscordNotification(matchData, yakumanMap = {}) {
         // 和了数と放銃数を表示
         const winDealLine = `🀄和了${p.win_count || 0}　🔫放銃${p.deal_in_count || 0}`;
 
+        // 賭け麻雀の収支（設定されている場合のみ表示）
+        const bettingText = (p.betting_amount !== null && p.betting_amount !== undefined)
+            ? `　　 💰収支: ${p.betting_amount > 0 ? '+' : ''}${p.betting_amount.toLocaleString()}（${p.betting_payment_method}）\n`
+            : '';
+
         return `${medal} **${p.rank}位**: ${nameDisplay}${teamInfo}\n` +
             `　　 ${p.raw_points.toLocaleString()}点 ➡ ${pointStr}点${scorePart}\n` +
             `　　 ${winDealLine}\n` +
+            bettingText +
             yakumanText;
     }).join('\n');
 
