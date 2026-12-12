@@ -142,16 +142,22 @@ function changePlayerCount() {
 function changeTournament() {
     const tournament = document.getElementById('form-tournament').value;
     const modeSelect = document.getElementById('form-mode');
+    const matchSelect = document.getElementById('form-match');
 
     if (tournament === '期間外') {
         // 期間外: 四麻/三麻 選択可
         modeSelect.disabled = false;
+        // 期間外: 個人戦のみ
+        matchSelect.value = '個人戦';
+        matchSelect.disabled = true;
     } else {
         // 第三回: 四麻固定・ルール変更不可
         modeSelect.value = '四麻';
         modeSelect.disabled = true;
+        // 第三回: チーム戦/個人戦どちらも選択可
+        matchSelect.disabled = false;
     }
-    changePlayerCount();
+    changeMatchMode();
 }
 
 function changeMatchMode() {
