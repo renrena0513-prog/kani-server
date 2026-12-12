@@ -75,23 +75,41 @@
 
         /* メインカード */
         .form-card {
-            background: white;
+            position: relative;
+            background: linear-gradient(165deg, #ffffff 0%, #fdfaf2 100%);
             border-radius: 24px;
+            border-top: 6px solid var(--gold);
             padding: 40px;
             box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
             margin-bottom: 25px;
             max-width: 1200px;
             margin-left: auto;
             margin-right: auto;
+            overflow: hidden;
+        }
+
+        .form-card::before {
+            content: "🀄";
+            position: absolute;
+            top: -18px;
+            right: 6px;
+            font-size: 5rem;
+            opacity: 0.06;
+            transform: rotate(12deg);
+            pointer-events: none;
         }
 
         .form-card h3 {
+            position: relative;
             color: var(--deep-green);
+            font-family: var(--font-title);
             font-size: 1.3rem;
             margin-bottom: 25px;
             font-weight: 700;
             padding-bottom: 15px;
-            border-bottom: 3px solid var(--gold);
+            letter-spacing: 0.5px;
+            border-bottom: 3px solid transparent;
+            border-image: linear-gradient(to right, var(--gold) 0%, rgba(212, 168, 83, 0.15) 70%) 1;
         }
 
         .form-card label {
@@ -127,7 +145,7 @@
         }
 
         /* 賭け麻雀パネル（カジノ風） */
-        .betting-toggle-col .btn-check:checked + label {
+        .betting-toggle-col #betting-yes.btn-check:checked + label {
             background: linear-gradient(135deg, #b8860b 0%, var(--gold) 50%, #b8860b 100%);
             border-color: #8a6414;
             color: #1e1a0a;
@@ -208,6 +226,27 @@
             display: inline-block;
         }
 
+        /* ルール設定の数値タイル */
+        .stat-tile {
+            background: linear-gradient(145deg, #fffaf0 0%, #fbf0d8 100%);
+            border: 2px solid var(--gold);
+            border-radius: 14px;
+            padding: 10px 14px 6px;
+            box-shadow: 0 3px 10px rgba(212, 168, 83, 0.15);
+        }
+
+        .stat-tile .form-label {
+            margin-bottom: 2px;
+        }
+
+        /* 注意文アラート（テーマに合わせる） */
+        .form-card .alert-warning {
+            background: linear-gradient(135deg, #fffaed 0%, #fdeec9 100%);
+            border: 2px solid var(--gold);
+            border-radius: 14px;
+            color: #6b4f12;
+        }
+
         /* 中央ダイアログ */
         #notice-modal {
             position: fixed;
@@ -259,13 +298,21 @@
 
         /* プレイヤーカード */
         .player-entry {
-            padding: 25px 0;
-            margin-bottom: 0;
-            border-bottom: 1px solid #eee;
+            padding: 22px 20px;
+            margin-bottom: 16px;
+            border: 1px solid #eef1ea;
+            border-radius: 16px;
+            background: linear-gradient(180deg, #ffffff 0%, #fafaf6 100%);
+            box-shadow: 0 4px 14px rgba(30, 107, 71, 0.06);
+            transition: box-shadow 0.25s, transform 0.25s;
+        }
+
+        .player-entry:hover {
+            box-shadow: 0 8px 22px rgba(30, 107, 71, 0.12);
         }
 
         .player-entry:last-child {
-            border-bottom: none;
+            margin-bottom: 0;
         }
 
         /* プレイヤー行のレイアウト */
@@ -656,21 +703,29 @@
             <div id="rule-settings-content" style="display: none;">
                 <div class="row g-3">
                     <div class="col-md-4">
-                        <label class="form-label">配給点</label>
-                        <div id="disp-dist-points" class="fw-bold fs-5 text-dark py-2">標準 (25,000点)</div>
-                        <input type="hidden" id="opt-dist-points" value="default">
+                        <div class="stat-tile">
+                            <label class="form-label">配給点</label>
+                            <div id="disp-dist-points" class="fw-bold fs-5 text-dark py-2">標準 (25,000点)</div>
+                            <input type="hidden" id="opt-dist-points" value="default">
+                        </div>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label">返し点 (固定)</label>
-                        <div id="disp-return-points" class="fw-bold fs-5 text-dark py-2">30,000点</div>
+                        <div class="stat-tile">
+                            <label class="form-label">返し点 (固定)</label>
+                            <div id="disp-return-points" class="fw-bold fs-5 text-dark py-2">30,000点</div>
+                        </div>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label">ウマ (固定)</label>
-                        <div id="disp-uma" class="fw-bold fs-5 text-dark py-2">10-30</div>
+                        <div class="stat-tile">
+                            <label class="form-label">ウマ (固定)</label>
+                            <div id="disp-uma" class="fw-bold fs-5 text-dark py-2">10-30</div>
+                        </div>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label">オカ (1位ボーナス)</label>
-                        <div id="disp-oka" class="fw-bold fs-5 text-muted py-2">+20.0</div>
+                        <div class="stat-tile">
+                            <label class="form-label">オカ (1位ボーナス)</label>
+                            <div id="disp-oka" class="fw-bold fs-5 text-muted py-2">+20.0</div>
+                        </div>
                     </div>
                     <div class="col-12">
                         <div id="disp-score-formula" class="small text-muted fst-italic">
