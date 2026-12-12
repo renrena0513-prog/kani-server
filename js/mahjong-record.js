@@ -412,6 +412,9 @@ function updateBettingMoney() {
     const { moneyEnabled, paymentMethod, players } = computeBettingResults();
 
     players.forEach(p => {
+        const yakitoriMarkEl = document.getElementById(`yakitori-mark-${p.idx}`);
+        if (yakitoriMarkEl) yakitoriMarkEl.style.display = p.isYakitoriTarget ? '' : 'none';
+
         const rankEl = document.getElementById(`betting-rank-${p.idx}`);
         if (rankEl) {
             if (p.showRankDiff) {
@@ -520,7 +523,7 @@ function setupPlayerInputs(count) {
                                placeholder="" oninput="updateRemainingScores(); updateRanks(); updateBettingMoney();" onfocus="autoCalculateRemainingScore(${i})">
                     </div>
                     <div class="col win-col">
-                        <label class="small text-muted">和了数</label>
+                        <label class="small text-muted">和了数 <span class="yakitori-mark" id="yakitori-mark-${i}" style="display: none;">🐔</span></label>
                         <input type="number" class="form-control form-control-sm player-win" placeholder="0" min="0"
                                oninput="updateBettingMoney()">
                     </div>
