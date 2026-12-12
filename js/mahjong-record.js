@@ -1904,7 +1904,7 @@ async function sendDiscordNotification(matchData, yakumanMap = {}, bettingResult
     if (bettingResult && bettingResult.moneyEnabled) {
         fields.push({
             name: '🎰 賭けルール',
-            value: `賭けレート: 1000点 ${bettingResult.rate.toLocaleString()}円 / 祝儀単価: ${bettingResult.chipPrice.toLocaleString()}円（${bettingResult.paymentMethod}）\n` +
+            value: `賭けレート: 1000点 ${bettingResult.rate.toLocaleString()} / 祝儀単価: ${bettingResult.chipPrice.toLocaleString()}（${bettingResult.paymentMethod}）\n` +
                 `━━━━━━━━━━━━━━━━`,
             inline: false
         });
