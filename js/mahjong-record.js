@@ -353,7 +353,9 @@ function computeBettingResults() {
         const badge = document.getElementById(`rank-badge-${idx}`);
         const officialRankText = badge ? badge.textContent.replace('着', '') : '-';
         const officialRank = (officialRankText === '-' || isNaN(Number(officialRankText))) ? null : Number(officialRankText);
-        return { idx, discordUserId, accountName, hasScore, rawPoints, isYakitoriTarget, chipCount, officialRank };
+        const profile = discordUserId ? allProfiles.find(pr => pr.discord_user_id === discordUserId) : null;
+        const balance = profile ? (paymentMethod === 'チップ' ? (profile.tip || 0) : (profile.coins || 0)) : null;
+        return { idx, discordUserId, accountName, hasScore, rawPoints, isYakitoriTarget, chipCount, officialRank, balance };
     });
 
     const numPlayers = players.length;
@@ -415,7 +417,7 @@ function computeBettingResults() {
  * 賭け麻雀の収支（お金）とやきとり反映後の順位の表示を更新する（表示専用）。
  */
 function updateBettingMoney() {
-    const { moneyEnabled, players } = computeBettingResults();
+    const { moneyEnabled, paymentMethod, players } = computeBettingResults();
 
     players.forEach(p => {
         const rankEl = document.getElementById(`betting-rank-${p.idx}`);
@@ -429,6 +431,22 @@ function updateBettingMoney() {
         }
 
         const moneyEl = document.getElementById(`betting-money-${p.idx}`);
+        const balanceEl = document.getElementById(`betting-balance-${p.idx}`);
+
+        if (!moneyEnabled || p.balance === null) {
+            if (balanceEl) balanceEl.style.display = 'none';
+        } else {
+            const icon = paymentMethod === 'チップ' ? '🪙' : '💵';
+            const insufficient = p.hasScore && p.total < 0 && p.balance < Math.abs(p.total);
+            if (balanceEl) {
+                balanceEl.textContent = `所持: ${icon} ${p.balance.toLocaleString()}`;
+                balanceEl.style.display = '';
+                balanceEl.classList.toggle('text-danger', insufficient);
+                balanceEl.classList.toggle('fw-bold', insufficient);
+                balanceEl.classList.toggle('text-muted', !insufficient);
+            }
+        }
+
         if (!moneyEl) return;
         if (!moneyEnabled || !p.hasScore) {
             moneyEl.textContent = '0';
@@ -533,6 +551,7 @@ function setupPlayerInputs(count) {
                     <div class="col betting-money-col" style="display: ${showBettingMoney ? 'block' : 'none'};">
                         <label class="small text-muted">収支</label>
                         <div class="form-control form-control-sm fw-bold text-end bg-light" id="betting-money-${i}">0</div>
+                        <div class="small text-end mt-1" id="betting-balance-${i}" style="display: none;"></div>
                     </div>
                 </div>
             </div>
@@ -1168,6 +1187,8 @@ function selectPlayer(idx, discordUserId, accountName) {
             selectTeam(idx, team.id, team.team_name, team.logo_badge?.image_url || '', false);
         }
     }
+
+    updateBettingMoney();
 }
 
 function clearPlayer(idx) {
@@ -1180,6 +1201,7 @@ function clearPlayer(idx) {
     badge.style.display = 'none';
     input.focus();
     refreshYakumanPlayerOptions();
+    updateBettingMoney();
 }
 
 /**
@@ -1642,6 +1664,38 @@ async function submitScores() {
     const bettingResult = computeBettingResults();
     const bettingByAccountName = {};
     bettingResult.players.forEach(p => { bettingByAccountName[p.accountName] = p; });
+
+    // 賭け麻雀: 支払う側の残高が足りているか、最新の残高を再取得して検証（不足している場合は送信不可）
+    if (bettingResult.moneyEnabled) {
+        const payers = bettingResult.players.filter(p => p.hasScore && p.total < 0 && p.discordUserId);
+        if (payers.length > 0) {
+            try {
+                const { data: payerProfiles, error: balanceError } = await supabaseClient
+                    .from('profiles')
+                    .select('discord_user_id, coins, tip')
+                    .in('discord_user_id', payers.map(p => p.discordUserId));
+                if (balanceError) throw balanceError;
+
+                const balanceMap = {};
+                (payerProfiles || []).forEach(pr => { balanceMap[pr.discord_user_id] = pr; });
+
+                for (const p of payers) {
+                    const profile = balanceMap[p.discordUserId];
+                    const balance = bettingResult.paymentMethod === 'チップ' ? (profile?.tip || 0) : (profile?.coins || 0);
+                    const needed = Math.abs(p.total);
+                    if (balance < needed) {
+                        showNotice(`${p.accountName}さんの${bettingResult.paymentMethod}残高が不足しています（残高: ${balance.toLocaleString()} / 必要: ${needed.toLocaleString()}）。送信できません。`, 'warning');
+                        resetSubmitBtn();
+                        return;
+                    }
+                }
+            } catch (err) {
+                showNotice('残高の確認中にエラーが発生しました: ' + err.message, 'error');
+                resetSubmitBtn();
+                return;
+            }
+        }
+    }
 
     // Step 5: 最終的な挿入データを構築
     const dataToInsert = tempData.map(player => {
