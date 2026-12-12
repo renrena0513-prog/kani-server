@@ -288,8 +288,8 @@ function showRanking() {
     };
 
     // 第一回は raw_points を保持していないため得点系の指標が算出不可（収支データもない）
-    ['total_points', 'avg_points', 'max_points', 'betting'].forEach(key => setOptionHidden(key, isFirstTournament));
-    if (isFirstTournament && ['total_points', 'avg_points', 'max_points', 'betting'].includes(currentSubFilter)) {
+    ['total_points', 'avg_points', 'max_points', 'betting_money', 'betting_chip'].forEach(key => setOptionHidden(key, isFirstTournament));
+    if (isFirstTournament && ['total_points', 'avg_points', 'max_points', 'betting_money', 'betting_chip'].includes(currentSubFilter)) {
         currentSubFilter = 'all';
     }
 
@@ -376,9 +376,9 @@ function showRanking() {
         'all': '合計スコア', 'total_points': '合計得点',
         'avg_score': '平均スコア', 'max_score': '最大スコア',
         'avg_points': '平均得点', 'max_points': '最大得点',
-        'betting': '収支',
         'match_count': '試合数', 'win': '和了率', 'deal': '放銃率',
-        'skill': 'バランス雀力', 'avg_rank': '平均順位', 'top': 'トップ率', 'avoid': 'ラス回避'
+        'skill': 'バランス雀力', 'avg_rank': '平均順位', 'top': 'トップ率', 'avoid': 'ラス回避',
+        'betting_money': '収支（マネー）', 'betting_chip': '収支（チップ）'
     };
     const currentStatLabel = document.getElementById('current-stat-label');
     if (currentStatLabel) currentStatLabel.textContent = `📊 ${subTitleMap[type] || '合計スコア'}`;
@@ -419,7 +419,8 @@ function renderRanking(records, groupKey, type = 'all') {
                 count: 0,
                 win: 0,
                 deal: 0,
-                betting: 0,
+                betting_money: 0,
+                betting_chip: 0,
                 r1: 0, r2: 0, r3: 0, r4: 0,
                 max_score: -Infinity,
                 max_points: -Infinity,
@@ -495,7 +496,11 @@ function renderRanking(records, groupKey, type = 'all') {
             s.win += Number(r.win_count || 0);
             s.deal += Number(r.deal_in_count || 0);
             if (r.betting_amount !== null && r.betting_amount !== undefined) {
-                s.betting += Number(r.betting_amount);
+                if (r.betting_payment_method === 'チップ') {
+                    s.betting_chip += Number(r.betting_amount);
+                } else {
+                    s.betting_money += Number(r.betting_amount);
+                }
             }
 
             if (r.mahjong_mode === '三麻') {
@@ -520,7 +525,8 @@ function renderRanking(records, groupKey, type = 'all') {
                     count: 0,
                     win: 0,
                     deal: 0,
-                    betting: 0,
+                    betting_money: 0,
+                    betting_chip: 0,
                     r1: 0, r2: 0, r3: 0, r4: 0,
                     max_score: -Infinity,
                     max_points: -Infinity,
@@ -564,7 +570,11 @@ function renderRanking(records, groupKey, type = 'all') {
                 m.win += Number(r.win_count || 0);
                 m.deal += Number(r.deal_in_count || 0);
                 if (r.betting_amount !== null && r.betting_amount !== undefined) {
-                    m.betting += Number(r.betting_amount);
+                    if (r.betting_payment_method === 'チップ') {
+                        m.betting_chip += Number(r.betting_amount);
+                    } else {
+                        m.betting_money += Number(r.betting_amount);
+                    }
                 }
                 if (r.mahjong_mode === '三麻') {
                     if (rk === 3) m.sanma_last++;
@@ -623,7 +633,8 @@ function renderRanking(records, groupKey, type = 'all') {
         if (kind === 'match_count') return s.count;
         if (kind === 'skill') return s.skill;
         if (kind === 'total_points') return s.raw_diff;
-        if (kind === 'betting') return s.betting;
+        if (kind === 'betting_money') return s.betting_money;
+        if (kind === 'betting_chip') return s.betting_chip;
         return s.score;
     };
 
@@ -648,7 +659,7 @@ function renderRanking(records, groupKey, type = 'all') {
             if (rounded === 0) return { text: '―', cls: 'delta-zero', color: '#6c757d' };
             return { text: `${sign}${rounded.toFixed(1)}`, cls: value > 0 ? 'delta-pos' : 'delta-neg', color: value > 0 ? '#0d6efd' : '#dc3545' };
         }
-        if (kind === 'avg_points' || kind === 'max_points' || kind === 'total_points' || kind === 'betting') {
+        if (kind === 'avg_points' || kind === 'max_points' || kind === 'total_points' || kind === 'betting_money' || kind === 'betting_chip') {
             // 得点（点数）・収支は小数点なし
             const rounded = Math.round(value);
             if (rounded === 0) return { text: '―', cls: 'delta-zero', color: '#6c757d' };
@@ -676,11 +687,15 @@ function renderRanking(records, groupKey, type = 'all') {
         if (kind === 'match_count') return b.count - a.count;
         if (kind === 'skill') return b.skill - a.skill;
         if (kind === 'total_points') return b.raw_diff - a.raw_diff;
-        if (kind === 'betting') return b.betting - a.betting;
+        if (kind === 'betting_money') return b.betting_money - a.betting_money;
+        if (kind === 'betting_chip') return b.betting_chip - a.betting_chip;
         return b.score - a.score;
     };
 
-    const fullSortedList = Object.values(summary).sort((a, b) => compareByType(a, b, type));
+    let baseList = Object.values(summary);
+    if (type === 'betting_money') baseList = baseList.filter(s => s.betting_money !== 0);
+    if (type === 'betting_chip') baseList = baseList.filter(s => s.betting_chip !== 0);
+    const fullSortedList = baseList.sort((a, b) => compareByType(a, b, type));
 
     // ランク内と圏外に分離
     let rankedPlayers = [];
@@ -713,11 +728,11 @@ function renderRanking(records, groupKey, type = 'all') {
         'all': 'スコア', 'total_points': '得点',
         'avg_score': '平均スコア', 'max_score': '最大スコア',
         'avg_points': '平均得点', 'max_points': '最大得点',
-        'betting': '収支',
         'match_count': '試合数', 'win': '和了率', 'deal': '放銃率',
-        'skill': 'バランス雀力', 'avg_rank': '平均順位', 'top': 'トップ率', 'avoid': 'ラス回避'
+        'skill': 'バランス雀力', 'avg_rank': '平均順位', 'top': 'トップ率', 'avoid': 'ラス回避',
+        'betting_money': '収支（マネー）', 'betting_chip': '収支（チップ）'
     };
-    const signedStatTypes = ['all', 'avg_score', 'max_score', 'total_points', 'avg_points', 'max_points', 'betting'];
+    const signedStatTypes = ['all', 'avg_score', 'max_score', 'total_points', 'avg_points', 'max_points', 'betting_money', 'betting_chip'];
 
     // チームの指標（スコア/得点/和了率など）を切り替えると、メンバー内訳の表示・並び順も連動する
     const renderTeamMemberRows = (s, type) => {
@@ -769,7 +784,8 @@ function renderRanking(records, groupKey, type = 'all') {
         if (type === 'avg_points') { const v = Math.round(s.avg_points); return `${(v > 0 ? '+' : '') + v.toLocaleString()}`; }
         if (type === 'match_count') return `${s.count}`;
         if (type === 'total_points') return `${(s.raw_diff > 0 ? '+' : '') + s.raw_diff.toLocaleString()}`;
-        if (type === 'betting') return `${(s.betting > 0 ? '+' : '') + s.betting.toLocaleString()}`;
+        if (type === 'betting_money') return `${(s.betting_money > 0 ? '+' : '') + s.betting_money.toLocaleString()}`;
+        if (type === 'betting_chip') return `${(s.betting_chip > 0 ? '+' : '') + s.betting_chip.toLocaleString()}`;
         const v = s.score;
         return `${(v > 0 ? '+' : '') + v.toFixed(1)}`;
     };
