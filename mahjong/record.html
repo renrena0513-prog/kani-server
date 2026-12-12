@@ -535,7 +535,8 @@
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">賭けレート（1000点いくら）</label>
-                    <input type="number" id="betting-rate" class="form-control" placeholder="例: 10" min="0">
+                    <input type="number" id="betting-rate" class="form-control" placeholder="例: 10" min="0"
+                        oninput="toggleBettingMoneyColumns(); updateBettingMoney();">
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">支払い方法</label>

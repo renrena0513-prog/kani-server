@@ -259,6 +259,11 @@ function isChipCountEnabled() {
     return isBettingEnabled() && !isNaN(priceVal) && priceVal > 0;
 }
 
+function isBettingMoneyEnabled() {
+    const rateVal = parseFloat(document.getElementById('betting-rate')?.value);
+    return isBettingEnabled() && !isNaN(rateVal) && rateVal > 0;
+}
+
 function toggleBettingOptions() {
     const optionsBlock = document.getElementById('betting-options');
     const enabled = isBettingEnabled();
@@ -275,6 +280,8 @@ function toggleBettingOptions() {
     }
     toggleBettingYakitoriColumns();
     toggleChipCountColumns();
+    toggleBettingMoneyColumns();
+    updateBettingMoney();
 }
 
 function toggleBettingYakitoriColumns() {
@@ -282,12 +289,140 @@ function toggleBettingYakitoriColumns() {
     document.querySelectorAll('.betting-yakitori-col').forEach(col => {
         col.style.display = show ? 'block' : 'none';
     });
+    updateBettingMoney();
 }
 
 function toggleChipCountColumns() {
     const show = isChipCountEnabled();
     document.querySelectorAll('.betting-chip-col').forEach(col => {
         col.style.display = show ? 'block' : 'none';
+    });
+    updateBettingMoney();
+}
+
+function toggleBettingMoneyColumns() {
+    const show = isBettingMoneyEnabled();
+    document.querySelectorAll('.betting-money-col').forEach(col => {
+        col.style.display = show ? 'block' : 'none';
+    });
+}
+
+/**
+ * やきとり（賭け）対象ボタンのオン/オフを切り替える（ー ⇄ 🐔）
+ */
+function toggleYakitoriTarget(btn) {
+    const isActive = btn.dataset.active === 'true';
+    const next = !isActive;
+    btn.dataset.active = next ? 'true' : 'false';
+    btn.textContent = next ? '🐔' : 'ー';
+    btn.classList.toggle('btn-outline-secondary', !next);
+    btn.classList.toggle('btn-danger', next);
+    updateBettingMoney();
+}
+
+/**
+ * 賭け麻雀の収支（お金）とやきとり反映後の順位をプレイヤーごとに計算して表示する。
+ * 公式の得点・順位バッジ・ウマオカ・DB保存値には一切影響しない（表示専用）。
+ *
+ * 計算順序:
+ * 1. やきとり（賭け）対象者は30000点を払い、非対象者に均等に配られる
+ *    （対象者間でも30000点を均等に負担、非対象者間でも均等に受け取る）
+ * 2. その調整後の点数で収支計算用の順位を決める（通常の順位と異なる場合は「(◯位)」を表示）
+ * 3. その順位でウマ・オカを計算し、(調整後得点 + ウマ + オカ) / 1000 × 賭けレート + チップ枚数 × 祝儀単価 = 収支
+ */
+function updateBettingMoney() {
+    const entries = Array.from(document.querySelectorAll('.player-entry'));
+    if (entries.length === 0) return;
+
+    const mode = document.getElementById('form-mode').value;
+    const isSanma = mode === '三麻';
+    const distPoints = isSanma ? 35000 : 25000;
+    const returnPoints = isSanma ? 40000 : 30000;
+    const yakitoriBettingOn = isBettingYakitoriEnabled();
+    const moneyEnabled = isBettingMoneyEnabled();
+    const rate = parseFloat(document.getElementById('betting-rate')?.value) || 0;
+    const chipPriceVal = parseFloat(document.getElementById('betting-chip-price')?.value);
+    const chipPrice = (!isNaN(chipPriceVal) && chipPriceVal > 0) ? chipPriceVal : 0;
+    const YAKITORI_POOL = 30000;
+
+    const players = entries.map(entry => {
+        const idx = entry.dataset.rowIndex;
+        const rawScoreStr = entry.querySelector('.player-score').value;
+        const hasScore = rawScoreStr !== '';
+        const rawPoints = hasScore ? Number(rawScoreStr) : 0;
+        const toggleBtn = entry.querySelector('.player-betting-yakitori-toggle');
+        const isYakitoriTarget = yakitoriBettingOn && toggleBtn?.dataset.active === 'true';
+        const chipInput = entry.querySelector('.player-chip-count');
+        const chipCount = chipInput ? (Number(chipInput.value) || 0) : 0;
+        const badge = document.getElementById(`rank-badge-${idx}`);
+        const officialRankText = badge ? badge.textContent.replace('着', '') : '-';
+        const officialRank = (officialRankText === '-' || isNaN(Number(officialRankText))) ? null : Number(officialRankText);
+        return { idx, hasScore, rawPoints, isYakitoriTarget, chipCount, officialRank };
+    });
+
+    const numPlayers = players.length;
+    const okaTotal = (returnPoints - distPoints) * numPlayers;
+
+    // 1. やきとり（賭け）による点数の付け替え
+    const targets = players.filter(p => p.isYakitoriTarget);
+    const others = players.filter(p => !p.isYakitoriTarget);
+    if (yakitoriBettingOn && targets.length > 0 && others.length > 0) {
+        const payPerTarget = YAKITORI_POOL / targets.length;
+        const gainPerOther = YAKITORI_POOL / others.length;
+        targets.forEach(p => p.adjustedPoints = p.rawPoints - payPerTarget);
+        others.forEach(p => p.adjustedPoints = p.rawPoints + gainPerOther);
+    } else {
+        players.forEach(p => p.adjustedPoints = p.rawPoints);
+    }
+
+    // 2. 調整後の点数で収支計算用の順位を決定
+    const ranked = [...players].sort((a, b) => b.adjustedPoints - a.adjustedPoints);
+    ranked.forEach((p, i) => { p.moneyRank = i + 1; });
+
+    // 通常の順位と異なる場合のみ「(◯位)」を表示
+    players.forEach(p => {
+        const el = document.getElementById(`betting-rank-${p.idx}`);
+        if (!el) return;
+        const showRankDiff = yakitoriBettingOn && p.hasScore && p.officialRank !== null && p.officialRank !== p.moneyRank;
+        if (showRankDiff) {
+            el.textContent = `(${p.moneyRank}位)`;
+            el.style.display = '';
+        } else {
+            el.style.display = 'none';
+        }
+    });
+
+    const umaPointsMap = isSanma
+        ? { 1: 20000, 2: 0, 3: -20000 }
+        : { 1: 30000, 2: 10000, 3: -10000, 4: -30000 };
+
+    let poolBonus = okaTotal;
+    players.forEach(p => {
+        const baseScore = p.adjustedPoints - returnPoints;
+        const umaPoints = umaPointsMap[p.moneyRank] || 0;
+        p.moneyScore = baseScore + umaPoints;
+    });
+    if (poolBonus > 0) {
+        const topRankPlayers = players.filter(p => p.moneyRank === 1);
+        const bonusPerWinner = poolBonus / topRankPlayers.length;
+        topRankPlayers.forEach(p => { p.moneyScore += bonusPerWinner; });
+    }
+
+    // 3. 収支（円）= 点数収支をレートで換算 + チップ収支（レート未入力時は表示しない）
+    players.forEach(p => {
+        const el = document.getElementById(`betting-money-${p.idx}`);
+        if (!el) return;
+        if (!moneyEnabled || !p.hasScore) {
+            el.textContent = '¥0';
+            el.classList.remove('text-success', 'text-danger');
+            return;
+        }
+        const pointsMoney = (p.moneyScore / 1000) * rate;
+        const chipMoney = p.chipCount * chipPrice;
+        const total = Math.round(pointsMoney + chipMoney);
+        el.textContent = `${total >= 0 ? '+' : ''}¥${total.toLocaleString()}`;
+        el.classList.toggle('text-success', total > 0);
+        el.classList.toggle('text-danger', total < 0);
     });
 }
 
@@ -304,6 +439,7 @@ function setupPlayerInputs(count) {
     // 賭け麻雀関連列の初期表示判定
     const showBettingYakitori = isBettingYakitoriEnabled();
     const showChipCount = isChipCountEnabled();
+    const showBettingMoney = isBettingMoneyEnabled();
 
     // ③順位ラベル
     const rankLabels = ['1着', '2着', '3着', '4着'];
@@ -323,6 +459,7 @@ function setupPlayerInputs(count) {
                 <div class="row g-2 align-items-center player-row">
                     <div class="col-auto d-flex align-items-center" style="min-width: 50px;">
                         <span id="rank-badge-${i}" class="badge bg-secondary fs-6 d-flex align-items-center justify-content-center rank-badge" style="height: 38px; width: 40px;">-</span>
+                        <span id="betting-rank-${i}" class="small text-danger fw-bold ms-1" style="display: none; white-space: nowrap;"></span>
                     </div>
                     <div class="col team-col" style="display: ${isTeamMatch ? 'block' : 'none'};">
                         <label class="small text-muted">チーム名</label>
@@ -355,8 +492,8 @@ function setupPlayerInputs(count) {
                     </div>
                     <div class="col score-col">
                         <label class="small text-muted">得点 <span class="remaining-score text-primary fw-bold" id="remaining-${i}"></span></label>
-                        <input type="number" class="form-control form-control-sm player-score" 
-                               placeholder="" oninput="updateRemainingScores(); updateRanks();" onfocus="autoCalculateRemainingScore(${i})">
+                        <input type="number" class="form-control form-control-sm player-score"
+                               placeholder="" oninput="updateRemainingScores(); updateRanks(); updateBettingMoney();" onfocus="autoCalculateRemainingScore(${i})">
                     </div>
                     <div class="col win-col">
                         <label class="small text-muted">和了数</label>
@@ -368,16 +505,16 @@ function setupPlayerInputs(count) {
                     </div>
                     <div class="col betting-yakitori-col" style="display: ${showBettingYakitori ? 'block' : 'none'};">
                         <label class="small text-muted">やきとり対象</label>
-                        <div class="btn-group w-100" role="group">
-                            <input type="radio" class="btn-check player-betting-yakitori" name="betting-yakitori-row-${i}" id="betting-yakitori-no-${i}" value="no" autocomplete="off" checked>
-                            <label class="btn btn-sm btn-outline-secondary" for="betting-yakitori-no-${i}">-</label>
-                            <input type="radio" class="btn-check player-betting-yakitori" name="betting-yakitori-row-${i}" id="betting-yakitori-yes-${i}" value="yes" autocomplete="off">
-                            <label class="btn btn-sm btn-outline-danger" for="betting-yakitori-yes-${i}">対象</label>
-                        </div>
+                        <button type="button" class="btn btn-outline-secondary w-100 player-betting-yakitori-toggle"
+                                data-active="false" onclick="toggleYakitoriTarget(this)">ー</button>
                     </div>
                     <div class="col betting-chip-col" style="display: ${showChipCount ? 'block' : 'none'};">
                         <label class="small text-muted">チップ枚数</label>
-                        <input type="number" class="form-control form-control-sm player-chip-count" placeholder="0" min="0">
+                        <input type="number" class="form-control form-control-sm player-chip-count" placeholder="0" min="0" oninput="updateBettingMoney()">
+                    </div>
+                    <div class="col betting-money-col" style="display: ${showBettingMoney ? 'block' : 'none'};">
+                        <label class="small text-muted">収支</label>
+                        <div class="form-control form-control-sm fw-bold text-end bg-light" id="betting-money-${i}">¥0</div>
                     </div>
                 </div>
             </div>
@@ -385,6 +522,7 @@ function setupPlayerInputs(count) {
     }
     // 初期状態でも一度ランク更新（空の状態にするため）
     updateRanks();
+    updateBettingMoney();
 }
 
 /**
@@ -1283,8 +1421,8 @@ async function submitScores() {
     }
 
     // 3.5 期間外のバリデーション（チーム戦は不可）
-    if (tournament === '期間外' && match !== '個人戦（期間外）') {
-        showNotice('期間外の場合は「個人戦（期間外）」を選択してください。', 'warning');
+    if (tournament === '期間外' && match !== '個人戦') {
+        showNotice('期間外の場合は「個人戦」を選択してください。', 'warning');
         resetSubmitBtn();
         return;
     }
