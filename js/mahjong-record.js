@@ -349,13 +349,20 @@ function computeBettingResults() {
     // 1. やきとり（賭け）による点数の付け替え
     // 対象者は1人につき30000点を全額払う（対象者間で分け合うのではない）。
     // 非対象者は、全対象者からの支払いを非対象者の人数で均等に受け取る。
+    // ※対象者への罰符は「受け取る非対象者がいるか」に関わらず即座に反映する
+    //   （和了数未入力＝初期値0のプレイヤーが複数いる入力途中の状態でも、
+    //   対象者自身の収支にはリアルタイムで罰符が乗るようにするため）。
     const targets = players.filter(p => p.isYakitoriTarget);
     const others = players.filter(p => !p.isYakitoriTarget);
-    if (yakitoriBettingOn && targets.length > 0 && others.length > 0) {
+    if (yakitoriBettingOn && targets.length > 0) {
         const payPerTarget = YAKITORI_POOL;
-        const gainPerOther = YAKITORI_POOL * targets.length / others.length;
         targets.forEach(p => p.adjustedPoints = p.rawPoints - payPerTarget);
-        others.forEach(p => p.adjustedPoints = p.rawPoints + gainPerOther);
+        if (others.length > 0) {
+            const gainPerOther = YAKITORI_POOL * targets.length / others.length;
+            others.forEach(p => p.adjustedPoints = p.rawPoints + gainPerOther);
+        } else {
+            others.forEach(p => p.adjustedPoints = p.rawPoints);
+        }
     } else {
         players.forEach(p => p.adjustedPoints = p.rawPoints);
     }
