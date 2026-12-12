@@ -275,10 +275,6 @@ function toggleBettingOptions() {
 }
 
 function toggleBettingYakitoriColumns() {
-    const show = isBettingYakitoriEnabled();
-    document.querySelectorAll('.betting-yakitori-col').forEach(col => {
-        col.style.display = show ? 'block' : 'none';
-    });
     updateBettingMoney();
 }
 
@@ -419,13 +415,6 @@ function updateBettingMoney() {
             }
         }
 
-        const yakitoriEl = document.getElementById(`betting-yakitori-indicator-${p.idx}`);
-        if (yakitoriEl) {
-            yakitoriEl.textContent = p.isYakitoriTarget ? '🐔' : 'ー';
-            yakitoriEl.classList.toggle('text-danger', p.isYakitoriTarget);
-            yakitoriEl.classList.toggle('fw-bold', p.isYakitoriTarget);
-        }
-
         const moneyEl = document.getElementById(`betting-money-${p.idx}`);
         const balanceEl = document.getElementById(`betting-balance-${p.idx}`);
 
@@ -466,7 +455,6 @@ function setupPlayerInputs(count) {
     const teamOptions = allTeams.map(t => `<option value="${t.id}">${t.team_name}</option>`).join('');
 
     // 賭け麻雀関連列の初期表示判定
-    const showBettingYakitori = isBettingYakitoriEnabled();
     const showChipCount = isChipCountEnabled();
     const showBettingMoney = isBettingMoneyEnabled();
 
@@ -535,10 +523,7 @@ function setupPlayerInputs(count) {
                     </div>
                 </div>
                 <div class="row g-2 align-items-center player-row-betting mt-1">
-                    <div class="col betting-yakitori-col" style="display: ${showBettingYakitori ? 'block' : 'none'};">
-                        <label class="small text-muted">やきとり対象</label>
-                        <div class="form-control form-control-sm text-center bg-light player-betting-yakitori-indicator" id="betting-yakitori-indicator-${i}">ー</div>
-                    </div>
+
                     <div class="col betting-chip-col" style="display: ${showChipCount ? 'block' : 'none'};">
                         <label class="small text-muted">祝儀枚数 <span class="remaining-chip text-primary fw-bold" id="remaining-chip-${i}"></span></label>
                         <input type="number" class="form-control form-control-sm player-chip-count" placeholder="0"
