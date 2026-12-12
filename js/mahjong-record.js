@@ -9,6 +9,18 @@ function isMutantBadge(userId, badgeId) {
     if (!userId || !badgeId) return false;
     return userMutantMap[`${userId}_${badgeId}`] === true;
 }
+
+// 記録時に順位に応じて自動配布するマネー報酬（賭け麻雀の収支とは別枠で加算）
+const RANK_REWARD_TABLE = {
+    '四麻': {
+        '半荘戦': { 1: 1000, 2: 700, 3: 500, 4: 200 },
+        '東風戦': { 1: 500, 2: 350, 3: 250, 4: 100 }
+    },
+    '三麻': {
+        '半荘戦': { 1: 500, 2: 300, 3: 100 },
+        '東風戦': { 1: 250, 2: 150, 3: 50 }
+    }
+};
 const YAKUMAN_TYPES = [
     '天和',
     '地和',
@@ -1782,6 +1794,32 @@ async function submitScores() {
                 });
             } catch (err) {
                 console.error(`賭け麻雀収支反映エラー (${player.account_name}):`, err);
+            }
+        }
+
+        // 順位に応じたマネー報酬を配布（賭け麻雀の収支とは別枠で常に加算）
+        const rewardTable = RANK_REWARD_TABLE[mode]?.[gameType];
+        if (rewardTable) {
+            for (const player of dataToInsert) {
+                if (!player.discord_user_id) continue;
+                const reward = rewardTable[player.rank];
+                if (!reward) continue;
+
+                try {
+                    const { error: adjustError } = await supabaseClient.rpc('adjust_user_coins', {
+                        p_discord_user_id: player.discord_user_id,
+                        p_coin_delta: reward
+                    });
+                    if (adjustError) throw adjustError;
+
+                    await logActivity(player.discord_user_id, 'mahjong', {
+                        amount: reward,
+                        matchId: matchId,
+                        details: { type: '順位報酬', rank: player.rank, mahjong_mode: mode, game_type: gameType }
+                    });
+                } catch (err) {
+                    console.error(`順位報酬配布エラー (${player.account_name}):`, err);
+                }
             }
         }
 
