@@ -254,14 +254,19 @@ function toggleBettingOptions() {
     const enabled = isBettingEnabled();
     if (optionsBlock) optionsBlock.style.display = enabled ? '' : 'none';
 
+    const chipPriceInput = document.getElementById('betting-chip-price');
+    const rateInput = document.getElementById('betting-rate');
+
     if (!enabled) {
         // 賭けなしに戻したら、賭け関連の入力もリセット
         const yakitoriSelect = document.getElementById('betting-yakitori');
-        const chipPriceInput = document.getElementById('betting-chip-price');
-        const rateInput = document.getElementById('betting-rate');
         if (yakitoriSelect) yakitoriSelect.value = 'none';
         if (chipPriceInput) chipPriceInput.value = '';
         if (rateInput) rateInput.value = '';
+    } else {
+        // 賭けありにしたら、初期値（祝儀500・レート100）を復元
+        if (chipPriceInput && chipPriceInput.value === '') chipPriceInput.value = '500';
+        if (rateInput && rateInput.value === '') rateInput.value = '100';
     }
     toggleBettingYakitoriColumns();
     toggleChipCountColumns();

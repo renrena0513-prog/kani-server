@@ -76,11 +76,12 @@
         /* メインカード */
         .form-card {
             position: relative;
-            background: linear-gradient(165deg, #ffffff 0%, #fdfaf2 100%);
+            background: linear-gradient(165deg, #fffdf6 0%, #faf0d8 100%);
             border-radius: 24px;
-            border-top: 6px solid var(--gold);
+            border: 2px solid var(--gold);
+            border-top: 10px solid var(--gold);
             padding: 40px;
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3), 0 0 0 4px rgba(212, 168, 83, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.6);
             margin-bottom: 25px;
             max-width: 1200px;
             margin-left: auto;
@@ -91,25 +92,40 @@
         .form-card::before {
             content: "🀄";
             position: absolute;
-            top: -18px;
-            right: 6px;
-            font-size: 5rem;
-            opacity: 0.06;
+            top: -22px;
+            right: 0px;
+            font-size: 7rem;
+            opacity: 0.12;
             transform: rotate(12deg);
+            pointer-events: none;
+        }
+
+        .form-card::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.8), transparent);
             pointer-events: none;
         }
 
         .form-card h3 {
             position: relative;
+            display: flex;
+            align-items: center;
+            gap: 10px;
             color: var(--deep-green);
             font-family: var(--font-title);
-            font-size: 1.3rem;
+            font-size: 1.4rem;
             margin-bottom: 25px;
             font-weight: 700;
             padding-bottom: 15px;
             letter-spacing: 0.5px;
-            border-bottom: 3px solid transparent;
-            border-image: linear-gradient(to right, var(--gold) 0%, rgba(212, 168, 83, 0.15) 70%) 1;
+            text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
+            border-bottom: 4px solid transparent;
+            border-image: linear-gradient(to right, var(--gold) 0%, #b8892d 40%, rgba(212, 168, 83, 0.1) 85%) 1;
         }
 
         .form-card label {
@@ -228,11 +244,11 @@
 
         /* ルール設定の数値タイル */
         .stat-tile {
-            background: linear-gradient(145deg, #fffaf0 0%, #fbf0d8 100%);
-            border: 2px solid var(--gold);
+            background: linear-gradient(145deg, #fff6e0 0%, #f8e2ad 100%);
+            border: 2px solid #b8892d;
             border-radius: 14px;
             padding: 10px 14px 6px;
-            box-shadow: 0 3px 10px rgba(212, 168, 83, 0.15);
+            box-shadow: 0 4px 14px rgba(212, 168, 83, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.7);
         }
 
         .stat-tile .form-label {
@@ -300,15 +316,17 @@
         .player-entry {
             padding: 22px 20px;
             margin-bottom: 16px;
-            border: 1px solid #eef1ea;
+            border: 2px solid rgba(212, 168, 83, 0.35);
+            border-left: 5px solid var(--gold);
             border-radius: 16px;
-            background: linear-gradient(180deg, #ffffff 0%, #fafaf6 100%);
-            box-shadow: 0 4px 14px rgba(30, 107, 71, 0.06);
-            transition: box-shadow 0.25s, transform 0.25s;
+            background: linear-gradient(180deg, #ffffff 0%, #fdf8ea 100%);
+            box-shadow: 0 4px 14px rgba(30, 107, 71, 0.1);
+            transition: box-shadow 0.25s, transform 0.25s, border-color 0.25s;
         }
 
         .player-entry:hover {
-            box-shadow: 0 8px 22px rgba(30, 107, 71, 0.12);
+            border-color: var(--gold);
+            box-shadow: 0 8px 22px rgba(212, 168, 83, 0.25);
         }
 
         .player-entry:last-child {
