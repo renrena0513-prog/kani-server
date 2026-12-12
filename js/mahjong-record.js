@@ -1530,6 +1530,13 @@ async function submitScores() {
         return;
     }
 
+    // ゲームタイプ（東風戦/半荘戦）未選択エラー
+    if (!gameType) {
+        showNotice('ゲームタイプ（東風戦・半荘戦）を選択してください。', 'warning');
+        resetSubmitBtn();
+        return;
+    }
+
     // バリデーションチェック
     if (!isAdmin && filledCount < targetCount) {
         showNotice(`${targetCount}人分のデータ（アカウント名と得点）をすべて入力してください。`, 'warning');
