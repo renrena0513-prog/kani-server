@@ -395,7 +395,7 @@ function computeBettingResults() {
         p.total = Math.round(pointsMoney + chipMoney);
     });
 
-    return { moneyEnabled, paymentMethod, players };
+    return { moneyEnabled, paymentMethod, rate, chipPrice, players };
 }
 
 /**
@@ -509,7 +509,7 @@ function setupPlayerInputs(count) {
                     </div>
                     <div class="col score-col">
                         <label class="small text-muted">得点 <span class="remaining-score text-primary fw-bold" id="remaining-${i}"></span></label>
-                        <input type="number" class="form-control form-control-sm player-score"
+                        <input type="number" class="form-control form-control-sm player-score" step="100"
                                placeholder="" oninput="updateRemainingScores(); updateRanks(); updateBettingMoney();" onfocus="autoCalculateRemainingScore(${i})">
                     </div>
                     <div class="col win-col">
@@ -1775,7 +1775,7 @@ async function submitScores() {
         showNotice('スコアを送信しました！', 'success');
 
         // Discord通知を送信
-        await sendDiscordNotification(dataToInsert, yakumanMap);
+        await sendDiscordNotification(dataToInsert, yakumanMap, bettingResult);
 
         // ⑨送信後、チーム名とアカウント名以外をクリア（効率的な連続送信のため）
         clearFormExceptTeamAndAccount();
@@ -1815,7 +1815,7 @@ function clearFormExceptTeamAndAccount() {
  * @param {Array} matchData 挿入された試合結果データ
  * @param {Object} yakumanMap 役満情報のマップ { discordUserId: ['役満名', ...] }
  */
-async function sendDiscordNotification(matchData, yakumanMap = {}) {
+async function sendDiscordNotification(matchData, yakumanMap = {}, bettingResult = null) {
     if (!matchData || matchData.length === 0) return;
 
     const first = matchData[0];
@@ -1827,6 +1827,12 @@ async function sendDiscordNotification(matchData, yakumanMap = {}) {
     const distPoints = (isSanma ? 35000 : 25000);
     const returnPoints = (isSanma ? 40000 : 30000);
     const umaDisplay = (isSanma ? '0-20' : '10-30');
+
+    // 賭け麻雀の祝儀枚数をアカウント名で引けるようにしておく
+    const bettingByAccountName = {};
+    if (bettingResult) {
+        bettingResult.players.forEach(p => { bettingByAccountName[p.accountName] = p; });
+    }
 
     // 順位順にソート
     const sorted = [...matchData].sort((a, b) => a.rank - b.rank);
@@ -1855,6 +1861,12 @@ async function sendDiscordNotification(matchData, yakumanMap = {}) {
         // 和了数と放銃数を表示
         const winDealLine = `🀄和了${p.win_count || 0}　🔫放銃${p.deal_in_count || 0}`;
 
+        // 賭け麻雀の祝儀枚数（設定されている場合のみ表示）
+        const bp = bettingByAccountName[p.account_name];
+        const chipText = (bp && bp.chipCount > 0)
+            ? `　　 🀄祝儀: ${bp.chipCount}枚\n`
+            : '';
+
         // 賭け麻雀の収支（設定されている場合のみ表示）
         const bettingText = (p.betting_amount !== null && p.betting_amount !== undefined)
             ? `　　 💰収支: ${p.betting_amount > 0 ? '+' : ''}${p.betting_amount.toLocaleString()}（${p.betting_payment_method}）\n`
@@ -1863,6 +1875,7 @@ async function sendDiscordNotification(matchData, yakumanMap = {}) {
         return `${medal} **${p.rank}位**: ${nameDisplay}${teamInfo}\n` +
             `　　 ${p.raw_points.toLocaleString()}点 ➡ ${pointStr}点${scorePart}\n` +
             `　　 ${winDealLine}\n` +
+            chipText +
             bettingText +
             yakumanText;
     }).join('\n');
@@ -1870,20 +1883,33 @@ async function sendDiscordNotification(matchData, yakumanMap = {}) {
     // 記録者の表示（メンション）
     const reporterMention = first.submitted_by_discord_user_id ? `<@${first.submitted_by_discord_user_id}>` : '不明';
 
+    const fields = [
+        {
+            name: '⚙️ ルール設定',
+            value: `配給: ${distPoints.toLocaleString()} / 返し: ${returnPoints.toLocaleString()} / ウマ: ${umaDisplay}\n` +
+                `合計局数: ${first.hand_count}局\n` +
+                `━━━━━━━━━━━━━━━━`, // ルールと記録者の間に線を追加
+            inline: false
+        }
+    ];
+
+    // 賭け麻雀が有効な場合、賭けレートと祝儀単価を表示
+    if (bettingResult && bettingResult.moneyEnabled) {
+        fields.push({
+            name: '🎰 賭けルール',
+            value: `賭けレート: 1000点 ${bettingResult.rate.toLocaleString()}円 / 祝儀単価: ${bettingResult.chipPrice.toLocaleString()}円（${bettingResult.paymentMethod}）\n` +
+                `━━━━━━━━━━━━━━━━`,
+            inline: false
+        });
+    }
+
+    fields.push({ name: '✍️ 記録者', value: reporterMention, inline: true });
+
     const embed = {
         title: `🀄 ${first.tournament_type}　${matchType}${first.game_type ? `（${first.game_type}）` : ''}　結果`,
         description: scoreDisplay + '\n━━━━━━━━━━━━━━━━',
         color: 0x2ecc71, // 鮮やかな緑色
-        fields: [
-            {
-                name: '⚙️ ルール設定',
-                value: `配給: ${distPoints.toLocaleString()} / 返し: ${returnPoints.toLocaleString()} / ウマ: ${umaDisplay}\n` +
-                    `合計局数: ${first.hand_count}局\n` +
-                    `━━━━━━━━━━━━━━━━`, // ルールと記録者の間に線を追加
-                inline: false
-            },
-            { name: '✍️ 記録者', value: reporterMention, inline: true }
-        ],
+        fields,
         timestamp: new Date().toISOString(),
         footer: { text: "かに鯖麻雀大会システム" }
     };
