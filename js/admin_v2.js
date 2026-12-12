@@ -147,6 +147,12 @@ function openRecordModal() {
         card.querySelector('.player-win-count').value = '0';
         card.querySelector('.player-deal-in-count').value = '0';
         card.querySelector('.player-discord-id').value = '';
+
+        // 賭け麻雀エリアはリセット（新規追加は賭けなし扱い）
+        card.querySelector('.player-betting-amount').value = '';
+        card.querySelector('.player-betting-method').value = '';
+        delete card.dataset.originalBettingAmount;
+        delete card.dataset.originalBettingMethod;
     });
 
     recordModal.show();
@@ -410,8 +416,21 @@ async function deleteMatch(matchId) {
     if (!confirm('この試合の全記録を削除してもよろしいですか？')) return;
     toggleLoading(true);
     try {
+        // 削除前に賭け麻雀の収支を確認（削除後に取り消すため）
+        const { data: records, error: fetchError } = await supabaseClient
+            .from('match_results')
+            .select('discord_user_id, betting_amount, betting_payment_method')
+            .eq('match_id', matchId);
+        if (fetchError) throw fetchError;
+
         const { error } = await supabaseClient.from('match_results').delete().eq('match_id', matchId);
         if (error) throw error;
+
+        // 賭け麻雀の収支を取り消す（反映されていたプレイヤーの残高を元に戻す）
+        await Promise.all((records || []).map(r =>
+            adjustBettingBalance(r.discord_user_id, -(r.betting_amount || 0), r.betting_payment_method, '賭け麻雀収支取消(削除)')
+        ));
+
         fetchRecords();
     } catch (err) {
         alert('削除エラー: ' + err.message);
@@ -466,6 +485,13 @@ async function editMatch(matchId) {
                 card.dataset.originalScore = r.final_score || 0;
                 card.dataset.originalRank = r.rank || 1;
                 card.dataset.originalDiscordId = r.discord_user_id || '';
+
+                // 賭け麻雀の収支（設定されていれば編集可能、なければ空欄）
+                const hasBetting = r.betting_amount !== null && r.betting_amount !== undefined;
+                card.querySelector('.player-betting-amount').value = hasBetting ? r.betting_amount : '';
+                card.querySelector('.player-betting-method').value = r.betting_payment_method || '';
+                card.dataset.originalBettingAmount = hasBetting ? r.betting_amount : 0;
+                card.dataset.originalBettingMethod = r.betting_payment_method || '';
 
                 updateDiscordDisplay(card);
             }
@@ -715,6 +741,13 @@ async function saveRecord() {
             const dealInCount = parseInt(card.querySelector('.player-deal-in-count').value || 0);
             const discordId = card.querySelector('.player-discord-id').value;
 
+            // 賭け麻雀の収支
+            const bettingAmountRaw = card.querySelector('.player-betting-amount').value;
+            const bettingAmount = bettingAmountRaw === '' ? null : parseFloat(bettingAmountRaw);
+            const bettingMethod = card.querySelector('.player-betting-method').value || null;
+            const oldBettingAmount = isNewMatch ? 0 : parseFloat(card.dataset.originalBettingAmount || 0);
+            const oldBettingMethod = isNewMatch ? '' : (card.dataset.originalBettingMethod || '');
+
             // 報酬計算用
             const oldScore = isNewMatch ? 0 : parseFloat(card.dataset.originalScore || 0);
             const oldRank = isNewMatch ? rank : parseInt(card.dataset.originalRank || rank);
@@ -749,7 +782,9 @@ async function saveRecord() {
                 deal_in_count: dealInCount,
                 hand_count: handCount,
                 discord_user_id: discordId,
-                submitted_by_discord_user_id: adminDiscordId // 操作者のIDをセット
+                submitted_by_discord_user_id: adminDiscordId, // 操作者のIDをセット
+                betting_amount: bettingAmount,
+                betting_payment_method: bettingAmount !== null ? bettingMethod : null
             });
 
             // 資産同期
@@ -762,7 +797,19 @@ async function saveRecord() {
                 assetSyncPromises.push(syncUserAssets(oldDiscordId, -oldReward));
             }
 
+            // 賭け麻雀の収支同期（旧収支を取り消してから新収支を反映。ユーザーや支払い方法が
+            // 変わった場合でも、旧データは旧ユーザー/旧方法から正しく取り消される）
+            if (oldDiscordId && oldBettingAmount) {
+                assetSyncPromises.push(adjustBettingBalance(oldDiscordId, -oldBettingAmount, oldBettingMethod, '賭け麻雀収支取消(編集)'));
+            }
+            if (discordId && bettingAmount) {
+                assetSyncPromises.push(adjustBettingBalance(discordId, bettingAmount, bettingMethod, '賭け麻雀収支反映(編集)'));
+            }
+
             editSummary.push(`- **${accountName}**: ${isNewMatch ? '' : oldScore + ' → '}${finalScore}pts (${rank}位, 和了${winCount}/放銃${dealInCount}, 報酬: ${newReward}C)`);
+            if (oldBettingAmount || bettingAmount) {
+                editSummary.push(`　　💰賭け収支: ${isNewMatch ? '' : (oldBettingAmount || 0) + ' → '}${bettingAmount || 0}（${bettingMethod || oldBettingMethod || '-'}）`);
+            }
         }
 
         // 2. 既存レコードの削除（重複キーエラー回避のため、対局単位で再構築）
@@ -828,6 +875,28 @@ async function syncUserAssets(discordId, amount) {
         });
     } catch (err) {
         console.error(`資産同期エラー [${discordId}]:`, err);
+    }
+}
+
+/**
+ * 賭け麻雀の収支をマネー/チップ残高に反映（差分・取り消し共通）
+ */
+async function adjustBettingBalance(discordId, amount, paymentMethod, context) {
+    if (!discordId || !amount) return;
+    try {
+        const rpcName = paymentMethod === 'チップ' ? 'adjust_poker_chips' : 'adjust_user_coins';
+        const rpcParams = paymentMethod === 'チップ'
+            ? { p_discord_user_id: discordId, p_chip_delta: amount }
+            : { p_discord_user_id: discordId, p_coin_delta: amount };
+        const { error } = await supabaseClient.rpc(rpcName, rpcParams);
+        if (error) throw error;
+
+        await logActivity(discordId, 'mahjong', {
+            amount: amount,
+            details: { type: '賭け麻雀', payment_method: paymentMethod || 'マネー', context: context || 'admin_edit' }
+        });
+    } catch (err) {
+        console.error(`賭け麻雀収支同期エラー [${discordId}]:`, err);
     }
 }
 
