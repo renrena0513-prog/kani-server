@@ -72,14 +72,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     await checkAdminStatus();
     await fetchProfiles();
     await fetchTeams();
-    changeTournament(); // 初期化（大会に応じた選択可否・ヒント表示も反映）
+    changeTournament(); // 初期化（大会に応じた選択可否・ヒント表示も反映。内部でchangeMatchMode→本人自動入力も実行される）
     updateRuleDisplay(); // ルール表示の初期設定
-    await autoFillSelf(); // 記録ページを開いた本人を1人目に自動入力
 });
 
 /**
  * 記録ページを開いた本人（なりすまし中はなりすまし対象）を
- * 1人目のプレイヤー欄に自動入力する
+ * 1人目のプレイヤー欄に自動入力する。
+ * 試合形式の切替時（setupPlayerInputsで欄がリセットされる度）にも呼び出す。
+ * チーム戦では、チームに所属していない本人は参加できないため自動入力しない。
  */
 async function autoFillSelf() {
     try {
@@ -87,6 +88,10 @@ async function autoFillSelf() {
         if (!effectiveUserId) return;
         const profile = allProfiles.find(p => p.discord_user_id === effectiveUserId);
         if (!profile) return;
+
+        const match = document.getElementById('form-match').value;
+        if (match === 'チーム戦' && !profile.team_id) return;
+
         selectPlayer(1, profile.discord_user_id, profile.account_name || '');
     } catch (err) {
         console.error('本人アカウント自動入力エラー:', err);
@@ -148,11 +153,12 @@ async function fetchTeams() {
     }
 }
 
-function changePlayerCount() {
+async function changePlayerCount() {
     const mode = document.getElementById('form-mode').value;
     const count = mode === '三麻' ? 3 : 4;
     setupPlayerInputs(count);
     updateRuleDisplay();
+    await autoFillSelf(); // 欄がリセットされるので本人を入力し直す
 }
 
 function changeTournament() {
@@ -180,7 +186,7 @@ function changeTournament() {
     changeMatchMode();
 }
 
-function changeMatchMode() {
+async function changeMatchMode() {
     const mode = document.getElementById('form-mode').value;
     const match = document.getElementById('form-match').value;
     const count = mode === '三麻' ? 3 : 4;
@@ -188,6 +194,7 @@ function changeMatchMode() {
 
     setupPlayerInputs(count);
     updateRuleDisplay();
+    await autoFillSelf(); // 欄がリセットされるので本人を入力し直す
 
     // 飛び賞・やきとりは「期間外 かつ 個人戦」のみ表示（第三回は常に非表示）
     const tobiSection = document.getElementById('tobi-section');
