@@ -188,31 +188,11 @@ function changeTournament() {
 
 async function changeMatchMode() {
     const mode = document.getElementById('form-mode').value;
-    const match = document.getElementById('form-match').value;
     const count = mode === '三麻' ? 3 : 4;
-    const isTeamMatch = match === 'チーム戦';
 
     setupPlayerInputs(count);
     updateRuleDisplay();
     await autoFillSelf(); // 欄がリセットされるので本人を入力し直す
-
-    // 飛び賞・やきとりは「期間外 かつ 個人戦」のみ表示（第三回は常に非表示）
-    const tobiSection = document.getElementById('tobi-section');
-    const yakitoriSection = document.getElementById('yakitori-section');
-    const penaltyExplanation = document.getElementById('penalty-explanation');
-
-    const tournament = document.getElementById('form-tournament').value;
-    const showPenalty = (tournament === '期間外') && !isTeamMatch;
-    const displayStyle = showPenalty ? 'block' : 'none';
-    if (tobiSection) tobiSection.style.display = displayStyle;
-    if (yakitoriSection) yakitoriSection.style.display = displayStyle;
-    if (penaltyExplanation) penaltyExplanation.style.display = displayStyle;
-
-    if (!showPenalty) {
-        // 非表示時は「なし」を選択状態にする
-        document.getElementById('tobi-none').checked = true;
-        document.getElementById('yakitori-none').checked = true;
-    }
 
     const yakumanSection = document.getElementById('yakuman-section');
     if (yakumanSection) yakumanSection.style.display = 'block';
@@ -364,11 +344,13 @@ function updateBettingMoney() {
     const okaTotal = (returnPoints - distPoints) * numPlayers;
 
     // 1. やきとり（賭け）による点数の付け替え
+    // 対象者は1人につき30000点を全額払う（対象者間で分け合うのではない）。
+    // 非対象者は、全対象者からの支払いを非対象者の人数で均等に受け取る。
     const targets = players.filter(p => p.isYakitoriTarget);
     const others = players.filter(p => !p.isYakitoriTarget);
     if (yakitoriBettingOn && targets.length > 0 && others.length > 0) {
-        const payPerTarget = YAKITORI_POOL / targets.length;
-        const gainPerOther = YAKITORI_POOL / others.length;
+        const payPerTarget = YAKITORI_POOL;
+        const gainPerOther = YAKITORI_POOL * targets.length / others.length;
         targets.forEach(p => p.adjustedPoints = p.rawPoints - payPerTarget);
         others.forEach(p => p.adjustedPoints = p.rawPoints + gainPerOther);
     } else {
@@ -408,19 +390,19 @@ function updateBettingMoney() {
         topRankPlayers.forEach(p => { p.moneyScore += bonusPerWinner; });
     }
 
-    // 3. 収支（円）= 点数収支をレートで換算 + チップ収支（レート未入力時は表示しない）
+    // 3. 収支 = 点数収支をレートで換算 + 祝儀収支（レート未入力時は表示しない）
     players.forEach(p => {
         const el = document.getElementById(`betting-money-${p.idx}`);
         if (!el) return;
         if (!moneyEnabled || !p.hasScore) {
-            el.textContent = '¥0';
+            el.textContent = '0';
             el.classList.remove('text-success', 'text-danger');
             return;
         }
         const pointsMoney = (p.moneyScore / 1000) * rate;
         const chipMoney = p.chipCount * chipPrice;
         const total = Math.round(pointsMoney + chipMoney);
-        el.textContent = `${total >= 0 ? '+' : ''}¥${total.toLocaleString()}`;
+        el.textContent = `${total >= 0 ? '+' : ''}${total.toLocaleString()}`;
         el.classList.toggle('text-success', total > 0);
         el.classList.toggle('text-danger', total < 0);
     });
@@ -503,6 +485,8 @@ function setupPlayerInputs(count) {
                         <label class="small text-muted">放銃数</label>
                         <input type="number" class="form-control form-control-sm player-deal" placeholder="0" min="0">
                     </div>
+                </div>
+                <div class="row g-2 align-items-center player-row-betting mt-1">
                     <div class="col betting-yakitori-col" style="display: ${showBettingYakitori ? 'block' : 'none'};">
                         <label class="small text-muted">やきとり対象</label>
                         <button type="button" class="btn btn-outline-secondary w-100 player-betting-yakitori-toggle"
@@ -510,11 +494,11 @@ function setupPlayerInputs(count) {
                     </div>
                     <div class="col betting-chip-col" style="display: ${showChipCount ? 'block' : 'none'};">
                         <label class="small text-muted">祝儀枚数</label>
-                        <input type="number" class="form-control form-control-sm player-chip-count" placeholder="0" min="0" oninput="updateBettingMoney()">
+                        <input type="number" class="form-control form-control-sm player-chip-count" placeholder="0" oninput="updateBettingMoney()">
                     </div>
                     <div class="col betting-money-col" style="display: ${showBettingMoney ? 'block' : 'none'};">
                         <label class="small text-muted">収支</label>
-                        <div class="form-control form-control-sm fw-bold text-end bg-light" id="betting-money-${i}">¥0</div>
+                        <div class="form-control form-control-sm fw-bold text-end bg-light" id="betting-money-${i}">0</div>
                     </div>
                 </div>
             </div>
@@ -1488,8 +1472,6 @@ async function submitScores() {
     const returnPoints = (isSanma ? 40000 : 30000);
     const okaTotal = (returnPoints - distPoints) * numPlayers;
     const isTeamMatch = match === 'チーム戦';
-    const isTobiOn = document.querySelector('input[name="opt-tobi"]:checked').value === 'yes';
-    const isYakitoriOn = document.querySelector('input[name="opt-yakitori"]:checked').value === 'yes';
 
     console.log('--- スコア計算開始 ---');
     console.log('モード:', mode, '試合形式:', match, '人数(実際):', numPlayers);
@@ -1526,25 +1508,11 @@ async function submitScores() {
             : { 1: 30000, 2: 10000, 3: -10000, 4: -30000 };
         const umaPoints = umaPointsMap[currentRank] || 0;
 
-        let penalty = 0;
-
-        // 飛び賞ペナルティ（点数単位）
-        if (isTobiOn && tempData[i].raw_points < 0) {
-            penalty += 10000;
-            poolBonus += 10000;
-        }
-
-        // やきとりペナルティ（点数単位）
-        if (isYakitoriOn && tempData[i].win_count === 0) {
-            penalty += 10000;
-            poolBonus += 10000;
-        }
-
-        tempData[i].final_score = baseScore + umaPoints - penalty;
-        console.log(`プレイヤー ${i + 1}: ${tempData[i].account_name}, 点数: ${tempData[i].raw_points}, 順位: ${currentRank}, ペナルティ: ${penalty}, スコア: ${tempData[i].final_score}`);
+        tempData[i].final_score = baseScore + umaPoints;
+        console.log(`プレイヤー ${i + 1}: ${tempData[i].account_name}, 点数: ${tempData[i].raw_points}, 順位: ${currentRank}, スコア: ${tempData[i].final_score}`);
     }
 
-    // プールボーナス（オカ＋飛び賞/やきとり分）を1位に加算
+    // プールボーナス（オカ分）を1位に加算
     if (poolBonus > 0) {
         const topRankPlayers = tempData.filter(p => p.rank === 1);
         const bonusPerWinner = poolBonus / topRankPlayers.length;
@@ -1630,7 +1598,7 @@ async function submitScores() {
         showNotice('スコアを送信しました！', 'success');
 
         // Discord通知を送信
-        await sendDiscordNotification(dataToInsert, isTobiOn, isYakitoriOn, yakumanMap);
+        await sendDiscordNotification(dataToInsert, yakumanMap);
 
         // ⑨送信後、チーム名とアカウント名以外をクリア（効率的な連続送信のため）
         clearFormExceptTeamAndAccount();
@@ -1668,11 +1636,9 @@ function clearFormExceptTeamAndAccount() {
 /**
  * Discordに試合結果を通知する
  * @param {Array} matchData 挿入された試合結果データ
- * @param {boolean} isTobiOn 飛び賞設定
- * @param {boolean} isYakitoriOn やきとり設定
  * @param {Object} yakumanMap 役満情報のマップ { discordUserId: ['役満名', ...] }
  */
-async function sendDiscordNotification(matchData, isTobiOn, isYakitoriOn, yakumanMap = {}) {
+async function sendDiscordNotification(matchData, yakumanMap = {}) {
     if (!matchData || matchData.length === 0) return;
 
     const first = matchData[0];
@@ -1729,7 +1695,6 @@ async function sendDiscordNotification(matchData, isTobiOn, isYakitoriOn, yakuma
             {
                 name: '⚙️ ルール設定',
                 value: `配給: ${distPoints.toLocaleString()} / 返し: ${returnPoints.toLocaleString()} / ウマ: ${umaDisplay}\n` +
-                    `飛び賞: ${isTobiOn ? 'あり' : 'なし'} / やきとり: ${isYakitoriOn ? 'あり' : 'なし'}\n` +
                     `合計局数: ${first.hand_count}局\n` +
                     `━━━━━━━━━━━━━━━━`, // ルールと記録者の間に線を追加
                 inline: false
