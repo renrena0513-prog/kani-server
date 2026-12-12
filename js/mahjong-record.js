@@ -1,4 +1,4 @@
-﻿console.log('mahjong-record.js version: 2026-12-11-01');
+﻿console.log('mahjong-record.js version: 2026-12-12-01');
 // 麻雀スコア記録ページ用ロジック
 let allProfiles = [];
 let allTeams = [];
