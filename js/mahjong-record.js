@@ -625,6 +625,20 @@ function filterAccountsByTeam(idx) {
     clearPlayer(idx);
 }
 
+/**
+ * チーム戦時のアカウント候補を絞り込む
+ * - チームが選択済みなら、そのチームの所属者のみ
+ * - チーム未選択なら、いずれかのチームに所属している人のみ（無所属は選択肢から除外）
+ */
+function getTeamFilteredProfiles(idx, match) {
+    if (match !== 'チーム戦') return allProfiles;
+    const teamSelect = document.querySelector(`#player-row-${idx} .player-team`);
+    if (teamSelect && teamSelect.value) {
+        return allProfiles.filter(p => p.team_id === teamSelect.value);
+    }
+    return allProfiles.filter(p => p.team_id);
+}
+
 // ドロップダウンのフィルタリング
 function filterDropdown(idx) {
     const input = document.querySelector(`#player-row-${idx} .player-account`);
@@ -632,14 +646,8 @@ function filterDropdown(idx) {
     const list = document.getElementById(`dropdown-list-${idx}`);
 
     // 入力が空でも全件表示する（showDropdownと同じロジックを呼ぶのが一番安全だが、ここではフィルタのみ実装）
-    // チームフィルタも考慮する必要がある
     const match = document.getElementById('form-match').value;
-    const teamSelect = document.querySelector(`#player-row-${idx} .player-team`);
-
-    let candidates = allProfiles;
-    if (match === 'チーム戦' && teamSelect && teamSelect.value) {
-        candidates = allProfiles.filter(p => p.team_id === teamSelect.value);
-    }
+    let candidates = getTeamFilteredProfiles(idx, match);
 
     if (val) {
         const normalizedVal = normalizeSearchString(val);
@@ -672,14 +680,9 @@ function showDropdown(idx) {
     playerEntry.style.position = 'relative';
     playerEntry.style.zIndex = '1000';
 
-    // チーム戦の場合、選択されたチームでフィルタリング
+    // チーム戦の場合、選択されたチームでフィルタリング（未選択ならチーム無所属者を除外）
     const match = document.getElementById('form-match').value;
-    const teamSelect = document.querySelector(`#player-row-${idx} .player-team`);
-    let filteredProfiles = allProfiles;
-
-    if (match === 'チーム戦' && teamSelect && teamSelect.value) {
-        filteredProfiles = allProfiles.filter(p => p.team_id === teamSelect.value);
-    }
+    const filteredProfiles = getTeamFilteredProfiles(idx, match);
 
     renderDropdownItems(idx, filteredProfiles);
     list.style.display = 'block';
