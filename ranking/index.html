@@ -272,6 +272,19 @@
                 </div>
             </div>
 
+            <div class="d-flex justify-content-center mb-3" id="sort-toggle">
+                <div class="btn-group btn-group-sm ranking-sort-tabs" role="group">
+                    <button type="button" class="btn btn-outline-light active" id="sort-networth"
+                        onclick="switchSort('networth')">
+                        💎 純資産順
+                    </button>
+                    <button type="button" class="btn btn-outline-light" id="sort-coins"
+                        onclick="switchSort('coins')">
+                        💵 資金（手持ち）順
+                    </button>
+                </div>
+            </div>
+
             <p id="ranking-description" class="text-white-50">「手持ちマネー ＋ 所持バッジの現在価値」の合計順</p>
         </header>
 
@@ -313,6 +326,17 @@
             background-color: white !important;
             color: var(--deep-purple) !important;
         }
+
+        .ranking-sort-tabs .btn {
+            font-weight: 600;
+            opacity: 0.85;
+        }
+
+        .ranking-sort-tabs .btn.active {
+            background-color: rgba(255, 255, 255, 0.25) !important;
+            color: white !important;
+            opacity: 1;
+        }
     </style>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -327,6 +351,8 @@
         });
 
         let currentMode = 'networth';
+        let currentSort = 'networth'; // 'networth' or 'coins'（純資産ランキング内の並び替え）
+        let cachedNetworthData = null; // ソート切替時に再取得せず使い回すキャッシュ
         const EXCLUDED_RANKING_USERS = new Set(['1184908452959621233']);
 
         function switchRanking(mode) {
@@ -336,6 +362,7 @@
             // UI更新
             document.getElementById('tab-networth').classList.toggle('active', mode === 'networth');
             document.getElementById('tab-tip').classList.toggle('active', mode === 'tip');
+            document.getElementById('sort-toggle').style.display = mode === 'networth' ? '' : 'none';
 
             const desc = document.getElementById('ranking-description');
 
@@ -346,6 +373,20 @@
             }
 
             loadRanking();
+        }
+
+        function switchSort(sort) {
+            if (currentSort === sort) return;
+            currentSort = sort;
+
+            document.getElementById('sort-networth').classList.toggle('active', sort === 'networth');
+            document.getElementById('sort-coins').classList.toggle('active', sort === 'coins');
+
+            if (cachedNetworthData) {
+                renderNetworthTable(cachedNetworthData);
+            } else {
+                loadRanking();
+            }
         }
 
         function setTableHeader(mode) {
@@ -537,75 +578,90 @@
                     };
                 });
 
-                // ソート
-                rankingData.sort((a, b) => b.netWorth - a.netWorth);
-
-                if (rankingData.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">データがありません</td></tr>';
-                    return;
-                }
-
-                tbody.innerHTML = rankingData.map((item, index) => {
-                    const rank = index + 1;
-                    const rankClass = rank === 1 ? 'rank-1' : rank === 2 ? 'rank-2' : rank === 3 ? 'rank-3' : 'rank-other';
-                    const avatar = item.avatar_url || 'https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=40';
-
-                    // 左バッジのミュータント判定とHTML生成
-                    let badgeImgLeft = '';
-                    if (item.badges) {
-                        const isMutant = userMutantMap[`${item.discord_user_id}_${item.equipped_badge_id}`];
-                        badgeImgLeft = `
-                            <div class="mutant-badge-container mini ${isMutant ? 'active' : ''}">
-                                <img src="${item.badges.image_url}" class="user-badge" title="${item.badges.name}">
-                                <div class="mutant-badge-shine" style="display: ${isMutant ? 'block' : 'none'};"></div>
-                            </div>`;
-                    }
-
-                    // 右バッジのミュータント判定とHTML生成
-                    let badgeImgRight = '';
-                    if (item.badges_right) {
-                        const isMutant = userMutantMap[`${item.discord_user_id}_${item.equipped_badge_id_right}`];
-                        badgeImgRight = `
-                            <div class="mutant-badge-container mini ${isMutant ? 'active' : ''}">
-                                <img src="${item.badges_right.image_url}" class="user-badge" title="${item.badges_right.name}">
-                                <div class="mutant-badge-shine" style="display: ${isMutant ? 'block' : 'none'};"></div>
-                            </div>`;
-                    }
-
-                    const displayStat = `💎 ${item.netWorth.toLocaleString()}`;
-
-                    return `
-                        <tr>
-                            <td><span class="rank-badge ${rankClass}">${rank}</span></td>
-                            <td>
-                                <div class="user-cell">
-                                    <div class="user-main">
-                                        <img src="${avatar}" class="user-avatar" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=40'">
-                                        ${badgeImgLeft}
-                                        <a href="../mypage/index.html?user=${item.discord_user_id}" class="text-decoration-none text-dark fw-bold user-name">
-                                            ${item.account_name || '名称未設定'}
-                                        </a>
-                                        ${badgeImgRight}
-                                    </div>
-                                    <div class="user-meta">
-                                        <span class="meta-main">純資産: ${displayStat}</span>
-                                        <span>所持金: 💵 ${item.coins.toLocaleString()}</span>
-                                        <span>所持バッジ: 📛 ${item.badgeCount}個</span>
-                                        <span>バッジ価値: 📈 ${item.badgeValue.toLocaleString()}</span>
-                                    </div>
-                                </div>
-                            </td>
-                            <td class="fw-bold" style="color: #9b59b6; font-size: 1.1rem;">${displayStat}</td>
-                            <td>💵 ${item.coins.toLocaleString()}</td>
-                            <td class="text-muted small">📛 ${item.badgeCount}個 / 📈 ${item.badgeValue.toLocaleString()}</td>
-                        </tr>
-                    `;
-                }).join('');
+                cachedNetworthData = { rankingData, userMutantMap };
+                renderNetworthTable(cachedNetworthData);
 
             } catch (err) {
                 console.error('Error loading ranking:', err);
                 tbody.innerHTML = '<tr><td colspan="5" class="text-center text-danger py-4">読み込みエラーが発生しました</td></tr>';
             }
+        }
+
+        // 純資産ランキングの並び替え・再描画（再取得せずキャッシュから描画）
+        function renderNetworthTable(cache) {
+            const tbody = document.getElementById('ranking-body');
+            if (!tbody) return;
+            const { rankingData, userMutantMap } = cache;
+
+            // ソート（currentSort: 'networth' = 純資産順 / 'coins' = 資金（手持ち）順）
+            const sortKey = currentSort === 'coins' ? 'coins' : 'netWorth';
+            rankingData.sort((a, b) => b[sortKey] - a[sortKey]);
+
+            if (rankingData.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">データがありません</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = rankingData.map((item, index) => {
+                const rank = index + 1;
+                const rankClass = rank === 1 ? 'rank-1' : rank === 2 ? 'rank-2' : rank === 3 ? 'rank-3' : 'rank-other';
+                const avatar = item.avatar_url || 'https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=40';
+
+                // 左バッジのミュータント判定とHTML生成
+                let badgeImgLeft = '';
+                if (item.badges) {
+                    const isMutant = userMutantMap[`${item.discord_user_id}_${item.equipped_badge_id}`];
+                    badgeImgLeft = `
+                        <div class="mutant-badge-container mini ${isMutant ? 'active' : ''}">
+                            <img src="${item.badges.image_url}" class="user-badge" title="${item.badges.name}">
+                            <div class="mutant-badge-shine" style="display: ${isMutant ? 'block' : 'none'};"></div>
+                        </div>`;
+                }
+
+                // 右バッジのミュータント判定とHTML生成
+                let badgeImgRight = '';
+                if (item.badges_right) {
+                    const isMutant = userMutantMap[`${item.discord_user_id}_${item.equipped_badge_id_right}`];
+                    badgeImgRight = `
+                        <div class="mutant-badge-container mini ${isMutant ? 'active' : ''}">
+                            <img src="${item.badges_right.image_url}" class="user-badge" title="${item.badges_right.name}">
+                            <div class="mutant-badge-shine" style="display: ${isMutant ? 'block' : 'none'};"></div>
+                        </div>`;
+                }
+
+                const netWorthStat = `💎 ${item.netWorth.toLocaleString()}`;
+                const coinsStat = `💵 ${item.coins.toLocaleString()}`;
+                // 現在の並び替え基準になっている列を強調表示
+                const netWorthCellStyle = sortKey === 'networth' ? 'color: #9b59b6; font-size: 1.1rem;' : 'color: #6c757d;';
+                const coinsCellStyle = sortKey === 'coins' ? 'color: #9b59b6; font-size: 1.1rem; font-weight: bold;' : '';
+
+                return `
+                    <tr>
+                        <td><span class="rank-badge ${rankClass}">${rank}</span></td>
+                        <td>
+                            <div class="user-cell">
+                                <div class="user-main">
+                                    <img src="${avatar}" class="user-avatar" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=40'">
+                                    ${badgeImgLeft}
+                                    <a href="../mypage/index.html?user=${item.discord_user_id}" class="text-decoration-none text-dark fw-bold user-name">
+                                        ${item.account_name || '名称未設定'}
+                                    </a>
+                                    ${badgeImgRight}
+                                </div>
+                                <div class="user-meta">
+                                    <span class="meta-main">純資産: ${netWorthStat}</span>
+                                    <span>所持金: ${coinsStat}</span>
+                                    <span>所持バッジ: 📛 ${item.badgeCount}個</span>
+                                    <span>バッジ価値: 📈 ${item.badgeValue.toLocaleString()}</span>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="fw-bold" style="${netWorthCellStyle}">${netWorthStat}</td>
+                        <td style="${coinsCellStyle}">${coinsStat}</td>
+                        <td class="text-muted small">📛 ${item.badgeCount}個 / 📈 ${item.badgeValue.toLocaleString()}</td>
+                    </tr>
+                `;
+            }).join('');
         }
 
         document.addEventListener('DOMContentLoaded', loadRanking);
