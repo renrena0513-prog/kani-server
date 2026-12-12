@@ -328,7 +328,7 @@ function toggleYakitoriTarget(btn) {
  * 1. やきとり（賭け）対象者は30000点を払い、非対象者に均等に配られる
  *    （対象者間でも30000点を均等に負担、非対象者間でも均等に受け取る）
  * 2. その調整後の点数で収支計算用の順位を決める（通常の順位と異なる場合は「(◯位)」を表示）
- * 3. その順位でウマ・オカを計算し、(調整後得点 + ウマ + オカ) / 1000 × 賭けレート + チップ枚数 × 祝儀単価 = 収支
+ * 3. その順位でウマ・オカを計算し、(調整後得点 + ウマ + オカ) / 1000 × 賭けレート + 祝儀枚数 × 祝儀単価 = 収支
  */
 function updateBettingMoney() {
     const entries = Array.from(document.querySelectorAll('.player-entry'));
@@ -509,7 +509,7 @@ function setupPlayerInputs(count) {
                                 data-active="false" onclick="toggleYakitoriTarget(this)">ー</button>
                     </div>
                     <div class="col betting-chip-col" style="display: ${showChipCount ? 'block' : 'none'};">
-                        <label class="small text-muted">チップ枚数</label>
+                        <label class="small text-muted">祝儀枚数</label>
                         <input type="number" class="form-control form-control-sm player-chip-count" placeholder="0" min="0" oninput="updateBettingMoney()">
                     </div>
                     <div class="col betting-money-col" style="display: ${showBettingMoney ? 'block' : 'none'};">
