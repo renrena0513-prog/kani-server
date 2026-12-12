@@ -1714,7 +1714,10 @@ async function submitScores() {
             deal_in_count: player.deal_in_count,
             submitted_by_discord_user_id: submittedBy,
             betting_amount: hasBetting ? bettingPlayer.total : null,
-            betting_payment_method: hasBetting ? bettingResult.paymentMethod : null
+            betting_payment_method: hasBetting ? bettingResult.paymentMethod : null,
+            chip_count: hasBetting ? bettingPlayer.chipCount : null,
+            betting_rate: hasBetting ? bettingResult.rate : null,
+            betting_chip_price: hasBetting ? bettingResult.chipPrice : null
         };
     });
 
@@ -1782,7 +1785,7 @@ async function submitScores() {
         showNotice('スコアを送信しました！', 'success');
 
         // Discord通知を送信
-        await sendDiscordNotification(dataToInsert, yakumanMap, bettingResult);
+        await sendDiscordNotification(dataToInsert, yakumanMap);
 
         // ⑨送信後、チーム名とアカウント名以外をクリア（効率的な連続送信のため）
         clearFormExceptTeamAndAccount();
@@ -1822,7 +1825,7 @@ function clearFormExceptTeamAndAccount() {
  * @param {Array} matchData 挿入された試合結果データ
  * @param {Object} yakumanMap 役満情報のマップ { discordUserId: ['役満名', ...] }
  */
-async function sendDiscordNotification(matchData, yakumanMap = {}, bettingResult = null) {
+async function sendDiscordNotification(matchData, yakumanMap = {}) {
     if (!matchData || matchData.length === 0) return;
 
     const first = matchData[0];
@@ -1835,11 +1838,8 @@ async function sendDiscordNotification(matchData, yakumanMap = {}, bettingResult
     const returnPoints = (isSanma ? 40000 : 30000);
     const umaDisplay = (isSanma ? '0-20' : '10-30');
 
-    // 賭け麻雀の祝儀枚数をアカウント名で引けるようにしておく
-    const bettingByAccountName = {};
-    if (bettingResult) {
-        bettingResult.players.forEach(p => { bettingByAccountName[p.accountName] = p; });
-    }
+    // 賭けルール（レート・祝儀単価）は保存済みデータから取得（全員共通のはず）
+    const bettingRuleRow = matchData.find(p => p.betting_rate !== null && p.betting_rate !== undefined);
 
     // 順位順にソート
     const sorted = [...matchData].sort((a, b) => a.rank - b.rank);
@@ -1869,9 +1869,8 @@ async function sendDiscordNotification(matchData, yakumanMap = {}, bettingResult
         const winDealLine = `🀄和了${p.win_count || 0}　🔫放銃${p.deal_in_count || 0}`;
 
         // 賭け麻雀の祝儀枚数（設定されている場合のみ表示）
-        const bp = bettingByAccountName[p.account_name];
-        const chipText = (bp && bp.chipCount > 0)
-            ? `　　 🀄祝儀: ${bp.chipCount}枚\n`
+        const chipText = (p.chip_count !== null && p.chip_count !== undefined && p.chip_count > 0)
+            ? `　　 🀄祝儀: ${p.chip_count}枚\n`
             : '';
 
         // 賭け麻雀の収支（設定されている場合のみ表示）
@@ -1901,10 +1900,10 @@ async function sendDiscordNotification(matchData, yakumanMap = {}, bettingResult
     ];
 
     // 賭け麻雀が有効な場合、賭けレートと祝儀単価を表示
-    if (bettingResult && bettingResult.moneyEnabled) {
+    if (bettingRuleRow) {
         fields.push({
             name: '🎰 賭けルール',
-            value: `賭けレート: 1000点 ${bettingResult.rate.toLocaleString()} / 祝儀単価: ${bettingResult.chipPrice.toLocaleString()}（${bettingResult.paymentMethod}）\n` +
+            value: `賭けレート: 1000点 ${Number(bettingRuleRow.betting_rate).toLocaleString()} / 祝儀単価: ${Number(bettingRuleRow.betting_chip_price).toLocaleString()}（${bettingRuleRow.betting_payment_method}）\n` +
                 `━━━━━━━━━━━━━━━━`,
             inline: false
         });
