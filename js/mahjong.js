@@ -182,13 +182,17 @@ function renderMainFilters() {
 
     let filters = [];
     if (currentTournament === 'all') {
-        // 全シーズンにチーム戦は不要
+        // 全シーズンは期間内／期間外で分けて表示
         filters = [
-            { id: 'individual_yonma', label: '個人戦（四麻）' },
-            { id: 'individual_sanma', label: '個人戦（三麻）' }
+            { id: 'all_in', label: 'すべて期間内' },
+            { id: 'all_out', label: 'すべて期間外' },
+            { id: 'yonma_in', label: '四麻期間内' },
+            { id: 'yonma_out', label: '四麻期間外' },
+            { id: 'sanma_in', label: '三麻期間内' },
+            { id: 'sanma_out', label: '三麻期間外' }
         ];
-        if (currentMainFilter === 'team') {
-            currentMainFilter = 'individual_yonma';
+        if (!filters.some(f => f.id === currentMainFilter)) {
+            currentMainFilter = 'all_in';
         }
     } else if (currentTournament === '第一回麻雀大会' || currentTournament === '第三回麻雀大会') {
         // 三麻なし
@@ -333,6 +337,32 @@ function showRanking() {
             if (r.tournament_type === '第一回麻雀大会') return false; // 第一回に三麻はない
             return r.mahjong_mode === '三麻';
         });
+    } else if (category === 'all_in') {
+        title.textContent = '個人戦（期間内）ランキング';
+        filtered = seasonFiltered.filter(r => r.tournament_type !== '期間外');
+    } else if (category === 'all_out') {
+        title.textContent = '個人戦（期間外）ランキング';
+        filtered = seasonFiltered.filter(r => r.tournament_type === '期間外');
+    } else if (category === 'yonma_in') {
+        title.textContent = '個人戦（四麻・期間内）ランキング';
+        filtered = seasonFiltered.filter(r => {
+            if (r.tournament_type === '期間外') return false;
+            if (r.tournament_type === '第一回麻雀大会') return true; // 第一回は四麻扱い
+            return r.mahjong_mode === '四麻';
+        });
+    } else if (category === 'yonma_out') {
+        title.textContent = '個人戦（四麻・期間外）ランキング';
+        filtered = seasonFiltered.filter(r => r.tournament_type === '期間外' && r.mahjong_mode === '四麻');
+    } else if (category === 'sanma_in') {
+        title.textContent = '個人戦（三麻・期間内）ランキング';
+        filtered = seasonFiltered.filter(r => {
+            if (r.tournament_type === '期間外') return false;
+            if (r.tournament_type === '第一回麻雀大会') return false; // 第一回に三麻はない
+            return r.mahjong_mode === '三麻';
+        });
+    } else if (category === 'sanma_out') {
+        title.textContent = '個人戦（三麻・期間外）ランキング';
+        filtered = seasonFiltered.filter(r => r.tournament_type === '期間外' && r.mahjong_mode === '三麻');
     } else {
         // デフォルト: 個人戦（四麻）
         title.textContent = '個人戦（四麻）ランキング';
