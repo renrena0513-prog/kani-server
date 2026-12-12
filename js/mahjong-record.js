@@ -74,7 +74,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     await fetchTeams();
     changeTournament(); // 初期化（大会に応じた選択可否・ヒント表示も反映）
     updateRuleDisplay(); // ルール表示の初期設定
+    await autoFillSelf(); // 記録ページを開いた本人を1人目に自動入力
 });
+
+/**
+ * 記録ページを開いた本人（なりすまし中はなりすまし対象）を
+ * 1人目のプレイヤー欄に自動入力する
+ */
+async function autoFillSelf() {
+    try {
+        const effectiveUserId = await getEffectiveUserId();
+        if (!effectiveUserId) return;
+        const profile = allProfiles.find(p => p.discord_user_id === effectiveUserId);
+        if (!profile) return;
+        selectPlayer(1, profile.discord_user_id, profile.account_name || '');
+    } catch (err) {
+        console.error('本人アカウント自動入力エラー:', err);
+    }
+}
 
 async function checkAdminStatus() {
     const { data: { user } } = await supabaseClient.auth.getUser();
@@ -626,17 +643,55 @@ function filterAccountsByTeam(idx) {
 }
 
 /**
- * チーム戦時のアカウント候補を絞り込む
+ * 他の行で既に選択されているチームIDの集合を返す（自分自身の行は除く）
+ */
+function getUsedTeamIds(excludeIdx) {
+    const used = new Set();
+    document.querySelectorAll('.player-entry').forEach(entry => {
+        if (String(entry.dataset.rowIndex) === String(excludeIdx)) return;
+        const teamInput = entry.querySelector('.player-team');
+        if (teamInput && teamInput.value) used.add(teamInput.value);
+    });
+    return used;
+}
+
+/**
+ * 他の行で既に選択されているアカウント（discord_user_id）の集合を返す（自分自身の行は除く）
+ */
+function getUsedAccountIds(excludeIdx) {
+    const used = new Set();
+    document.querySelectorAll('.player-entry').forEach(entry => {
+        if (String(entry.dataset.rowIndex) === String(excludeIdx)) return;
+        const accountInput = entry.querySelector('.player-account');
+        if (accountInput && accountInput.dataset.discordUserId) used.add(accountInput.dataset.discordUserId);
+    });
+    return used;
+}
+
+/**
+ * アカウント候補を絞り込む（同じ人を複数行で選択できないようにする）
+ * チーム戦の場合はさらに:
  * - チームが選択済みなら、そのチームの所属者のみ
- * - チーム未選択なら、いずれかのチームに所属している人のみ（無所属は選択肢から除外）
+ * - チーム未選択なら、いずれかのチームに所属していて、かつ他の行で未使用のチームの人のみ
+ *   （無所属・他行で使用済みのチームの人は除外）
  */
 function getTeamFilteredProfiles(idx, match) {
-    if (match !== 'チーム戦') return allProfiles;
-    const teamSelect = document.querySelector(`#player-row-${idx} .player-team`);
-    if (teamSelect && teamSelect.value) {
-        return allProfiles.filter(p => p.team_id === teamSelect.value);
+    const usedAccountIds = getUsedAccountIds(idx);
+
+    if (match !== 'チーム戦') {
+        return allProfiles.filter(p => !usedAccountIds.has(p.discord_user_id));
     }
-    return allProfiles.filter(p => p.team_id);
+
+    const teamSelect = document.querySelector(`#player-row-${idx} .player-team`);
+    const usedTeamIds = getUsedTeamIds(idx);
+
+    let pool = allProfiles.filter(p => p.team_id);
+    if (teamSelect && teamSelect.value) {
+        pool = pool.filter(p => p.team_id === teamSelect.value);
+    } else {
+        pool = pool.filter(p => !usedTeamIds.has(p.team_id));
+    }
+    return pool.filter(p => !usedAccountIds.has(p.discord_user_id));
 }
 
 // ドロップダウンのフィルタリング
@@ -1510,12 +1565,14 @@ function showTeamDropdown(idx) {
 
 function renderTeamDropdownItems(idx) {
     const list = document.getElementById(`team-dropdown-list-${idx}`);
-    if (allTeams.length === 0) {
+    const usedTeamIds = getUsedTeamIds(idx);
+    const availableTeams = allTeams.filter(t => !usedTeamIds.has(t.id));
+    if (availableTeams.length === 0) {
         list.innerHTML = '<div class="p-2 small text-muted">チームなし</div>';
         return;
     }
 
-    list.innerHTML = allTeams.map(t => {
+    list.innerHTML = availableTeams.map(t => {
         const logoUrl = (t.logo_badge && t.logo_badge.image_url) ? t.logo_badge.image_url : null;
         const logoHtml = logoUrl
             ? `<img src="${logoUrl}" style="width: 24px; height: 24px; object-fit: contain; margin-right: 8px;">`
