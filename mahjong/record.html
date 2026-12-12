@@ -119,6 +119,13 @@
             box-shadow: 0 0 0 4px rgba(45, 138, 94, 0.1);
         }
 
+        .form-card .form-select:disabled {
+            background: repeating-linear-gradient(45deg, #e9ecef, #e9ecef 8px, #dfe3e6 8px, #dfe3e6 16px);
+            border-color: #ced4da;
+            color: #6c757d;
+            cursor: not-allowed;
+        }
+
         /* 中央ダイアログ */
         #notice-modal {
             position: fixed;
@@ -479,6 +486,7 @@
                         <option value="四麻" selected>四麻</option>
                         <option value="三麻">三麻</option>
                     </select>
+                    <div id="mode-fixed-hint" class="small text-secondary fw-semibold mt-1">🔒 第三回は四麻固定です</div>
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">試合形式</label>
@@ -486,6 +494,7 @@
                         <option value="チーム戦" selected>チーム戦</option>
                         <option value="個人戦">個人戦</option>
                     </select>
+                    <div id="match-fixed-hint" class="small text-muted mt-1" style="display: none;">🔒 期間外は個人戦固定です</div>
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">ゲームタイプ</label>

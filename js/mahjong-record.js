@@ -72,8 +72,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     await checkAdminStatus();
     await fetchProfiles();
     await fetchTeams();
-    changePlayerCount(); // 初期化
-    changeMatchMode(); // 初期表示時のチーム戦判定
+    changeTournament(); // 初期化（大会に応じた選択可否・ヒント表示も反映）
     updateRuleDisplay(); // ルール表示の初期設定
 });
 
@@ -143,6 +142,8 @@ function changeTournament() {
     const tournament = document.getElementById('form-tournament').value;
     const modeSelect = document.getElementById('form-mode');
     const matchSelect = document.getElementById('form-match');
+    const modeHint = document.getElementById('mode-fixed-hint');
+    const matchHint = document.getElementById('match-fixed-hint');
 
     if (tournament === '期間外') {
         // 期間外: 四麻/三麻 選択可
@@ -157,6 +158,8 @@ function changeTournament() {
         // 第三回: チーム戦/個人戦どちらも選択可
         matchSelect.disabled = false;
     }
+    if (modeHint) modeHint.style.display = modeSelect.disabled ? 'block' : 'none';
+    if (matchHint) matchHint.style.display = matchSelect.disabled ? 'block' : 'none';
     changeMatchMode();
 }
 
@@ -807,7 +810,9 @@ function selectPlayer(idx, discordUserId, accountName) {
     if (match === 'チーム戦' && profile && profile.team_id) {
         const team = allTeams.find(t => t.id === profile.team_id);
         if (team) {
-            selectTeam(idx, team.id, team.team_name, team.logo_badge?.image_url || '');
+            // ここで呼ぶのは選択したプレイヤー自身の所属チームの反映なので、
+            // 直前に選択したアカウントをクリアしない（clearAccount=false）
+            selectTeam(idx, team.id, team.team_name, team.logo_badge?.image_url || '', false);
         }
     }
 }
@@ -1529,7 +1534,7 @@ function renderTeamDropdownItems(idx) {
     ` + list.innerHTML;
 }
 
-function selectTeam(idx, teamId, teamName, logoUrl) {
+function selectTeam(idx, teamId, teamName, logoUrl, clearAccount = true) {
     const input = document.getElementById(`player-team-input-${idx}`);
     const display = document.getElementById(`selected-team-display-${idx}`);
 
@@ -1545,8 +1550,10 @@ function selectTeam(idx, teamId, teamName, logoUrl) {
     display.innerHTML = `${logoHtml}<span style="font-weight: bold;">${teamName}</span>`;
     document.getElementById(`team-dropdown-list-${idx}`).style.display = 'none';
 
-    // チーム選択変更時のフィルタリンク処理を実行
-    filterAccountsByTeam(idx);
+    if (clearAccount) {
+        // チームを手動で選び直した場合、所属が変わるため選択済みプレイヤーをクリア
+        filterAccountsByTeam(idx);
+    }
 }
 
 function clearTeam(idx) {
