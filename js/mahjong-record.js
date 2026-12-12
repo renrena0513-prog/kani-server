@@ -297,18 +297,6 @@ function toggleBettingMoneyColumns() {
     });
 }
 
-/**
- * やきとり（賭け）対象ボタンのオン/オフを切り替える（ー ⇄ 🐔）
- */
-function toggleYakitoriTarget(btn) {
-    const isActive = btn.dataset.active === 'true';
-    const next = !isActive;
-    btn.dataset.active = next ? 'true' : 'false';
-    btn.textContent = next ? '🐔' : 'ー';
-    btn.classList.toggle('btn-outline-secondary', !next);
-    btn.classList.toggle('btn-danger', next);
-    updateBettingMoney();
-}
 
 /**
  * 賭け麻雀の収支（お金）とやきとり反映後の順位をプレイヤーごとに計算する。
@@ -346,8 +334,9 @@ function computeBettingResults() {
         const rawScoreStr = entry.querySelector('.player-score').value;
         const hasScore = rawScoreStr !== '';
         const rawPoints = hasScore ? Number(rawScoreStr) : 0;
-        const toggleBtn = entry.querySelector('.player-betting-yakitori-toggle');
-        const isYakitoriTarget = yakitoriBettingOn && toggleBtn?.dataset.active === 'true';
+        const winCount = Number(entry.querySelector('.player-win').value || 0);
+        // やきとり対象は和了数0（＝一度も和了していない）で自動判定する
+        const isYakitoriTarget = yakitoriBettingOn && hasScore && winCount === 0;
         const chipInput = entry.querySelector('.player-chip-count');
         const chipCount = chipInput ? (Number(chipInput.value) || 0) : 0;
         const badge = document.getElementById(`rank-badge-${idx}`);
@@ -428,6 +417,13 @@ function updateBettingMoney() {
             } else {
                 rankEl.style.display = 'none';
             }
+        }
+
+        const yakitoriEl = document.getElementById(`betting-yakitori-indicator-${p.idx}`);
+        if (yakitoriEl) {
+            yakitoriEl.textContent = p.isYakitoriTarget ? '🐔' : 'ー';
+            yakitoriEl.classList.toggle('text-danger', p.isYakitoriTarget);
+            yakitoriEl.classList.toggle('fw-bold', p.isYakitoriTarget);
         }
 
         const moneyEl = document.getElementById(`betting-money-${p.idx}`);
@@ -530,7 +526,8 @@ function setupPlayerInputs(count) {
                     </div>
                     <div class="col win-col">
                         <label class="small text-muted">和了数</label>
-                        <input type="number" class="form-control form-control-sm player-win" placeholder="0" min="0">
+                        <input type="number" class="form-control form-control-sm player-win" placeholder="0" min="0"
+                               oninput="updateBettingMoney()">
                     </div>
                     <div class="col deal-col">
                         <label class="small text-muted">放銃数</label>
@@ -540,8 +537,7 @@ function setupPlayerInputs(count) {
                 <div class="row g-2 align-items-center player-row-betting mt-1">
                     <div class="col betting-yakitori-col" style="display: ${showBettingYakitori ? 'block' : 'none'};">
                         <label class="small text-muted">やきとり対象</label>
-                        <button type="button" class="btn btn-outline-secondary w-100 player-betting-yakitori-toggle"
-                                data-active="false" onclick="toggleYakitoriTarget(this)">ー</button>
+                        <div class="form-control form-control-sm text-center bg-light player-betting-yakitori-indicator" id="betting-yakitori-indicator-${i}">ー</div>
                     </div>
                     <div class="col betting-chip-col" style="display: ${showChipCount ? 'block' : 'none'};">
                         <label class="small text-muted">祝儀枚数 <span class="remaining-chip text-primary fw-bold" id="remaining-chip-${i}"></span></label>
