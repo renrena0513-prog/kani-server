@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>すごろくダンジョン 試作ラボ</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="lab-header">
+        <div class="lab-title">🎲 すごろくダンジョン <span class="lab-badge">試作ラボ</span></div>
+        <nav class="lab-tabs">
+            <button class="tab active" data-tab="play">プレイ</button>
+            <button class="tab" data-tab="sim">シミュレーション</button>
+            <button class="tab" data-tab="config">設定</button>
+        </nav>
+    </header>
+
+    <!-- ===== プレイ ===== -->
+    <section id="tab-play" class="tab-page active">
+        <div class="toolbar">
+            <button id="btn-new" class="btn">新しいゲーム</button>
+            <label class="inline">シード <input id="seed-input" type="number" placeholder="ランダム"></label>
+            <button id="btn-undo" class="btn ghost" title="1手戻す">↶ 1手戻す</button>
+            <span class="sep"></span>
+            <button id="btn-step" class="btn ghost">自動で1手</button>
+            <button id="btn-auto" class="btn ghost">▶ オート</button>
+            <label class="inline"><input type="checkbox" id="auto-battle" checked> 戦闘はオート</label>
+            <label class="inline">速度
+                <select id="auto-speed">
+                    <option value="600">ゆっくり</option>
+                    <option value="200" selected>ふつう</option>
+                    <option value="30">はやい</option>
+                    <option value="0">一瞬</option>
+                </select>
+            </label>
+            <span class="sep"></span>
+            <button id="btn-retire" class="btn danger ghost">リタイア</button>
+        </div>
+
+        <div class="hud" id="hud"></div>
+
+        <div class="play-grid">
+            <div class="stage">
+                <div id="battle-view" class="battle-view hidden"></div>
+                <div class="map-wrap"><svg id="map" class="map"></svg></div>
+                <div class="map-legend" id="map-legend"></div>
+            </div>
+            <aside class="side">
+                <div id="action-panel" class="panel action-panel"></div>
+                <div id="players" class="players"></div>
+            </aside>
+        </div>
+
+        <div class="panel log-panel">
+            <div class="panel-title">ログ</div>
+            <div id="log" class="log"></div>
+        </div>
+    </section>
+
+    <!-- ===== シミュレーション ===== -->
+    <section id="tab-sim" class="tab-page">
+        <div class="panel">
+            <div class="panel-title">通しプレイ（ボットが4人分を自動操作）</div>
+            <div class="form-row">
+                <label>ゲーム数 <input id="sim-n" type="number" value="2000" min="1" step="100"></label>
+                <label>シード <input id="sim-seed" type="number" value="1"></label>
+                <label title="序盤の分岐で遠回りを選ぶ確率">寄り道率 <input id="sim-explore" type="number" value="0.5" min="0" max="1" step="0.1"></label>
+                <label title="このレベル以上で最短ルートへ">急ぐLv <input id="sim-rushlv" type="number" value="4" min="1" max="5"></label>
+                <label title="このターン以降は最短ルートへ">急ぐターン <input id="sim-rushturn" type="number" value="6" min="1" max="10"></label>
+                <label title="強化時のジャンル選択の方針">強化ジャンル
+                    <select id="sim-genre">
+                        <option value="roles" selected>役割分担（下の指定）</option>
+                        <option value="focus">自分のサイコロで多いジャンル</option>
+                        <option value="none">指定しない</option>
+                        <option value="phys">物理</option>
+                        <option value="magic">魔法</option>
+                        <option value="heal">回復</option>
+                        <option value="status">状態異常</option>
+                    </select>
+                </label>
+                <label title="プレイヤー1～4の担当ジャンル（phys=物理 magic=魔法 heal=回復 status=状態異常）">役割 <input id="sim-roles" type="text" value="phys,phys,heal,status" style="width:180px"></label>
+                <label title="担当ジャンルのスキルを何倍に評価するか">役割の重み <input id="sim-rolebias" type="number" value="1.6" min="1" step="0.1"></label>
+                <button id="btn-sim" class="btn">実行</button>
+            </div>
+            <div id="sim-result"></div>
+        </div>
+        <div class="panel">
+            <div class="panel-title">魔王戦だけを検証</div>
+            <div class="form-row">
+                <label>戦闘数 <input id="boss-n" type="number" value="2000" min="1" step="100"></label>
+                <label>レベル <select id="boss-lv"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option></select></label>
+                <label>サイコロ構成 <input id="boss-tiers" type="text" value="2,2,3,3,4,5" title="各面のTierをカンマ区切りで（6面）。スキルはTier内からランダム"></label>
+                <button id="btn-boss" class="btn">実行</button>
+            </div>
+            <div id="boss-result"></div>
+        </div>
+        <p class="note">シミュレーションのボットは「強そうなスキルを選ぶ・弱い面と交換・終盤は最短ルート」程度の単純な判断です。人間のプレイとは差があります。</p>
+    </section>
+
+    <!-- ===== 設定 ===== -->
+    <section id="tab-config" class="tab-page">
+        <div class="panel">
+            <div class="panel-title">設定データ（JSON）</div>
+            <p class="note">スキル・モンスター・レベル・確率・イベント・報酬・マップなど、ゲームの数値はすべてここで変更できます。
+                「適用」するとこのブラウザに保存され、プレイとシミュレーションに反映されます（サーバーには送られません）。
+                書き方は <code>engine/master.js</code> 冒頭のコメントを参照してください。</p>
+            <div class="form-row">
+                <button id="btn-cfg-apply" class="btn">適用</button>
+                <button id="btn-cfg-reset" class="btn ghost">初期値に戻す</button>
+                <button id="btn-cfg-download" class="btn ghost">ダウンロード</button>
+                <label class="btn ghost file-btn">読み込み<input type="file" id="cfg-file" accept=".json,application/json"></label>
+                <span id="cfg-status" class="cfg-status"></span>
+            </div>
+            <textarea id="cfg-text" class="cfg-text" spellcheck="false"></textarea>
+        </div>
+    </section>
+
+    <script type="module" src="app.js"></script>
+</body>
+</html>
