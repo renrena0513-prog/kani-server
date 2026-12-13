@@ -184,6 +184,7 @@ function renderMainFilters() {
     if (currentTournament === 'all') {
         // 全シーズンは期間内／期間外で分けて表示
         filters = [
+            { id: 'all_everything', label: 'すべて' },
             { id: 'all_in', label: 'すべて期間内' },
             { id: 'all_out', label: 'すべて期間外' },
             { id: 'yonma_in', label: '四麻期間内' },
@@ -192,7 +193,7 @@ function renderMainFilters() {
             { id: 'sanma_out', label: '三麻期間外' }
         ];
         if (!filters.some(f => f.id === currentMainFilter)) {
-            currentMainFilter = 'all_in';
+            currentMainFilter = 'all_everything';
         }
     } else if (currentTournament === '第一回麻雀大会' || currentTournament === '第三回麻雀大会') {
         // 三麻なし
@@ -337,6 +338,9 @@ function showRanking() {
             if (r.tournament_type === '第一回麻雀大会') return false; // 第一回に三麻はない
             return r.mahjong_mode === '三麻';
         });
+    } else if (category === 'all_everything') {
+        title.textContent = '個人戦（全期間・全モード）ランキング';
+        filtered = seasonFiltered;
     } else if (category === 'all_in') {
         title.textContent = '個人戦（期間内）ランキング';
         filtered = seasonFiltered.filter(r => r.tournament_type !== '期間外');
