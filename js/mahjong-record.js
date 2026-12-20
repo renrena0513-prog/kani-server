@@ -1438,11 +1438,15 @@ async function submitScores() {
 
             // チーム名を取得（selectのvalueはIDなので、実際のチーム名を取得）
             let teamName = null;
+            let teamId = null;
             if (match === 'チーム戦') {
-                const teamId = entry.querySelector('.player-team').value;
-                if (teamId) {
-                    const team = allTeams.find(t => t.id === teamId);
-                    teamName = team ? team.team_name : null;
+                const selectedTeamId = entry.querySelector('.player-team').value;
+                if (selectedTeamId) {
+                    const team = allTeams.find(t => t.id === selectedTeamId);
+                    if (team) {
+                        teamId = team.id;
+                        teamName = team.team_name;
+                    }
                 }
             }
 
@@ -1450,6 +1454,7 @@ async function submitScores() {
                 discord_user_id: discordUserId || null,
                 account_name: accountName,
                 raw_points: rawPoints,
+                team_id: teamId,
                 team_name: teamName,
                 win_count: Number(entry.querySelector('.player-win').value || 0),
                 deal_in_count: Number(entry.querySelector('.player-deal').value || 0)
@@ -1477,7 +1482,7 @@ async function submitScores() {
     // 3. チーム戦のバリデーション
     if (match === 'チーム戦') {
         // 3-1. チーム未入力チェック
-        const missingTeam = tempData.some(p => !p.team_name);
+        const missingTeam = tempData.some(p => !p.team_id);
         if (missingTeam) {
             showNotice('チーム戦では全員のチームを選択してください。', 'warning');
             resetSubmitBtn();
@@ -1485,7 +1490,7 @@ async function submitScores() {
         }
 
         // 3-2. チーム重複チェック
-        const teams = tempData.map(p => p.team_name);
+        const teams = tempData.map(p => p.team_id);
         if (new Set(teams).size !== teams.length) {
             showNotice('同じチームが複数選択されています。チーム戦では異なるチームを選択してください。', 'warning');
             resetSubmitBtn();
@@ -1720,6 +1725,7 @@ async function submitScores() {
             mahjong_mode: mode,
             match_mode: match,
             game_type: gameType,
+            team_id: player.team_id,
             team_name: player.team_name,
             rank: player.rank,
             raw_points: player.raw_points,

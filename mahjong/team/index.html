@@ -1107,7 +1107,7 @@
                                 <div class="card-body">
                                     <h5 class="card-title fw-bold">🏆 あびす</h5>
                                     <p class="card-text text-muted small">チーム戦決勝卓の参加権があるチームです。</p>
-                                    <button class="btn btn-success w-100" onclick="joinUnlimitedTeam('あびす')">あびすに参加</button>
+                                    <button class="btn btn-success w-100" onclick="joinUnlimitedTeam('83f9d7d6-00f1-4a17-a28e-0f6df24118fc', 'あびす')">あびすに参加</button>
                                 </div>
                             </div>
                         </div>
@@ -1117,7 +1117,7 @@
                                     <h5 class="card-title fw-bold">🌸 ななち</h5>
                                     <p class="card-text text-muted small">チーム戦の決勝卓の参加権がないまったりチームです。<br>
                                     <small class="text-warning">※ランキングには反映されますが、TOP4に入っても決勝卓の参加権がなく、5位のチームが決勝卓の参加になります。</small></p>
-                                    <button class="btn btn-primary w-100" onclick="joinUnlimitedTeam('ななち')">ななちに参加</button>
+                                    <button class="btn btn-primary w-100" onclick="joinUnlimitedTeam('90c142ae-d06f-4935-b1c2-9c9f23b96aff', 'ななち')">ななちに参加</button>
                                 </div>
                             </div>
                         </div>
@@ -1307,7 +1307,20 @@
         const TEAM_LOG_PER_PAGE = 10;
         let teamLogMatches = [];
         let teamLogPlayers = [];
-        let teamLogoMap = {};
+        let teamLogoMap = {}; // key: チームID
+        let teamNameMap = {}; // key: チームID
+
+        async function loadTeamMaps() {
+            const { data: teamsData } = await supabaseClient
+                .from('teams')
+                .select('id, team_name, logo_badge:badges!logo_badge_id(image_url)');
+            teamLogoMap = {};
+            teamNameMap = {};
+            (teamsData || []).forEach(t => {
+                teamNameMap[t.id] = t.team_name;
+                if (t.logo_badge?.image_url) teamLogoMap[t.id] = t.logo_badge.image_url;
+            });
+        }
         let teamStatsRecords = [];
         let selectedNewLeader = null;
         let effectiveDiscordId = null;
@@ -1363,13 +1376,7 @@
                     isTeamAdmin = true;
                     myTeam = adminTeam;
 
-                    const { data: teamsData } = await supabaseClient
-                        .from('teams')
-                        .select('team_name, logo_badge:badges!logo_badge_id(image_url)');
-                    teamLogoMap = {};
-                    (teamsData || []).forEach(t => {
-                        if (t.team_name && t.logo_badge?.image_url) teamLogoMap[t.team_name] = t.logo_badge.image_url;
-                    });
+                    await loadTeamMaps();
 
                     await renderTeamContent();
                     document.getElementById('loading').style.display = 'none';
@@ -1408,18 +1415,14 @@
             myTeam = team;
             isTeamAdmin = team.creator_discord_id === effectiveDiscordId;
             // あびす・ななちはリーダー不在チームなので常に無効化
-            const LEADERLESS_TEAMS = ['あびす', 'ななち'];
-            if (LEADERLESS_TEAMS.includes(team.team_name)) isTeamAdmin = false;
+            // （同名チームと区別するためIDで判定）
+            const LEADERLESS_TEAM_IDS = [
+                '83f9d7d6-00f1-4a17-a28e-0f6df24118fc', // あびす
+                '90c142ae-d06f-4935-b1c2-9c9f23b96aff'  // ななち
+            ];
+            if (LEADERLESS_TEAM_IDS.includes(team.id)) isTeamAdmin = false;
 
-            const { data: teamsData } = await supabaseClient
-                .from('teams')
-                .select('team_name, logo_badge:badges!logo_badge_id(image_url)');
-            teamLogoMap = {};
-            (teamsData || []).forEach(t => {
-                if (t.team_name && t.logo_badge?.image_url) {
-                    teamLogoMap[t.team_name] = t.logo_badge.image_url;
-                }
-            });
+            await loadTeamMaps();
 
             await renderTeamContent();
 
@@ -2133,7 +2136,7 @@
             applyTeamLogFilters(...Object.values(getCurrentTeamFilters()));
 
             // 対戦相性
-            const matchupList = calculateTeamMatchupFiltered(teamLogPlayers, myTeam?.team_name || '', ...Object.values(getCurrentTeamFilters()));
+            const matchupList = calculateTeamMatchupFiltered(teamLogPlayers, myTeam?.id || '', ...Object.values(getCurrentTeamFilters()));
             renderTeamMatchups(matchupList);
         }
 
@@ -2215,7 +2218,7 @@
         }
 
         async function renderTeamRanks() {
-            if (!myTeam?.team_name) return;
+            if (!myTeam?.id) return;
             try {
                 const { data: allTeamRecords, error } = await supabaseClient
                     .from('match_results')
@@ -2226,7 +2229,8 @@
 
                 const teamMap = {};
                 (allTeamRecords || []).forEach(r => {
-                    const key = r.team_name;
+                    const key = teamKeyOf(r);
+                    if (!key) return;
                     if (!teamMap[key]) teamMap[key] = [];
                     teamMap[key].push(r);
                 });
@@ -2239,7 +2243,7 @@
                     const sorted = teamStatsList
                         .filter(t => t.stats.games > 0)
                         .sort((a, b) => higherIsBetter ? (b.stats[key] - a.stats[key]) : (a.stats[key] - b.stats[key]));
-                    const idx = sorted.findIndex(t => t.team === myTeam.team_name);
+                    const idx = sorted.findIndex(t => t.team === myTeam.id);
                     return idx >= 0 ? `${idx + 1}/${sorted.length}位` : '-';
                 };
 
@@ -2350,7 +2354,7 @@
             const stats = calculateTeamAggregate(target);
             renderTeamStats(stats);
 
-            const matchupList = calculateTeamMatchupFiltered(teamLogPlayers, myTeam?.team_name || '', memberId, mode, lengthMode, tournament);
+            const matchupList = calculateTeamMatchupFiltered(teamLogPlayers, myTeam?.id || '', memberId, mode, lengthMode, tournament);
             renderTeamMatchups(matchupList);
 
             teamLogPage = 1;
@@ -2362,8 +2366,19 @@
             }
         }
 
-        function calculateTeamMatchupFiltered(players, myTeamName, memberId, mode, lengthMode, tournament) {
+        // チームはIDで区別する（同名チームがありうるため）。team_id がない古い記録は名前で区別
+        function teamKeyOf(r) {
+            if (r.team_id) return r.team_id;
+            return r.team_name ? `name:${r.team_name}` : null;
+        }
+
+        function teamDisplayNameOf(r) {
+            return (r.team_id && teamNameMap[r.team_id]) || r.team_name || '';
+        }
+
+        function calculateTeamMatchupFiltered(players, myTeamKey, memberId, mode, lengthMode, tournament) {
             const matchMap = {};
+            const teamDisplayByKey = {};
             const memberMatchSet = new Set();
 
             players.forEach(p => {
@@ -2375,20 +2390,21 @@
                     memberMatchSet.add(p.match_id);
                 }
                 if (!matchMap[p.match_id]) matchMap[p.match_id] = {};
-                const team = p.team_name;
+                const team = teamKeyOf(p);
                 if (!team) return;
                 matchMap[p.match_id][team] = (matchMap[p.match_id][team] || 0) + normalizeScore(p);
+                if (!teamDisplayByKey[team]) teamDisplayByKey[team] = teamDisplayNameOf(p);
             });
 
             const diffMap = {};
             Object.entries(matchMap).forEach(([matchId, teams]) => {
                 if (memberId && memberId !== 'all' && !memberMatchSet.has(matchId)) return;
-                const myScore = teams[myTeamName];
+                const myScore = teams[myTeamKey];
                 if (typeof myScore !== 'number') return;
                 Object.entries(teams).forEach(([team, score]) => {
-                    if (team === myTeamName) return;
+                    if (team === myTeamKey) return;
                     const diff = myScore - score;
-                    if (!diffMap[team]) diffMap[team] = { team, diff: 0 };
+                    if (!diffMap[team]) diffMap[team] = { team, name: teamDisplayByKey[team] || '', diff: 0 };
                     diffMap[team].diff += diff;
                 });
             });
@@ -2408,7 +2424,7 @@
                 const logo = teamLogoMap[item.team] ? `<img src="${teamLogoMap[item.team]}" class="team-logo-mini" onerror="this.remove()">` : '';
                 return `
                     <div class="matchup-card">
-                        <span class="d-flex align-items-center gap-2 fw-bold">${logo}${item.team}</span>
+                        <span class="d-flex align-items-center gap-2 fw-bold">${logo}${item.name}</span>
                         <span class="${cls} fw-bold">${prefix}${item.diff.toFixed(1)}</span>
                     </div>
                 `;
@@ -2493,13 +2509,13 @@
                                 const scoreClass = score >= 0 ? 'text-success' : 'text-danger';
                                 const scorePrefix = score >= 0 ? '+' : '';
                                 const rankEmoji = getRankEmoji(p.rank);
-                                const teamLogo = teamLogoMap[p.team_name] ? `<img src="${teamLogoMap[p.team_name]}" class="team-logo-mini" onerror="this.remove()">` : '';
+                                const teamLogo = teamLogoMap[p.team_id] ? `<img src="${teamLogoMap[p.team_id]}" class="team-logo-mini" onerror="this.remove()">` : '';
                                 return `
                                     <div class="player-entry ${isMember ? 'fw-bold border-start border-3 ps-2 border-success' : ''}" 
                                          style="flex: 1 1 180px; max-width: 280px; min-width: 140px; padding: 4px;">
                                         <div class="player-team-row">
                                             ${teamLogo}
-                                            <span class="text-truncate">${p.team_name || ''}</span>
+                                            <span class="text-truncate">${teamDisplayNameOf(p)}</span>
                                         </div>
                                         <div class="player-info-row">
                                             <img src="${p.avatar_url}" class="rounded-circle" width="22" height="22" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=22'">
@@ -2569,8 +2585,8 @@
         }
 
         function redirectToTeamRanking(subFilter) {
-            if (!myTeam?.team_name) return;
-            const anchor = `#rank-team-${encodeURIComponent(myTeam.team_name)}`;
+            if (!myTeam?.id) return;
+            const anchor = `#rank-team-${encodeURIComponent(myTeam.id)}`;
             const url = `../index.html?main=team&sub=${encodeURIComponent(subFilter || 'all')}${anchor}`;
             window.location.href = url;
         }
@@ -2618,7 +2634,7 @@
             try {
                 const discordId = effectiveDiscordId;
 
-                // チーム作成
+                // チーム作成（チームはIDで区別するので、同じ名前でも作成可能）
                 const { data: newTeam, error: teamError } = await supabaseClient
                     .from('teams')
                     .insert({
@@ -2816,7 +2832,7 @@
 
         // ========== 人数制限なしチーム即時参加 ==========
 
-        async function joinUnlimitedTeam(teamName) {
+        async function joinUnlimitedTeam(teamId, teamName) {
             const errorDiv = document.getElementById('unlimited-join-error');
             errorDiv.style.display = 'none';
 
@@ -2824,7 +2840,7 @@
                 let { data: team } = await supabaseClient
                     .from('teams')
                     .select('id')
-                    .eq('team_name', teamName)
+                    .eq('id', teamId)
                     .maybeSingle();
 
                 if (!team) {

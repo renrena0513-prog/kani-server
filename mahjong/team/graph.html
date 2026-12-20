@@ -316,16 +316,36 @@
             return all;
         }
 
+        // チームはIDで区別する（同名チームがありうるため）
+        let teamNameById = {};
+
         async function fetchTeamLogos() {
             const { data, error } = await supabaseClient
                 .from('teams')
-                .select('team_name, logo_badge:badges!logo_badge_id(image_url)');
+                .select('id, team_name, logo_badge:badges!logo_badge_id(image_url)');
             if (error) throw error;
             const map = {};
+            teamNameById = {};
             (data || []).forEach(t => {
-                if (t.team_name) map[t.team_name] = t.logo_badge?.image_url || '';
+                teamNameById[t.id] = t.team_name;
+                map[t.id] = t.logo_badge?.image_url || '';
             });
             return map;
+        }
+
+        // team_id がない古い記録は名前で区別
+        function getTeamKey(r) {
+            if (r.team_id) return r.team_id;
+            return r.team_name ? `name:${r.team_name}` : '';
+        }
+
+        function getTeamLabel(key) {
+            if (teamNameById[key]) return teamNameById[key];
+            return String(key || '').replace(/^name:/, '');
+        }
+
+        function compareTeamKeys(a, b) {
+            return getTeamLabel(a).localeCompare(getTeamLabel(b));
         }
 
         async function fetchPlayerAvatars(records) {
@@ -361,11 +381,12 @@
             records.forEach(r => {
                 if (r.match_mode !== 'チーム戦') return;
                 const key = getPlayerKey(r);
-                if (!key || !r.team_name) return;
-                map.set(key, r.team_name);
-                teamSet.add(r.team_name);
+                const teamKey = getTeamKey(r);
+                if (!key || !teamKey) return;
+                map.set(key, teamKey);
+                teamSet.add(teamKey);
             });
-            return { playerTeamMap: map, teams: Array.from(teamSet).sort((a, b) => a.localeCompare(b)) };
+            return { playerTeamMap: map, teams: Array.from(teamSet).sort(compareTeamKeys) };
         }
 
         function buildSeries(records) {
@@ -379,7 +400,7 @@
 
             records.forEach(r => {
                 if (r.match_mode !== 'チーム戦') return;
-                const groupKey = groupMode === 'player' ? getPlayerKey(r) : r.team_name;
+                const groupKey = groupMode === 'player' ? getPlayerKey(r) : getTeamKey(r);
                 if (!groupKey) return;
                 const dateKey = formatDateJST(r.event_datetime);
                 if (!dateKey) return;
@@ -396,7 +417,7 @@
             });
 
             const dates = Array.from(dateSet).sort((a, b) => a.localeCompare(b));
-            const teamNames = Array.from(dailyByTeam.keys()).sort((a, b) => a.localeCompare(b));
+            const teamNames = Array.from(dailyByTeam.keys()).sort(groupMode === 'player' ? (a, b) => a.localeCompare(b) : compareTeamKeys);
             const datasets = teamNames.map((team, idx) => {
                 const dateMap = dailyByTeam.get(team) || new Map();
                 let running = 0;
@@ -406,7 +427,7 @@
                     return running;
                 });
                 const color = colorForIndex(idx);
-                const displayLabel = groupMode === 'player' ? (labelMap.get(team) || team) : team;
+                const displayLabel = groupMode === 'player' ? (labelMap.get(team) || team) : getTeamLabel(team);
                 return {
                     key: team,
                     label: displayLabel,
@@ -429,7 +450,7 @@
             const labelMap = new Map();
             records.forEach(r => {
                 if (r.match_mode !== 'チーム戦') return;
-                const groupKey = groupMode === 'player' ? getPlayerKey(r) : r.team_name;
+                const groupKey = groupMode === 'player' ? getPlayerKey(r) : getTeamKey(r);
                 if (!groupKey) return;
                 const dateKey = formatDateJST(r.event_datetime);
                 if (!dateKey) return;
@@ -457,7 +478,7 @@
                 : matches;
 
             const teamNames = Array.from(new Set(limitedMatches.flatMap(m => Array.from(m.perKey.keys()))))
-                .sort((a, b) => a.localeCompare(b));
+                .sort(groupMode === 'player' ? (a, b) => a.localeCompare(b) : compareTeamKeys);
             const labels = limitedMatches.map((_, i) => `${i + 1}`);
             const datasets = teamNames.map((team, idx) => {
                 let running = 0;
@@ -467,7 +488,7 @@
                     return running;
                 });
                 const color = colorForIndex(idx);
-                const displayLabel = groupMode === 'player' ? (labelMap.get(team) || team) : team;
+                const displayLabel = groupMode === 'player' ? (labelMap.get(team) || team) : getTeamLabel(team);
                 return {
                     key: team,
                     label: displayLabel,
@@ -535,7 +556,7 @@
                 ? datasets.filter(ds => playerTeamMap.get(ds.key || ds.label) === selectedPlayerTeam)
                 : datasets;
             area.innerHTML = visibleDatasets.map((ds, idx) => {
-                const logo = teamLogoMap?.[ds.label] || '';
+                const logo = teamLogoMap?.[ds.key] || '';
                 let iconHtml = '';
                 if (groupMode === 'player') {
                     const avatar = playerAvatarMap?.[ds.key] || '';
@@ -609,7 +630,7 @@
                     <button class="btn btn-sm btn-outline-light team-toggle ${isActive ? 'active' : 'off'}" data-team="${team}">
                         <span class="team-color-dot" style="background:#ffffff"></span>
                         ${iconHtml}
-                        ${team}
+                        ${getTeamLabel(team)}
                     </button>
                 `;
             }).join('');

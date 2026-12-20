@@ -475,7 +475,19 @@ async function editMatch(matchId) {
                 card.style.display = 'block';
                 card.querySelector('.player-record-id').value = r.id;
                 card.querySelector('.player-account-name').value = r.account_name || '';
-                card.querySelector('.player-team-name').value = r.team_name || '';
+                const teamSelect = card.querySelector('.player-team-name');
+                if (r.team_id && adminTeamNameById[r.team_id] !== undefined) {
+                    teamSelect.value = r.team_id;
+                } else if (r.team_name) {
+                    // チームが削除済みなどでIDがない記録は、名前だけ保持する
+                    const opt = document.createElement('option');
+                    opt.value = `name:${r.team_name}`;
+                    opt.textContent = `${r.team_name}（チームなし）`;
+                    teamSelect.appendChild(opt);
+                    teamSelect.value = opt.value;
+                } else {
+                    teamSelect.value = '';
+                }
                 card.querySelector('.player-raw-points').value = r.raw_points || 0;
                 card.querySelector('.player-win-count').value = r.win_count || 0;
                 card.querySelector('.player-deal-in-count').value = r.deal_in_count || 0;
@@ -525,11 +537,13 @@ async function editMatch(matchId) {
 /**
  * ユーザーとチームのプルダウンを初期化
  */
+let adminTeamNameById = {};
+
 async function populateDropdowns() {
     try {
         const [pRes, tRes] = await Promise.all([
             supabaseClient.from('profiles').select('account_name, discord_user_id').limit(10000),
-            supabaseClient.from('teams').select('team_name').limit(1000)
+            supabaseClient.from('teams').select('id, team_name, created_at').limit(1000)
         ]);
 
         if (pRes.error) throw pRes.error;
@@ -537,6 +551,19 @@ async function populateDropdowns() {
 
         const profiles = (pRes.data || []).sort((a, b) => (a.account_name || "").localeCompare(b.account_name || "", 'ja'));
         const teams = (tRes.data || []).sort((a, b) => (a.team_name || "").localeCompare(b.team_name || "", 'ja'));
+
+        // チームはIDで区別する。同名チームは作成日を添えて見分けられるようにする
+        adminTeamNameById = {};
+        const nameCount = {};
+        teams.forEach(t => {
+            adminTeamNameById[t.id] = t.team_name;
+            nameCount[t.team_name] = (nameCount[t.team_name] || 0) + 1;
+        });
+        const teamOptionLabel = (t) => {
+            if (nameCount[t.team_name] <= 1 || !t.created_at) return t.team_name;
+            const d = new Date(t.created_at);
+            return `${t.team_name}（${d.getFullYear()}/${d.getMonth() + 1}作成）`;
+        };
 
         document.querySelectorAll('.player-edit-card').forEach(card => {
             const accSelect = card.querySelector('.player-account-name');
@@ -566,8 +593,8 @@ async function populateDropdowns() {
             teamSelect.innerHTML = '<option value="">(なし)</option>';
             teams.forEach(t => {
                 const opt = document.createElement('option');
-                opt.value = t.team_name;
-                opt.textContent = t.team_name;
+                opt.value = t.id;
+                opt.textContent = teamOptionLabel(t);
                 teamSelect.appendChild(opt);
             });
             teamSelect.value = currentTeam;
@@ -733,7 +760,15 @@ async function saveRecord() {
         // 1. 各プレイヤーのデータ準備と資産同期
         for (const card of playerRows) {
             const accountName = card.querySelector('.player-account-name').value;
-            const teamName = isIndividual ? null : card.querySelector('.player-team-name').value;
+            const teamValue = isIndividual ? '' : card.querySelector('.player-team-name').value;
+            let teamId = null;
+            let teamName = null;
+            if (teamValue.startsWith('name:')) {
+                teamName = teamValue.slice(5);
+            } else if (teamValue) {
+                teamId = teamValue;
+                teamName = adminTeamNameById[teamValue] || null;
+            }
             const rawPoints = parseInt(card.querySelector('.player-raw-points').value || 0);
             const finalScore = parseFloat(card.querySelector('.player-final-score').value || 0);
             const rank = parseInt(card.querySelector('.player-rank').value || 1);
@@ -774,6 +809,7 @@ async function saveRecord() {
                 mahjong_mode: mahjongMode,
                 match_mode: matchMode,
                 account_name: accountName,
+                team_id: teamId,
                 team_name: teamName,
                 raw_points: rawPoints,
                 final_score: finalScore,

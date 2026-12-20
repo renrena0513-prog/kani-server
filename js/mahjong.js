@@ -95,13 +95,16 @@ async function fetchData() {
         // チーム情報取得（ロゴ用）
         const { data: teamsData } = await supabaseClient
             .from('teams')
-            .select('team_name, logo_badge:badges!logo_badge_id(image_url)');
+            .select('id, team_name, logo_badge:badges!logo_badge_id(image_url)');
 
+        // チームはIDで区別する（同名チームがありうるため）
         window.teamLogoMap = {};
+        window.teamNameMap = {};
         if (teamsData) {
             teamsData.forEach(t => {
+                window.teamNameMap[t.id] = t.team_name;
                 if (t.logo_badge && t.logo_badge.image_url) {
-                    window.teamLogoMap[t.team_name] = t.logo_badge.image_url;
+                    window.teamLogoMap[t.id] = t.logo_badge.image_url;
                 }
             });
         }
@@ -404,6 +407,16 @@ function showRanking() {
     renderRanking(filtered, groupKey, type);
 }
 
+// チーム集計キー: team_id があればIDで区別し、ない記録（第一回など）は名前で区別する
+function teamKey(r) {
+    if (r.team_id) return r.team_id;
+    return r.team_name ? `name:${r.team_name}` : null;
+}
+
+function teamDisplayName(r) {
+    return (r.team_id && window.teamNameMap && window.teamNameMap[r.team_id]) || r.team_name || '';
+}
+
 function renderRanking(records, groupKey, type = 'all') {
     // ランキング集計
     const summary = {};
@@ -415,8 +428,8 @@ function renderRanking(records, groupKey, type = 'all') {
             target[key] = {
                 key: key,
                 discord_user_id: groupKey === 'team_name' ? null : (r.discord_user_id || null),
-                nickname: groupKey === 'team_name' ? key : (r.nickname || r.account_name || key),
-                display: key,
+                nickname: groupKey === 'team_name' ? teamDisplayName(r) : (r.nickname || r.account_name || key),
+                display: groupKey === 'team_name' ? teamDisplayName(r) : key,
                 score: 0,
                 raw_diff: 0,
                 point_count: 0,
@@ -446,7 +459,7 @@ function renderRanking(records, groupKey, type = 'all') {
     const addRecord = (target, r) => {
         let key;
         if (groupKey === 'team_name') {
-            key = r.team_name;
+            key = teamKey(r);
         } else {
             key = r.discord_user_id;
             if (!key || key === 'null') {
@@ -941,10 +954,10 @@ function renderRanking(records, groupKey, type = 'all') {
                 <div class="tc-header">
                     <div class="tc-rankicon">
                         <span class="tc-medal">${medal}</span>
-                        ${teamLogoUrl ? `<img src="${teamLogoUrl}" class="tc-icon" alt="${s.key}">` : `<div class="tc-icon-placeholder">🏅</div>`}
+                        ${teamLogoUrl ? `<img src="${teamLogoUrl}" class="tc-icon" alt="${s.display}">` : `<div class="tc-icon-placeholder">🏅</div>`}
                     </div>
                     <div class="tc-info">
-                        <div class="tc-name">${s.key}</div>
+                        <div class="tc-name">${s.display}</div>
                         <div class="tc-score-wrap">
                             <div class="tc-score">${statValue}</div>
                             ${(type === 'max_score' || type === 'max_points') ? '' : `<div class="tc-delta" style="color:${delta.color};">${delta.text}</div>`}
