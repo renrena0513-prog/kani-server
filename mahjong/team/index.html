@@ -234,6 +234,10 @@
             gap: 8px;
         }
 
+        .score-pair { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; margin-left: 8px; line-height: 1.25; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .score-pair-points { font-size: 1.05rem; font-weight: 700; }
+        .score-pair-score { font-size: 0.75rem; font-weight: 500; color: #6c757d; }
+
         @media (max-width: 767px) {
             .member-score-table thead {
                 display: none;
@@ -892,27 +896,6 @@
                 </div>
                 <div id="team-stats-grid" class="row g-3 mb-4">
                     <div class="col-12 col-md-4">
-                        <div class="stat-card-mini clickable" data-rank-key="scoreTotal" onclick="redirectToTeamRanking('all')">
-                            <div class="stat-label-mini">合計スコア</div>
-                            <div class="stat-value-mini" id="team-stat-score-total">-</div>
-                            <div class="stat-rank" id="team-rank-score-total">-</div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="stat-card-mini clickable" data-rank-key="scoreAvg" onclick="redirectToTeamRanking('avg_score')">
-                            <div class="stat-label-mini">平均スコア</div>
-                            <div class="stat-value-mini" id="team-stat-score-avg">-</div>
-                            <div class="stat-rank" id="team-rank-score-avg">-</div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="stat-card-mini clickable" data-rank-key="scoreMax" onclick="redirectToTeamRanking('max_score')">
-                            <div class="stat-label-mini">最大スコア</div>
-                            <div class="stat-value-mini" id="team-stat-score-max">-</div>
-                            <div class="stat-rank" id="team-rank-score-max">-</div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
                         <div class="stat-card-mini clickable" data-rank-key="total" onclick="redirectToTeamRanking('total_points')">
                             <div class="stat-label-mini">合計得点</div>
                             <div class="stat-value-mini" id="team-stat-total">-</div>
@@ -931,6 +914,27 @@
                             <div class="stat-label-mini">最大得点</div>
                             <div class="stat-value-mini" id="team-stat-max">-</div>
                             <div class="stat-rank" id="team-rank-max">-</div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <div class="stat-card-mini clickable" data-rank-key="scoreTotal" onclick="redirectToTeamRanking('all')">
+                            <div class="stat-label-mini">合計スコア</div>
+                            <div class="stat-value-mini" id="team-stat-score-total">-</div>
+                            <div class="stat-rank" id="team-rank-score-total">-</div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <div class="stat-card-mini clickable" data-rank-key="scoreAvg" onclick="redirectToTeamRanking('avg_score')">
+                            <div class="stat-label-mini">平均スコア</div>
+                            <div class="stat-value-mini" id="team-stat-score-avg">-</div>
+                            <div class="stat-rank" id="team-rank-score-avg">-</div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <div class="stat-card-mini clickable" data-rank-key="scoreMax" onclick="redirectToTeamRanking('max_score')">
+                            <div class="stat-label-mini">最大スコア</div>
+                            <div class="stat-value-mini" id="team-stat-score-max">-</div>
+                            <div class="stat-rank" id="team-rank-score-max">-</div>
                         </div>
                     </div>
                     <div class="col-12 col-md-4">
@@ -992,7 +996,8 @@
                 </div>
 
                 <!-- 対戦相性 -->
-                <h4 class="mb-3">⚔️ 対戦相性</h4>
+                <h4 class="mb-1">⚔️ 対戦相性</h4>
+                <p class="text-muted small mb-3">同じ卓で打ったときの、自分のチームと相手チームの得点差の合計です。</p>
                 <div id="team-matchup-list" class="matchup-grid mb-4">
                     <div class="text-muted small">-</div>
                 </div>
@@ -1320,6 +1325,17 @@
 
         // final_scoreは常に「スコア」単位（例:74.3）で保存されている
         const normalizeScore = (r) => Number(r.final_score || r.score || 0);
+        // 得点は、最終の点数から持ち点を引いた差分
+        const pointsOf = (r) => (r.raw_points != null ? Number(r.raw_points) - (r.mahjong_mode === '三麻' ? 35000 : 25000) : 0);
+        const signedPoints = (v) => `${v > 0 ? '+' : ''}${Math.round(v).toLocaleString()}`;
+        const signedScore = (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
+        const signClass = (v) => (v > 0 ? 'text-success' : v < 0 ? 'text-danger' : 'text-muted');
+        // 第三回は得点で順位が決まるので、得点を大きく、スコアをその下に小さく出す
+        const scorePairHtml = (points, score) => `
+            <span class="score-pair">
+                <span class="score-pair-points ${signClass(points)}">${signedPoints(points)}</span>
+                <span class="score-pair-score">スコア ${signedScore(score)}</span>
+            </span>`;
         let iconFileSelected = null;
 
         document.addEventListener('DOMContentLoaded', initTeamPage);
@@ -1965,8 +1981,7 @@
 
             filtered.forEach(r => {
                 if (memberScores[r.discord_user_id]) {
-                    const distPts = (r.mahjong_mode === '三麻') ? 35000 : 25000;
-                    const points = r.raw_points != null ? Number(r.raw_points) - distPts : 0;
+                    const points = pointsOf(r);
                     const score = normalizeScore(r);
                     memberScores[r.discord_user_id].totalPoints += points;
                     memberScores[r.discord_user_id].totalScore += score;
@@ -2096,8 +2111,7 @@
                     agg.scoreMax = Math.max(agg.scoreMax, legacyMax);
                     agg.hand_total += Number(r.hands_played || 0);
                 } else {
-                    const distPts = (r.mahjong_mode === '三麻') ? 35000 : 25000;
-                    const points = r.raw_points != null ? Number(r.raw_points) - distPts : 0;
+                    const points = pointsOf(r);
                     const score = normalizeScore(r);
                     agg.score += points;
                     agg.scoreSum += score;
@@ -2139,13 +2153,12 @@
                 const el = document.getElementById(id);
                 if (el) el.textContent = val;
             };
-            const signedScore = (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
             set('team-stat-score-total', signedScore(stats.scoreTotal));
             set('team-stat-score-avg', signedScore(stats.scoreAvg));
             set('team-stat-score-max', signedScore(stats.scoreMax));
-            set('team-stat-total', stats.total.toLocaleString());
-            set('team-stat-avg', stats.avgScore.toFixed(1));
-            set('team-stat-max', stats.maxScore.toLocaleString());
+            set('team-stat-total', signedPoints(stats.total));
+            set('team-stat-avg', signedPoints(stats.avgScore));
+            set('team-stat-max', signedPoints(stats.maxScore));
             set('team-stat-count', stats.games.toLocaleString());
             set('team-stat-win', stats.winRate.toFixed(1) + '%');
             set('team-stat-deal', stats.dealRate.toFixed(1) + '%');
@@ -2312,23 +2325,25 @@
                 if (!matchMap[p.match_id]) matchMap[p.match_id] = {};
                 const team = teamKeyOf(p);
                 if (!team) return;
-                matchMap[p.match_id][team] = (matchMap[p.match_id][team] || 0) + normalizeScore(p);
+                const total = (matchMap[p.match_id][team] ||= { points: 0, score: 0 });
+                total.points += pointsOf(p);
+                total.score += normalizeScore(p);
                 if (!teamDisplayByKey[team]) teamDisplayByKey[team] = teamDisplayNameOf(p);
             });
 
             const diffMap = {};
             Object.entries(matchMap).forEach(([matchId, teams]) => {
                 if (memberId && memberId !== 'all' && !memberMatchSet.has(matchId)) return;
-                const myScore = teams[myTeamKey];
-                if (typeof myScore !== 'number') return;
-                Object.entries(teams).forEach(([team, score]) => {
+                const mine = teams[myTeamKey];
+                if (!mine) return;
+                Object.entries(teams).forEach(([team, total]) => {
                     if (team === myTeamKey) return;
-                    const diff = myScore - score;
-                    if (!diffMap[team]) diffMap[team] = { team, name: teamDisplayByKey[team] || '', diff: 0 };
-                    diffMap[team].diff += diff;
+                    const diff = (diffMap[team] ||= { team, name: teamDisplayByKey[team] || '', points: 0, score: 0 });
+                    diff.points += mine.points - total.points;
+                    diff.score += mine.score - total.score;
                 });
             });
-            return Object.values(diffMap).sort((a, b) => b.diff - a.diff);
+            return Object.values(diffMap).sort((a, b) => b.points - a.points || b.score - a.score);
         }
 
         function renderTeamMatchups(list) {
@@ -2339,13 +2354,11 @@
                 return;
             }
             container.innerHTML = list.map(item => {
-                const cls = item.diff > 0 ? 'text-success' : item.diff < 0 ? 'text-danger' : 'text-muted';
-                const prefix = item.diff > 0 ? '+' : '';
                 const logo = teamLogoMap[item.team] ? `<img src="${teamLogoMap[item.team]}" class="team-logo-mini" onerror="this.remove()">` : '';
                 return `
                     <div class="matchup-card">
                         <span class="d-flex align-items-center gap-2 fw-bold">${logo}${item.name}</span>
-                        <span class="${cls} fw-bold">${prefix}${item.diff.toFixed(1)}</span>
+                        ${scorePairHtml(item.points, item.score)}
                     </div>
                 `;
             }).join('');
@@ -2425,14 +2438,11 @@
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             ${match.players.map(p => {
                                 const isMember = memberIds.includes(p.discord_user_id);
-                                const score = normalizeScore(p);
-                                const scoreClass = score >= 0 ? 'text-success' : 'text-danger';
-                                const scorePrefix = score >= 0 ? '+' : '';
                                 const rankEmoji = getRankEmoji(p.rank);
                                 const teamLogo = teamLogoMap[p.team_id] ? `<img src="${teamLogoMap[p.team_id]}" class="team-logo-mini" onerror="this.remove()">` : '';
                                 return `
                                     <div class="player-entry ${isMember ? 'fw-bold border-start border-3 ps-2 border-success' : ''}" 
-                                         style="flex: 1 1 180px; max-width: 280px; min-width: 140px; padding: 4px;">
+                                         style="flex: 1 1 calc(50% - 8px); max-width: 420px; min-width: min(240px, 100%); padding: 4px;">
                                         <div class="player-team-row">
                                             ${teamLogo}
                                             <span class="text-truncate">${teamDisplayNameOf(p)}</span>
@@ -2441,7 +2451,7 @@
                                             <img src="${p.avatar_url}" class="rounded-circle" width="22" height="22" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=22'">
                                             <span class="rank-emoji">${rankEmoji}</span>
                                             <span class="player-name text-truncate" style="flex-grow: 1;">${p.account_name}</span>
-                                            <span class="fw-bold ${scoreClass} ms-2" style="font-size: 0.95rem; min-width: 45px; text-align: right;">${scorePrefix}${score.toFixed(1)}</span>
+                                            ${scorePairHtml(pointsOf(p), normalizeScore(p))}
                                         </div>
                                     </div>
                                 `;
