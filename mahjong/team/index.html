@@ -769,16 +769,16 @@
                         🏠 人数制限なしチームに参加
                     </button>
                 </div>
-                <!-- ランダム参加申請中 -->
-                <div id="random-join-pending" class="mt-4" style="display:none;">
-                    <div class="alert alert-info d-inline-block">
-                        <strong>🎲 ランダム参加申請中</strong><br>
-                        運営がチームに振り分けるまでお待ちください。
-                    </div>
-                    <div class="mt-2">
-                        <button class="btn btn-sm btn-outline-danger" onclick="cancelMyRandomRequest()">申請を取り消す</button>
-                    </div>
-                </div>
+            </div>
+        </div>
+
+        <!-- 参加申請中（申請できるのは1人1件まで。取り消すまでほかの申請や作成はできない） -->
+        <div id="request-pending" class="content-card" style="display: none;">
+            <div class="empty-state">
+                <div class="empty-state-icon">⏳</div>
+                <h3 id="request-pending-title"></h3>
+                <p class="text-muted" id="request-pending-desc"></p>
+                <button class="btn btn-outline-danger" onclick="submitOnce(this, cancelMyRequest)">申請を取り消す</button>
             </div>
         </div>
 
@@ -814,7 +814,7 @@
 
                 <!-- メンバー用ボタン -->
                 <div id="member-actions" class="text-center mt-4" style="display: none;">
-                    <button onclick="requestLeave()" class="btn-danger-outline">🚪 脱退申請を送る</button>
+                    <button onclick="submitOnce(this, requestLeave)" class="btn-danger-outline">🚪 脱退申請を送る</button>
                 </div>
 
                 <!-- 脱退申請中表示 -->
@@ -1107,7 +1107,7 @@
                                 <div class="card-body">
                                     <h5 class="card-title fw-bold">🏆 あびす</h5>
                                     <p class="card-text text-muted small">チーム戦決勝卓の参加権があるチームです。</p>
-                                    <button class="btn btn-success w-100" onclick="joinUnlimitedTeam('83f9d7d6-00f1-4a17-a28e-0f6df24118fc', 'あびす')">あびすに参加</button>
+                                    <button class="btn btn-success w-100" onclick="submitOnce(this, () => joinUnlimitedTeam('83f9d7d6-00f1-4a17-a28e-0f6df24118fc', 'あびす'))">あびすに参加</button>
                                 </div>
                             </div>
                         </div>
@@ -1117,7 +1117,7 @@
                                     <h5 class="card-title fw-bold">🌸 ななち</h5>
                                     <p class="card-text text-muted small">チーム戦の決勝卓の参加権がないまったりチームです。<br>
                                     <small class="text-warning">※ランキングには反映されますが、TOP4に入っても決勝卓の参加権がなく、5位のチームが決勝卓の参加になります。</small></p>
-                                    <button class="btn btn-primary w-100" onclick="joinUnlimitedTeam('90c142ae-d06f-4935-b1c2-9c9f23b96aff', 'ななち')">ななちに参加</button>
+                                    <button class="btn btn-primary w-100" onclick="submitOnce(this, () => joinUnlimitedTeam('90c142ae-d06f-4935-b1c2-9c9f23b96aff', 'ななち'))">ななちに参加</button>
                                 </div>
                             </div>
                         </div>
@@ -1197,7 +1197,7 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">キャンセル</button>
-                    <button type="button" class="btn btn-success" onclick="createTeam()">作成</button>
+                    <button type="button" class="btn btn-success" onclick="submitOnce(this, createTeam)">作成</button>
                 </div>
             </div>
         </div>
@@ -1258,7 +1258,7 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">キャンセル</button>
-                    <button type="button" class="btn btn-warning fw-bold" onclick="submitRandomJoin()">🎲 申請する</button>
+                    <button type="button" class="btn btn-warning fw-bold" onclick="submitOnce(this, submitRandomJoin)">🎲 申請する</button>
                 </div>
             </div>
         </div>
@@ -1284,7 +1284,7 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">キャンセル</button>
-                    <button type="button" class="btn btn-success" id="sendJoinRequestBtn" onclick="sendJoinRequest()"
+                    <button type="button" class="btn btn-success" id="sendJoinRequestBtn" onclick="submitOnce(this, sendJoinRequest)"
                         disabled>加入申請を送る</button>
                 </div>
             </div>
@@ -1332,13 +1332,24 @@
         let teamStatsRecords = [];
         let selectedNewLeader = null;
         let effectiveDiscordId = null;
-        let myRandomRequest = null;
+        let myPendingRequest = null; // 承認待ちの参加申請 { kind: 'team' | 'random', id, teamName }
 
         // final_scoreは常に「スコア」単位（例:74.3）で保存されている
         const normalizeScore = (r) => Number(r.final_score || r.score || 0);
         let iconFileSelected = null;
 
         document.addEventListener('DOMContentLoaded', initTeamPage);
+
+        /** 処理が終わるまでボタンを押せなくする（連打による二重送信を防ぐ） */
+        async function submitOnce(button, action) {
+            if (button.disabled) return;
+            button.disabled = true;
+            try {
+                await action();
+            } finally {
+                button.disabled = false;
+            }
+        }
 
         async function initTeamPage() {
             currentUser = await getCurrentUser();
@@ -1406,9 +1417,9 @@
             }
 
             if (!profile || !profile.team_id) {
+                await loadMyPendingRequest();
                 document.getElementById('loading').style.display = 'none';
-                document.getElementById('no-team').style.display = 'block';
-                await checkMyPendingRandomRequest();
+                document.getElementById(myPendingRequest ? 'request-pending' : 'no-team').style.display = 'block';
                 return;
             }
 
@@ -1699,19 +1710,20 @@
             const discordId = effectiveDiscordId;
 
             try {
-                await supabaseClient
+                const { error } = await supabaseClient
                     .from('team_join_requests')
                     .insert({
                         team_id: myTeam.id,
                         requester_discord_id: discordId,
                         status: 'leave_pending'
                     });
+                if (error) throw error;
 
                 alert('脱退申請を送信しました。リーダーの承認をお待ちください。');
                 location.reload();
             } catch (err) {
                 console.error('脱退申請エラー:', err);
-                alert('エラーが発生しました');
+                alert(requestErrorMessage(err));
             }
         }
 
@@ -2574,25 +2586,16 @@
             }
 
             try {
-                const discordId = effectiveDiscordId;
-
-                // チーム作成（チームはIDで区別するので、同じ名前でも作成可能）
-                const { data: newTeam, error: teamError } = await supabaseClient
-                    .from('teams')
-                    .insert({
-                        team_name: teamName,
-                        creator_discord_id: discordId
-                    })
-                    .select()
-                    .single();
-
-                if (teamError) throw teamError;
-
-                // 自分のプロフィールにチームを紐づけ
-                await supabaseClient
-                    .from('profiles')
-                    .update({ team_id: newTeam.id })
-                    .eq('discord_user_id', discordId);
+                // 作成と所属はサーバー側でまとめて行う（チームはIDで区別するので、同じ名前でも作成可能）
+                const { data, error } = await supabaseClient.rpc('mahjong_create_team', {
+                    p_member_id: effectiveDiscordId, p_name: teamName
+                });
+                if (error) throw error;
+                if (!data.ok) {
+                    errorDiv.textContent = data.error;
+                    errorDiv.style.display = 'block';
+                    return;
+                }
 
                 alert('チームを作成しました！');
                 bootstrap.Modal.getInstance(document.getElementById('createTeamModal')).hide();
@@ -2657,57 +2660,62 @@
             try {
                 const discordId = effectiveDiscordId;
 
-                // 既存の申請をチェック
-                const { data: existingRequest } = await supabaseClient
-                    .from('team_join_requests')
-                    .select('*')
-                    .eq('requester_discord_id', discordId)
-                    .eq('status', 'pending')
-                    .maybeSingle();
-
-                if (existingRequest) {
-                    errorDiv.textContent = '既に申請中のチームがあります';
-                    errorDiv.style.display = 'block';
-                    return;
-                }
-
-                // 加入申請を送信
-                await supabaseClient
+                // 加入申請を送信（申請が1人1件までなのはサーバー側で確認する）
+                const { error } = await supabaseClient
                     .from('team_join_requests')
                     .insert({
                         team_id: selectedTeamId,
                         requester_discord_id: discordId,
                         status: 'pending'
                     });
+                if (error) throw error;
 
                 alert('加入申請を送信しました！チーム管理者の承認をお待ちください。');
                 bootstrap.Modal.getInstance(document.getElementById('joinTeamModal')).hide();
                 location.reload();
             } catch (err) {
                 console.error('加入申請エラー:', err);
-                errorDiv.textContent = '申請に失敗しました';
+                errorDiv.textContent = requestErrorMessage(err);
                 errorDiv.style.display = 'block';
             }
         }
 
         // ========== ランダム参加 ==========
 
-        async function checkMyPendingRandomRequest() {
-            if (!effectiveDiscordId) return;
-            const { data } = await supabaseClient
-                .from('random_join_requests')
-                .select('id')
-                .eq('discord_user_id', effectiveDiscordId)
-                .eq('status', 'pending')
-                .maybeSingle();
+        /** 承認待ちの参加申請を調べ、申請中の画面に内容を入れる */
+        async function loadMyPendingRequest() {
+            myPendingRequest = null;
+            const [teamRes, randomRes] = await Promise.all([
+                supabaseClient.from('team_join_requests').select('id, teams(team_name)')
+                    .eq('requester_discord_id', effectiveDiscordId).eq('status', 'pending')
+                    .order('created_at', { ascending: false }).limit(1),
+                supabaseClient.from('random_join_requests').select('id')
+                    .eq('discord_user_id', effectiveDiscordId).eq('status', 'pending')
+                    .order('created_at', { ascending: false }).limit(1),
+            ]);
+            if (teamRes.error || randomRes.error) console.error('申請状況の取得エラー:', teamRes.error || randomRes.error);
 
-            myRandomRequest = data;
-            if (data) {
-                const btn = document.getElementById('random-join-btn');
-                const pending = document.getElementById('random-join-pending');
-                if (btn) btn.style.display = 'none';
-                if (pending) pending.style.display = 'block';
+            const teamReq = teamRes.data?.[0];
+            const randomReq = randomRes.data?.[0];
+            if (teamReq) {
+                myPendingRequest = { kind: 'team', id: teamReq.id, teamName: teamReq.teams?.team_name || 'チーム' };
+            } else if (randomReq) {
+                myPendingRequest = { kind: 'random', id: randomReq.id };
+            } else {
+                return;
             }
+            const isTeam = myPendingRequest.kind === 'team';
+            document.getElementById('request-pending-title').textContent =
+                isTeam ? `「${myPendingRequest.teamName}」に申請中です` : '「ランダム参加」に申請中です';
+            document.getElementById('request-pending-desc').textContent = (isTeam
+                ? 'チームリーダーの承認をお待ちください。'
+                : '運営がチームに振り分けるまでお待ちください。')
+                + 'ほかのチームに申請したり、チームを作成したりするには、先に申請を取り消してください。';
+        }
+
+        /** サーバー側で止めた理由（すでに申請中など）はそのまま見せ、それ以外は一般的な文にする */
+        function requestErrorMessage(err) {
+            return err?.code === 'P0001' ? err.message : '申請に失敗しました。時間をおいて試してください。';
         }
 
         async function submitRandomJoin() {
@@ -2720,21 +2728,8 @@
                 return;
             }
 
-            // 重複チェック
-            const { data: existing } = await supabaseClient
-                .from('random_join_requests')
-                .select('id')
-                .eq('discord_user_id', effectiveDiscordId)
-                .eq('status', 'pending')
-                .maybeSingle();
-
-            if (existing) {
-                alert('既にランダム参加を申請中です');
-                return;
-            }
-
             try {
-                await supabaseClient
+                const { error } = await supabaseClient
                     .from('random_join_requests')
                     .insert({
                         discord_user_id: effectiveDiscordId,
@@ -2746,29 +2741,38 @@
                         status: 'pending',
                         tournament_type: '第三回麻雀大会'
                     });
+                if (error) throw error;
 
                 alert('ランダム参加を申請しました！運営がチームを振り分けます。しばらくお待ちください。');
                 bootstrap.Modal.getInstance(document.getElementById('randomJoinModal')).hide();
                 location.reload();
             } catch (err) {
                 console.error('ランダム参加申請エラー:', err);
-                alert('エラーが発生しました');
+                alert(requestErrorMessage(err));
             }
         }
 
-        async function cancelMyRandomRequest() {
-            if (!myRandomRequest || !confirm('ランダム参加申請を取り消しますか？')) return;
+        async function cancelMyRequest() {
+            if (!myPendingRequest) return;
+            const label = myPendingRequest.kind === 'team' ? `「${myPendingRequest.teamName}」への加入申請` : 'ランダム参加の申請';
+            if (!confirm(`${label}を取り消しますか？`)) return;
 
             try {
-                await supabaseClient
-                    .from('random_join_requests')
-                    .update({ status: 'cancelled' })
-                    .eq('id', myRandomRequest.id);
-
+                if (myPendingRequest.kind === 'team') {
+                    const { data, error } = await supabaseClient.rpc('team_cancel_join_request', { p_request_id: myPendingRequest.id });
+                    if (error) throw error;
+                    if (!data.ok) alert(data.error); // 承認・拒否された直後など
+                } else {
+                    const { error } = await supabaseClient
+                        .from('random_join_requests')
+                        .update({ status: 'cancelled' })
+                        .eq('id', myPendingRequest.id);
+                    if (error) throw error;
+                }
                 location.reload();
             } catch (err) {
                 console.error('申請取り消しエラー:', err);
-                alert('エラーが発生しました');
+                alert('取り消しに失敗しました。ページを再読み込みして確認してください。');
             }
         }
 

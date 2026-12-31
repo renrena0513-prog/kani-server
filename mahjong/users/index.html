@@ -1084,7 +1084,7 @@
                 location.reload(); // 即座に申請中状態を表示
             } catch (err) {
                 console.error('申請送信エラー:', err);
-                errorDiv.textContent = 'エラーが発生しました';
+                errorDiv.textContent = err?.code === 'P0001' ? err.message : 'エラーが発生しました'; // P0001: すでに申請中など
                 errorDiv.style.display = 'block';
             }
         }
