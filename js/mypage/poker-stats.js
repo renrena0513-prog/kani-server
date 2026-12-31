@@ -11,6 +11,8 @@ async function loadPokerStats() {
             targetDiscordId = user.user_metadata.provider_id;
         }
 
+        loadChipHistory(targetDiscordId); // 大会の成績とは別の一覧なので、待たずに読み込む
+
         const [{ data, error }, { data: profileData }] = await Promise.all([
             supabaseClient
                 .from('poker_results')

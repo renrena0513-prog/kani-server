@@ -1,4 +1,4 @@
-        // ============ 麻雀・ポーカーの対局記録（統計の下に出す一覧） ============
+        // ============ 麻雀・ポーカーの対局とチップの記録（統計の下に出す一覧） ============
         const HISTORY_PER_PAGE = 10;
         const HISTORY_AVATAR = 'https://cdn.discordapp.com/embed/avatars/0.png';
 
@@ -165,9 +165,9 @@
 
         /**
          * 対局記録の一覧を作る。
-         * places: 着順の選択肢 [値, 表示名, 判定]、value: 並び替えと集計に使う数値、tableOf: 同じ卓の全員の記録、chart: 推移グラフに出す数値（なければグラフなし）、card: 1試合分のHTML
+         * places: 1つ目の絞り込み（着順や種類）の選択肢 [値, 表示名, 記録の判定]、ranked: 順位のある記録か、value: 並び替えと集計に使う数値、tableOf: 同じ卓の全員の記録、chart: 推移グラフに出す数値（なければグラフなし）、card: 1試合分のHTML
          */
-        function createMatchHistory({ rootId, name, title, theme, places, placeUnit, value, valueLabel, format, tableOf, card, chart = null }) {
+        function createMatchHistory({ rootId, name, title, theme, places, placeLabel, ranked = true, unit = '戦', value, valueLabel, format, tableOf, card, chart = null }) {
             const state = { rows: [], page: 1, place: '', result: '', rival: '', sort: 'new' };
             let root = null;
             let trend = null;
@@ -179,7 +179,7 @@
                 root.innerHTML = `<section class="mp-panel ${theme}">
                     <div class="mp-panel-head"><h4 class="mp-heading">${title}</h4><span class="mh-caption" data-part="caption"></span></div>
                     <div class="mh-filters">
-                        ${field(placeUnit === '着' ? '着順' : '順位', 'place', [['', 'すべて'], ...places])}
+                        ${field(placeLabel, 'place', [['', 'すべて'], ...places])}
                         ${field('結果', 'result', [['', 'すべて'], ['plus', 'プラスだけ'], ['minus', 'マイナスだけ']])}
                         ${field('同卓した人', 'rival', [['', '全員']])}
                         ${field('並び順', 'sort', [['new', '新しい順'], ['old', '古い順'], ['high', `${valueLabel}が高い順`], ['low', `${valueLabel}が低い順`]])}
@@ -203,7 +203,7 @@
                 if (state.rival && !counts.has(state.rival)) state.rival = '';
                 const list = [...counts].sort((a, b) => b[1].count - a[1].count);
                 const select = part('rival');
-                select.innerHTML = '<option value="">全員</option>' + list.map(([id, { count, name: who }]) => `<option value="${mjEsc(id)}">${mjEsc(who)}（${count}戦）</option>`).join('');
+                select.innerHTML = '<option value="">全員</option>' + list.map(([id, { count, name: who }]) => `<option value="${mjEsc(id)}">${mjEsc(who)}（${count}${ranked ? '戦' : '回'}）</option>`).join('');
                 select.value = state.rival;
                 select.disabled = list.length === 0;
             }
@@ -211,7 +211,7 @@
             function filtered() {
                 const place = places.find(([v]) => v === state.place)?.[2];
                 return state.rows.filter(row => {
-                    if (place && !place(Number(row.rank))) return false;
+                    if (place && !place(row)) return false;
                     if (state.result === 'plus' && !(value(row) > 0)) return false;
                     if (state.result === 'minus' && !(value(row) < 0)) return false;
                     return !state.rival || tableOf(row).some(r => historyId(r) === state.rival);
@@ -225,12 +225,12 @@
                 const rank = rows.reduce((sum, r) => sum + Number(r.rank || 0), 0) / rows.length;
                 const recent = rows.slice(0, 10);
                 return `<div class="act-form">
-                    <h5>${rows.length.toLocaleString()}戦</h5>
+                    <h5>${rows.length.toLocaleString()}${unit}</h5>
                     <dl>
                         <div><dt>${valueLabel}合計</dt><dd class="${historyTone(total)}">${format(total)}</dd></div>
-                        <div><dt>平均順位</dt><dd>${rank.toFixed(2)}</dd></div>
+                        ${ranked ? `<div><dt>平均順位</dt><dd>${rank.toFixed(2)}</dd></div>` : ''}
                     </dl>
-                    <div class="mh-recent"><span>直近${recent.length}戦</span><ol class="act-form-places" aria-label="順位（左が最新）">${recent.map(r => `<li class="place-${Number(r.rank)}">${Number(r.rank)}</li>`).join('')}</ol></div>
+                    ${ranked ? `<div class="mh-recent"><span>直近${recent.length}戦</span><ol class="act-form-places" aria-label="順位（左が最新）">${recent.map(r => `<li class="place-${Number(r.rank)}">${Number(r.rank)}</li>`).join('')}</ol></div>` : ''}
                 </div>`;
             }
 
@@ -244,7 +244,7 @@
                 const totalPages = Math.max(1, Math.ceil(rows.length / HISTORY_PER_PAGE));
                 state.page = Math.min(state.page, totalPages);
                 part('list').innerHTML = rows.slice((state.page - 1) * HISTORY_PER_PAGE, state.page * HISTORY_PER_PAGE).map(card).join('')
-                    || '<div class="text-center text-muted py-4">この条件に合う対局はありません</div>';
+                    || '<div class="text-center text-muted py-4">この条件に合う記録はありません</div>';
                 part('pages').innerHTML = historyPaginationHtml(state.page, totalPages, to => `${name}.go(${to})`);
             }
 
@@ -310,8 +310,8 @@
         const mahjongTables = new Map(); // match_id → 同じ卓の全員の記録
 
         const mahjongHistory = createMatchHistory({
-            rootId: 'mahjong-history', name: 'mahjongHistory', title: '📋 対局記録', theme: 'is-activity', placeUnit: '着',
-            places: [1, 2, 3, 4].map(n => [String(n), `${n}着`, rank => rank === n]),
+            rootId: 'mahjong-history', name: 'mahjongHistory', title: '📋 対局記録', theme: 'is-activity', placeLabel: '着順',
+            places: [1, 2, 3, 4].map(n => [String(n), `${n}着`, row => Number(row.rank) === n]),
             value: row => mahjongPoints(row) ?? 0, valueLabel: '得点', format: v => mjSigned(v),
             tableOf: row => mahjongTables.get(row.match_id) || [],
             card: mahjongCardHtml,
@@ -377,8 +377,8 @@
         const pokerScore = (v) => mjSigned(v, Number.isInteger(v) ? 0 : 1);
 
         const pokerHistory = createMatchHistory({
-            rootId: 'poker-history', name: 'pokerHistory', title: '📋 対戦記録', theme: 'is-poker', placeUnit: '位',
-            places: [...[1, 2, 3].map(n => [String(n), `${n}位`, rank => rank === n]), ['4+', '4位以下', rank => rank >= 4]],
+            rootId: 'poker-history', name: 'pokerHistory', title: '📋 対戦記録', theme: 'is-poker', placeLabel: '順位',
+            places: [...[1, 2, 3].map(n => [String(n), `${n}位`, row => Number(row.rank) === n]), ['4+', '4位以下', row => Number(row.rank) >= 4]],
             value: row => Number(row.final_score || 0), valueLabel: 'スコア', format: v => pokerScore(v),
             tableOf: row => pokerTables.get(row.match_id) || [],
             card: pokerCardHtml
@@ -425,6 +425,72 @@
                 const s = Number(r.final_score || 0);
                 return historyPlayerHtml(r, s, pokerScore(s), Number(r.rebuy_count) ? `リバイ ${Number(r.rebuy_count)}回` : '');
             }).join('')}</ol></details>` : ''}
+                </div>
+            </article>`;
+        }
+
+        // ---------- キャッシュゲームとチップ配布 ----------
+        const CASH_GAME = 'キャッシュゲーム';
+        const chipTables = new Map(); // match_id → 同じ卓の全員の増減（多い順）
+
+        const chipHistory = createMatchHistory({
+            rootId: 'chip-history', name: 'chipHistory', title: '🪙 チップの記録', theme: 'is-poker',
+            placeLabel: '種類', ranked: false, unit: '件',
+            places: [['cash', CASH_GAME, row => row.mode === CASH_GAME], ['gift', 'チップ配布', row => row.mode !== CASH_GAME]],
+            value: row => row.chips, valueLabel: 'チップ', format: v => mjSigned(v),
+            tableOf: row => (row.mode === CASH_GAME && chipTables.get(row.match_id)) || [],
+            card: chipCardHtml
+        });
+
+        /** 大会の対戦は上の対戦記録に出るので、mode の付いた記録（キャッシュゲームと配布）だけを取る */
+        async function loadChipHistory(discordId) {
+            const query = () => supabaseClient
+                .from('activity_logs')
+                .select('match_id, user_id, details, created_at')
+                .eq('action_type', 'poker');
+            const toRow = ({ match_id, user_id, details, created_at }) => ({
+                match_id, discord_user_id: user_id, event_datetime: created_at, account_name: details.account_name,
+                mode: details.mode, note: details.note, team_name: details.team_name, chips: Number(details.chip_delta || 0)
+            });
+            try {
+                const { data, error } = await query().eq('user_id', discordId).not('details->>mode', 'is', null).order('created_at', { ascending: false }).limit(1000);
+                if (error) throw error;
+                const rows = (data || []).map(toRow);
+                chipHistory.setRows(rows, '全期間');
+
+                const ids = [...new Set(rows.filter(r => r.mode === CASH_GAME && r.match_id).map(r => r.match_id))];
+                const chunks = [];
+                for (let i = 0; i < ids.length; i += 50) chunks.push(ids.slice(i, i + 50));
+                const results = await Promise.all(chunks.map(chunk => query().in('match_id', chunk)));
+                results.forEach(({ data: players, error: playersError }) => {
+                    if (playersError) console.warn('キャッシュゲーム同卓者の取得エラー:', playersError); // 取れなくても本人の増減は出す
+                    (players || []).map(toRow).forEach(r => {
+                        if (!chipTables.has(r.match_id)) chipTables.set(r.match_id, []);
+                        chipTables.get(r.match_id).push(r);
+                    });
+                });
+                chipTables.forEach(table => table.sort((a, b) => b.chips - a.chips).forEach((r, i) => { r.rank = i + 1; }));
+                chipHistory.refresh();
+            } catch (err) {
+                console.error('チップの記録の取得エラー:', err);
+            }
+        }
+
+        function chipCardHtml(row) {
+            const amount = `<b class="${historyTone(row.chips)}">${mjSigned(row.chips)}</b>`;
+            if (row.mode !== CASH_GAME) {
+                return `<article class="act-item">
+                    <span class="act-icon">🎁</span>
+                    <div><div class="act-meta">${historyTime(row.event_datetime)}</div><div class="act-text">${mjEsc(row.note || row.mode)}${row.team_name ? ` ・ ${mjEsc(row.team_name)}` : ''}</div></div>
+                    <span class="act-amount">🪙 ${amount}</span>
+                </article>`;
+            }
+            const table = chipTables.get(row.match_id) || [];
+            return `<article class="act-match is-poker">
+                ${historyHeadHtml(row, CASH_GAME, [table.length > 1 && `${table.length}人`])}
+                <div class="act-match-body is-single">
+                    <div class="act-points ${historyTone(row.chips)}">${mjSigned(row.chips)}<small>チップ</small></div>
+                    ${table.length > 1 ? `<details class="mh-details"><summary>同じ卓の${table.length}人の増減</summary><ol class="act-table">${table.map(r => historyPlayerHtml(r, r.chips, mjSigned(r.chips), '')).join('')}</ol></details>` : ''}
                 </div>
             </article>`;
         }

@@ -34,7 +34,7 @@
                     .select('*')
                     .eq('user_id', targetId)
                     .order('created_at', { ascending: false })
-                    .not('action_type', 'eq', 'mahjong')
+                    .not('action_type', 'in', '(mahjong,poker)')
                     .not('action_type', 'eq', 'admin_edit')
                     .not('action_type', 'eq', 'badge_equip');
                 if (filter === 'transfer') logsQuery = logsQuery.in('action_type', ['transfer_send', 'transfer_receive']);
