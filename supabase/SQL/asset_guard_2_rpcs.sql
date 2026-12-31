@@ -51,6 +51,48 @@ begin
 end;
 $$;
 
+-- ===== バッジの譲渡（双方の活動ログも記録する） =====
+create or replace function public.member_transfer_badge(p_from_id text, p_to_id text, p_badge_uuid uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    v_badge_id uuid;
+    v_badge_name text;
+    v_from_name text;
+    v_to_name text;
+begin
+    if not private.can_act_as(p_from_id) then
+        return jsonb_build_object('ok', false, 'error', '本人以外は操作できません');
+    end if;
+    if p_from_id = p_to_id then
+        return jsonb_build_object('ok', false, 'error', '自分自身には送れません');
+    end if;
+    select account_name into v_to_name from public.profiles where discord_user_id = p_to_id;
+    if not found then
+        return jsonb_build_object('ok', false, 'error', '送り先が見つかりません');
+    end if;
+
+    update public.user_badges_new set user_id = p_to_id
+     where uuid = p_badge_uuid and user_id = p_from_id
+     returning badge_id into v_badge_id;
+    if not found then
+        return jsonb_build_object('ok', false, 'error', 'このバッジは所持していません。ページを再読み込みしてください');
+    end if;
+
+    select name into v_badge_name from public.badges where id = v_badge_id;
+    select account_name into v_from_name from public.profiles where discord_user_id = p_from_id;
+    insert into public.activity_logs (user_id, action_type, badge_id, target_user_id, details) values
+        (p_from_id, 'badge_transfer', v_badge_id, p_to_id,
+         jsonb_build_object('target_name', v_to_name, 'badge_name', v_badge_name, 'badge_uuid', p_badge_uuid)),
+        (p_to_id, 'badge_receive', v_badge_id, p_from_id,
+         jsonb_build_object('sender_name', v_from_name, 'badge_name', v_badge_name, 'badge_uuid', p_badge_uuid));
+    return jsonb_build_object('ok', true);
+end;
+$$;
+
 -- ===== おみくじ =====
 -- 抽選・1日1回の判定・連続ボーナスの計算をサーバー側で行う。p_mode: normal（マネー） / chip（チップ）
 create or replace function public.draw_omikuji(p_mode text, p_user_id text)
@@ -607,6 +649,7 @@ declare
 begin
     foreach f in array array[
         'member_transfer(text,text,text,integer)',
+        'member_transfer_badge(text,text,uuid)',
         'draw_omikuji(text,text)',
         'record_poker_match(text,text,integer,jsonb,text)',
         'record_poker_cash_game(jsonb,text)',

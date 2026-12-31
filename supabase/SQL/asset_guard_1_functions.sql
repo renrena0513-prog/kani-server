@@ -158,15 +158,41 @@ begin
 end;
 $$;
 
+-- 購入と同時に、バッジの作者へ売買還元を渡す（固定型は20%、それ以外は10%。自分のバッジの購入は対象外）
 create or replace function public.purchase_badge_v2(p_user_id text, p_badge_id text)
 returns json language plpgsql security definer set search_path = public, pg_temp
 as $$
+declare
+    v_result json;
+    v_badge record;
+    v_royalty integer;
 begin
     if not private.can_act_as(p_user_id) then
         return json_build_object('ok', false, 'error', '本人以外は操作できません');
     end if;
-    perform 1 from public.profiles where discord_user_id = p_user_id for update;
-    return private.purchase_badge_v2(p_user_id, p_badge_id);
+    select id, name, discord_user_id, sales_type into v_badge from public.badges where id::text = p_badge_id;
+    -- 購入者と作者が互いに買い合ってもデッドロックしないよう、同じ順番でロックする
+    perform 1 from public.profiles
+      where discord_user_id in (p_user_id, v_badge.discord_user_id)
+      order by discord_user_id for update;
+
+    v_result := private.purchase_badge_v2(p_user_id, p_badge_id);
+    if not (v_result ->> 'ok')::boolean or v_badge.discord_user_id is null or v_badge.discord_user_id = p_user_id then
+        return v_result;
+    end if;
+
+    v_royalty := (v_result ->> 'price')::integer / case when v_badge.sales_type = '固定型' then 5 else 10 end;
+    if v_royalty > 0 then
+        update public.profiles
+           set coins = coalesce(coins, 0) + v_royalty, total_assets = coalesce(total_assets, 0) + v_royalty
+         where discord_user_id = v_badge.discord_user_id;
+        if found then
+            insert into public.activity_logs (user_id, action_type, amount, badge_id, target_user_id, details) values
+                (v_badge.discord_user_id, 'royalty_receive', v_royalty, v_badge.id, p_user_id,
+                 jsonb_build_object('badge_name', v_badge.name, 'buyer', p_user_id, 'method', 'マネー'));
+        end if;
+    end if;
+    return v_result;
 end;
 $$;
 

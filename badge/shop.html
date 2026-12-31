@@ -2294,7 +2294,7 @@
          */
         async function executePurchaseWithCoins() {
             if (!currentSelectedBadge) return;
-            const { id: badgeId, price, name } = currentSelectedBadge;
+            const { id: badgeId, name } = currentSelectedBadge;
 
             // confirm を使わずに即購入
 
@@ -2302,13 +2302,13 @@
             await runPurchaseRPC('purchase_badge_v2', {
                 p_user_id: currentUserId,
                 p_badge_id: badgeId
-            }, price, name);
+            }, name);
         }
 
         /**
          * 共通化された購入RPC実行ロジック
          */
-        async function runPurchaseRPC(rpcName, params, price, name) {
+        async function runPurchaseRPC(rpcName, params, name) {
             const overlay = document.getElementById('loading-overlay');
             overlay.classList.add('active');
 
@@ -2330,7 +2330,7 @@
                 }
 
                 await logActivity(currentUserId, 'badge_purchase', {
-                    amount: -price,
+                    amount: -data.price,
                     badgeId: params.p_badge_id || badgeId, // 確実に整数IDを渡す
                     details: {
                         badge_name: name,
@@ -2344,49 +2344,6 @@
                 }
                 await updateDailyPurchaseLimit();
                 setTimeout(updateDailyPurchaseLimit, 1000);
-
-                // 権利者への売買還元
-                // 固定型: 20%, 変動型: 10%
-                // 販売価格から計算
-                const { data: badgeInfo } = await supabaseClient
-                    .from('badges')
-                    .select('discord_user_id, sales_type')
-                    .eq('id', params.p_badge_id)
-                    .single();
-
-                if (badgeInfo?.discord_user_id && badgeInfo.discord_user_id !== currentUserId) {
-                    // 購入者と権利者が異なる場合のみロイヤリティ付与
-                    const royaltyRate = badgeInfo.sales_type === '固定型' ? 0.2 : 0.1;
-                    const royalty = Math.floor(price * royaltyRate);
-
-                    if (royalty > 0) {
-                        // 権利者のcoinsとtotal_assetsを更新
-                        const { data: ownerProfile } = await supabaseClient
-                            .from('profiles')
-                            .select('coins, total_assets')
-                            .eq('discord_user_id', badgeInfo.discord_user_id)
-                            .single();
-
-                        if (ownerProfile) {
-                            await supabaseClient.from('profiles').update({
-                                coins: (ownerProfile.coins || 0) + royalty,
-                                total_assets: (ownerProfile.total_assets || 0) + royalty
-                            }).eq('discord_user_id', badgeInfo.discord_user_id);
-
-                            // 権利者への還元ログを記録
-                            await logActivity(badgeInfo.discord_user_id, 'royalty_receive', {
-                                amount: royalty,
-                                badgeId: params.p_badge_id,
-                                targetUserId: currentUserId, // 購入者のID
-                                details: {
-                                    badge_name: name,
-                                    buyer: currentUserId,
-                                    method: 'マネー'
-                                }
-                            });
-                        }
-                    }
-                }
 
                 await refreshMarketContext();
 

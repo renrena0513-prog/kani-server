@@ -63,34 +63,13 @@
             isTransferringBadge = true;
             toggleLoading(true);
             try {
-                // 1. バッジの user_id を変更
-                const { error: updateError } = await supabaseClient
-                    .from('user_badges_new')
-                    .update({ user_id: toUserId })
-                    .eq('uuid', currentActionUUID);
-
-                if (updateError) throw updateError;
-
-                // 2. 活動ログを記録
-                if (typeof logActivity === 'function') {
-                    const sender = allProfiles.find(p => p.discord_user_id === targetId);
-                    const senderName = sender?.account_name || '誰か';
-
-                    // バッジID(整数)を取得
-                    const { data: bInfo } = await supabaseClient.from('user_badges_new').select('badge_id').eq('uuid', currentActionUUID).single();
-                    const bId = bInfo?.badge_id;
-
-                    await logActivity(targetId, 'badge_transfer', {
-                        badgeId: bId, // UUIDではなく整数IDを渡す
-                        targetUserId: toUserId,
-                        details: { target_name: toUserName, badge_name: currentActionBadgeName, badge_uuid: currentActionUUID }
-                    });
-                    await logActivity(toUserId, 'badge_receive', {
-                        badgeId: bId, // UUIDではなく整数IDを渡す
-                        targetUserId: targetId,
-                        details: { sender_name: senderName, badge_name: currentActionBadgeName, badge_uuid: currentActionUUID }
-                    });
-                }
+                const { data, error } = await supabaseClient.rpc('member_transfer_badge', {
+                    p_from_id: targetId,
+                    p_to_id: toUserId,
+                    p_badge_uuid: currentActionUUID
+                });
+                if (error) throw error;
+                if (!data.ok) throw new Error(data.error);
 
                 // 譲渡確認モーダルを閉じる（表示されていれば）
                 const shopActionModal = document.getElementById('shopActionModal');
@@ -109,7 +88,7 @@
                 }
             } catch (err) {
                 console.error('譲渡エラー:', err);
-                alert('譲渡に失敗しました');
+                alert('譲渡に失敗しました: ' + (err.message || '不明なエラー'));
             } finally {
                 toggleLoading(false);
                 isTransferringBadge = false;
