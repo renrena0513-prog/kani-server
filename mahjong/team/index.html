@@ -881,13 +881,6 @@
                             <div class="custom-dropdown-list" id="team-stats-member-menu"></div>
                         </div>
                     </div>
-                    <div class="mahjong-filter-group" id="mode-filter-group">
-                        <label class="filter-label-mini">🀄 試合形式</label>
-                        <select id="team-stats-mode-filter" class="mahjong-filter-select">
-                            <option value="all">すべて</option>
-                            <option value="四麻">四麻</option>
-                        </select>
-                    </div>
                     <div class="mahjong-filter-group" id="length-filter-group">
                         <label class="filter-label-mini">⏱ 長さ</label>
                         <select id="team-stats-length-filter" class="mahjong-filter-select">
@@ -2248,11 +2241,6 @@
             });
             menu.innerHTML = rows.join('');
 
-            const modeSelect = document.getElementById('team-stats-mode-filter');
-            if (modeSelect && !modeSelect.dataset.bound) {
-                modeSelect.dataset.bound = 'true';
-                modeSelect.addEventListener('change', () => applyTeamStatsFilter());
-            }
             const lengthSelect = document.getElementById('team-stats-length-filter');
             if (lengthSelect && !lengthSelect.dataset.bound) {
                 lengthSelect.dataset.bound = 'true';
@@ -2263,8 +2251,7 @@
         function getCurrentTeamFilters() {
             const select = document.getElementById('team-stats-member-filter');
             const memberId = select ? select.value : 'all';
-            const modeSelect = document.getElementById('team-stats-mode-filter');
-            const mode = modeSelect ? modeSelect.value : 'all';
+            const mode = 'all'; // 第三回は四麻のみなので、試合形式では絞り込まない
             const lengthSelect = document.getElementById('team-stats-length-filter');
             const lengthMode = lengthSelect ? lengthSelect.value : 'all';
             return { memberId, mode, lengthMode, tournament: TEAM_STATS_TOURNAMENT };
