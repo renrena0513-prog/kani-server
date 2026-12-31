@@ -1904,6 +1904,9 @@ async function sendDiscordNotification(matchData, yakumanMap = {}) {
     // 賭けルール（レート・祝儀単価）は保存済みデータから取得（全員共通のはず）
     const bettingRuleRow = matchData.find(p => p.betting_rate !== null && p.betting_rate !== undefined);
 
+    // 順位報酬（記録時に自動配布されるマネー）
+    const rewardTable = RANK_REWARD_TABLE[mode]?.[first.game_type];
+
     // 順位順にソート
     const sorted = [...matchData].sort((a, b) => a.rank - b.rank);
 
@@ -1931,6 +1934,12 @@ async function sendDiscordNotification(matchData, yakumanMap = {}) {
         // 和了数と放銃数を表示
         const winDealLine = `🀄和了${p.win_count || 0}　🔫放銃${p.deal_in_count || 0}`;
 
+        // 順位報酬（記録時に自動配布されるマネー、アカウント登録者のみ）
+        const reward = rewardTable?.[p.rank];
+        const rewardText = (reward && p.discord_user_id)
+            ? `　　 🎁順位報酬: +${reward.toLocaleString()}マネー\n`
+            : '';
+
         // 賭け麻雀の祝儀枚数（設定されている場合のみ表示）
         const chipText = (p.chip_count !== null && p.chip_count !== undefined && p.chip_count > 0)
             ? `　　 🀄祝儀: ${p.chip_count}枚\n`
@@ -1944,6 +1953,7 @@ async function sendDiscordNotification(matchData, yakumanMap = {}) {
         return `${medal} **${p.rank}位**: ${nameDisplay}${teamInfo}\n` +
             `　　 ${p.raw_points.toLocaleString()}点 ➡ ${pointStr}点${scorePart}\n` +
             `　　 ${winDealLine}\n` +
+            rewardText +
             chipText +
             bettingText +
             yakumanText;
