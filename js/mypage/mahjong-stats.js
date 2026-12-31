@@ -1,13 +1,65 @@
         // ============ 麻雀統計機能 ============
+        // 集計の方法は麻雀大会ランキング（js/mahjong.js）に揃えている。片方を直すときはもう片方も直すこと
+        const MAHJONG_MAIN = '第三回麻雀大会';   // 開催中の大会
+        const MAHJONG_LEGACY = '第一回麻雀大会'; // 集計済みの記録だけがあり、点数と収支は残っていない
+        const MAHJONG_OUTSIDE = '期間外';
+
+        const MAHJONG_SEASONS = [
+            [MAHJONG_MAIN, '第三回'], ['第二回麻雀大会', '第二回'], [MAHJONG_LEGACY, '第一回'],
+            [MAHJONG_OUTSIDE, '期間外'], ['all', '全シーズン']
+        ];
+        const MAHJONG_MODES = {
+            season: [['team', 'チーム戦'], ['individual_yonma', '個人戦（四麻）'], ['individual_sanma', '個人戦（三麻）']],
+            outside: [['individual_yonma', '四麻'], ['individual_sanma', '三麻']],
+            all: [
+                ['all_everything', 'すべて'], ['all_in', 'すべて期間内'], ['all_out', 'すべて期間外'],
+                ['yonma_all', '四麻すべて'], ['yonma_in', '四麻期間内'], ['yonma_out', '四麻期間外'],
+                ['sanma_all', '三麻すべて'], ['sanma_in', '三麻期間内'], ['sanma_out', '三麻期間外']
+            ]
+        };
+
         let allMahjongRecords = [];
-        let myAccountName = '';
-        let currentMyTournament = 'all';
+        let myAccountName = ''; // 表示中のプレイヤーの Discord ID
+        const mahjongFilter = { season: 'all', mode: 'all_everything', length: 'all' };
+
+        const mjEsc = (v) => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+        const mjSigned = (v, digits = 0) => {
+            const n = (digits ? Number(v.toFixed(digits)) : Math.round(v)) || 0; // -0 を 0 にする
+            return (n > 0 ? '+' : '') + n.toLocaleString('ja-JP', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+        };
+        const mjScore = (v) => mjSigned(v, 1);
+        const mjPercent = (v) => `${v.toFixed(1)}%`;
+        const isLegacyRecord = (r) => r.tournament_type === MAHJONG_LEGACY;
+        const isSanmaRecord = (r) => !isLegacyRecord(r) && r.mahjong_mode === '三麻';
+        const isYonmaRecord = (r) => isLegacyRecord(r) || r.mahjong_mode === '四麻'; // 第一回は四麻だけ
+        // 得点は、最終の点数から持ち点を引いた差分
+        const mahjongPoints = (r) => (r.raw_points == null ? null : Number(r.raw_points) - (r.mahjong_mode === '三麻' ? 35000 : 25000));
+
+        /**
+         * 指標の一覧。sub はランキングページの指標名、asc は小さいほど上位、limited は規定試合数が必要、signed はプラスとマイナスで色を変える
+         */
+        const MAHJONG_METRICS = {
+            totalPoints: { label: '合計得点', sub: 'total_points', signed: true, format: mjSigned },
+            total: { label: '合計スコア', sub: 'all', signed: true, format: mjScore },
+            avgPoints: { label: '平均得点', sub: 'avg_points', signed: true, limited: true, format: mjSigned },
+            maxPoints: { label: '最大得点', sub: 'max_points', signed: true, limited: true, format: mjSigned },
+            avgScore: { label: '平均スコア', sub: 'avg_score', signed: true, limited: true, format: mjScore },
+            maxScore: { label: '最大スコア', sub: 'max_score', signed: true, limited: true, format: mjScore },
+            avgRank: { label: '平均順位', sub: 'avg_rank', asc: true, limited: true, format: v => v.toFixed(2) },
+            topRate: { label: 'トップ率', sub: 'top', limited: true, format: mjPercent },
+            avoidRate: { label: 'ラス回避', sub: 'avoid', limited: true, format: mjPercent },
+            winRate: { label: '和了率', sub: 'win', limited: true, format: mjPercent },
+            dealRate: { label: '放銃率', sub: 'deal', asc: true, limited: true, format: mjPercent },
+            skill: { label: 'バランス雀力', sub: 'skill', limited: true, format: mjPercent },
+            games: { label: '試合数', sub: 'match_count', format: v => v.toLocaleString() },
+            hands: { label: '局数', format: v => v.toLocaleString() },
+            money: { label: '収支（マネー）', sub: 'betting_money', signed: true, nonZero: true, format: mjSigned },
+            chip: { label: '収支（チップ）', sub: 'betting_chip', signed: true, nonZero: true, format: mjSigned }
+        };
 
         async function loadMahjongStats() {
             try {
-                const urlParams = new URLSearchParams(window.location.search);
-                const targetUserId = urlParams.get('user');
-
+                const targetUserId = new URLSearchParams(window.location.search).get('user');
                 if (targetUserId) {
                     myAccountName = targetUserId;
                 } else {
@@ -16,384 +68,295 @@
                     myAccountName = user.user_metadata.provider_id;
                 }
 
-                // 第二回麻雀大会のデータを取得（match_resultsテーブル）
-                // Supabaseのデフォルト1000件制限を回避するため、すべてのデータを明示的に取得
-                let allCurrentData = [];
-                let page = 0;
+                // 第二回以降の対局。1回に1000件までしか取れないので、分けて全件を取る
+                const current = [];
                 const pageSize = 1000;
-
-                while (true) {
+                for (let from = 0; ; from += pageSize) {
                     const { data, error } = await supabaseClient
                         .from('match_results')
                         .select('*')
-                        .range(page * pageSize, (page + 1) * pageSize - 1);
-
-                    if (error) {
-                        console.warn('第二回データ取得エラー:', error);
-                        break;
-                    }
-                    if (!data || data.length === 0) break;
-
-                    allCurrentData = allCurrentData.concat(data);
-
-                    if (data.length < pageSize) break;
-                    page++;
+                        .order('id') // 並びを固定しないと、ページの境目で抜けや重複が起きる
+                        .range(from, from + pageSize - 1);
+                    if (error) throw error;
+                    current.push(...(data || []));
+                    if (!data || data.length < pageSize) break;
                 }
 
-                console.log('✅ マイページ: match_results取得完了:', allCurrentData.length, '件');
-                const currentData = allCurrentData;
+                const { data: legacy, error: legacyError } = await supabaseClient
+                    .from('tournament_player_stats_snapshot')
+                    .select('*');
+                if (legacyError) console.warn('第一回データ取得スキップ:', legacyError);
 
-                let legacyData = [];
-                try {
-                    const { data, error: legacyError } = await supabaseClient
-                        .from('tournament_player_stats_snapshot')
-                        .select('*');
-                    if (!legacyError) legacyData = data || [];
-                } catch (e) {
-                    console.warn('第一回データ取得スキップ:', e);
-                }
+                // Discord ID のない古い記録は、名前からプレイヤーを特定する
+                const idByName = new Map(allProfiles.map(p => [p.account_name, p.discord_user_id]));
+                const tag = (r, fallback) => {
+                    const id = String(r.discord_user_id || '').trim();
+                    const name = r.nickname || r.account_name || 'Unknown';
+                    return {
+                        ...r,
+                        tournament_type: r.tournament_type || fallback,
+                        player_id: id && id !== 'null' ? id : (idByName.get(name) || name),
+                        player_name: name
+                    };
+                };
+                allMahjongRecords = [
+                    ...current.map(r => tag(r, MAHJONG_MAIN)),
+                    ...(legacy || []).map(r => tag(r, MAHJONG_LEGACY))
+                ];
 
-                const taggedCurrentData = (currentData || []).map(r => ({ ...r, tournament_type: r.tournament_type || '第二回麻雀大会' }));
-                const taggedLegacyData = (legacyData || []).map(r => ({ ...r, tournament_type: r.tournament_type || '第一回麻雀大会' }));
-
-                allMahjongRecords = [...taggedCurrentData, ...taggedLegacyData];
-                renderTournamentDropdown();
+                // 開催中の大会に出ていればその成績を、まだなら全シーズンの成績を最初に見せる
+                const played = allMahjongRecords.some(r => r.tournament_type === MAHJONG_MAIN && r.player_id === myAccountName);
+                mahjongFilter.season = played ? MAHJONG_MAIN : 'all';
+                mahjongFilter.mode = played ? 'individual_yonma' : 'all_everything';
                 displayMahjongStats();
             } catch (err) {
                 console.error('麻雀統計取得エラー:', err);
-                document.getElementById('stats-loading').style.display = 'none';
-                document.getElementById('no-stats-msg').style.display = 'block';
+                document.getElementById('mj-body').innerHTML = '<div class="mj-empty">成績を読み込めませんでした。ページを再読み込みしてください。</div>';
             }
         }
 
-        function renderTournamentDropdown() {
-            const select = document.getElementById('tournament-select');
-            if (!select) return;
-            const tournaments = ['第二回麻雀大会', '第一回麻雀大会', '期間外'];
-            let html = tournaments.map(t => `<option value="${t}" ${currentMyTournament === t ? 'selected' : ''}>${t}</option>`).join('');
-            html += `<option value="all" ${currentMyTournament === 'all' ? 'selected' : ''}>全シーズン</option>`;
-            select.innerHTML = html;
+        /** 選んだ大会で使える形式。第一回と第三回に三麻はない */
+        function mahjongModeOptions(season) {
+            if (season === 'all') return MAHJONG_MODES.all;
+            if (season === MAHJONG_OUTSIDE) return MAHJONG_MODES.outside;
+            return [MAHJONG_MAIN, MAHJONG_LEGACY].includes(season) ? MAHJONG_MODES.season.slice(0, 2) : MAHJONG_MODES.season;
         }
 
-        function handleTournamentChange() {
-            const select = document.getElementById('tournament-select');
-            currentMyTournament = select.value;
+        function setMahjongSeason(season) {
+            const { mode } = mahjongFilter;
+            mahjongFilter.season = season;
+            mahjongFilter.length = 'all';
+            if (!mahjongModeOptions(season).some(([id]) => id === mode)) {
+                const wanted = season === 'all' ? 'all_everything' : mode.includes('sanma') ? 'individual_sanma' : 'individual_yonma';
+                mahjongFilter.mode = mahjongModeOptions(season).some(([id]) => id === wanted) ? wanted : 'individual_yonma';
+            }
             displayMahjongStats();
         }
 
-        let currentMahjongMode = 'individual_yonma'; // 四麻/三麻
-
-        function handleModeChange() {
-            const select = document.getElementById('mode-select');
-            currentMahjongMode = select.value;
+        function setMahjongMode(mode) {
+            mahjongFilter.mode = mode;
             displayMahjongStats();
+        }
+
+        function setMahjongLength(length) {
+            mahjongFilter.length = length;
+            displayMahjongStats();
+        }
+
+        /** 大会と形式で絞り込む（長さはここでは見ない） */
+        function filterMahjongRecords() {
+            const { season, mode } = mahjongFilter;
+            return allMahjongRecords.filter(r => {
+                if (season !== 'all' && r.tournament_type !== season) return false;
+                if (mode === 'team') return !!r.team_name && (isLegacyRecord(r) || r.match_mode === 'チーム戦');
+                if (mode.includes('yonma') && !isYonmaRecord(r)) return false;
+                if (mode.includes('sanma') && !isSanmaRecord(r)) return false;
+                if (mode.endsWith('_in')) return r.tournament_type !== MAHJONG_OUTSIDE;
+                if (mode.endsWith('_out')) return r.tournament_type === MAHJONG_OUTSIDE;
+                return true;
+            });
         }
 
         function displayMahjongStats() {
-            let records = allMahjongRecords;
+            let records = filterMahjongRecords();
 
-            // 大会フィルター
-            if (currentMyTournament !== 'all') {
-                records = records.filter(r => r.tournament_type === currentMyTournament);
-            }
+            // 対局の長さは第三回から記録しているので、記録がある範囲だけで選べるようにする
+            const hasLength = records.some(r => r.game_type);
+            if (!hasLength) mahjongFilter.length = 'all';
+            renderMahjongFilters(hasLength);
+            if (mahjongFilter.length !== 'all') records = records.filter(r => r.game_type === mahjongFilter.length);
 
-            // メインフィルター（対戦形式）
-            if (currentMahjongMode === 'individual_yonma') {
-                records = records.filter(r => (r.mahjong_mode || r.mode) === '四麻');
-            } else if (currentMahjongMode === 'individual_sanma') {
-                records = records.filter(r => (r.mahjong_mode || r.mode) === '三麻');
-            }
-
-            const playerStats = calculateAllPlayerStats(records);
-            const myStats = playerStats.find(p => p.name === myAccountName);
-
-            document.getElementById('stats-loading').style.display = 'none';
-            document.getElementById('stats-content').style.display = 'block';
-
-            const statsGrid = document.getElementById('stats-grid');
-            const noStatsMsg = document.getElementById('no-stats-msg');
-
-            if (!myStats || myStats.games === 0) {
-                if (statsGrid) statsGrid.style.display = 'none';
-                noStatsMsg.style.display = 'block';
-                return;
-            }
-            if (statsGrid) statsGrid.style.display = 'block';
-            noStatsMsg.style.display = 'none';
-
-            const formatScore = (val) => (typeof val !== 'number') ? val : Math.round(val * 10) / 10;
-            const games = myStats.games;
-
-            updateStatCard('total', formatScore(myStats.total), playerStats, 'total', true, games);
-            updateStatCard('avg-score', formatScore(myStats.avgScore), playerStats, 'avgScore', true, games);
-            updateStatCard('max-score', formatScore(myStats.maxScore), playerStats, 'maxScore', true, games);
-            updateStatCard('win-rate', myStats.winRate.toFixed(1) + '%', playerStats, 'winRate', true, games);
-            updateStatCard('deal-rate', myStats.dealRate.toFixed(1) + '%', playerStats, 'dealRate', false, games);
-            updateStatCard('skill', myStats.skill.toFixed(1) + '%', playerStats, 'skill', true, games);
-            updateStatCard('avg-rank', myStats.avgRank.toFixed(2), playerStats, 'avgRank', false, games);
-            updateStatCard('top-rate', myStats.topRate.toFixed(1) + '%', playerStats, 'topRate', true, games);
-            updateStatCard('avoid-rate', myStats.avoidRate.toFixed(1) + '%', playerStats, 'avoidRate', true, games);
-            updateStatCard('games', myStats.games, playerStats, 'games', true, games);
-
-            // 局数（順位なし）
-            const handsEl = document.getElementById('stat-hands');
-            if (handsEl) handsEl.textContent = myStats.hands || 0;
-
-            // 対戦相手統計を計算・表示
-            displayOpponentStats(records, myAccountName);
+            const players = calculateMahjongStats(records);
+            const me = players.find(p => p.id === myAccountName);
+            const body = document.getElementById('mj-body');
+            body.innerHTML = me ? mahjongBodyHtml(me, players, records) : '<div class="mj-empty"><span class="mj-empty-tile">🀫</span>この条件の対局記録はありません</div>';
         }
 
-        function displayOpponentStats(records, myId) {
-            const section = document.getElementById('opponent-stats-section');
-            const topList = document.getElementById('top-opponents-list');
-            const bestMatchup = document.getElementById('best-matchup');
-            const worstMatchup = document.getElementById('worst-matchup');
+        function renderMahjongFilters(hasLength) {
+            const { season, mode, length } = mahjongFilter;
+            const pill = (fn, value, label, active) => `<button type="button" class="mj-pill" aria-pressed="${active}" onclick="${fn}('${value}')">${label}</button>`;
+            const options = (list, selected) => list.map(([value, label]) => `<option value="${value}" ${value === selected ? 'selected' : ''}>${label}</option>`).join('');
+            document.getElementById('mj-seasons').innerHTML = MAHJONG_SEASONS.map(([value, label]) => pill('setMahjongSeason', value, label, value === season)).join('');
+            document.getElementById('mj-mode').innerHTML = options(mahjongModeOptions(season), mode);
+            document.getElementById('mj-length').innerHTML = options([['all', 'すべて'], ['半荘戦', '半荘戦'], ['東風戦', '東風戦']], length);
+            document.getElementById('mj-length-field').hidden = !hasLength;
+            document.getElementById('mj-length-note').hidden = length === 'all' || season === MAHJONG_MAIN;
+        }
 
-            if (!section || !topList || !bestMatchup || !worstMatchup) return;
+        /** 率や平均の順位に必要な試合数 */
+        const mahjongMinGames = () => (mahjongFilter.season === 'all' ? 100 : 10);
 
-            // プレイヤーID特定ロジック（discord_user_idがあれば優先、なければ名前）
-            const getPlayerId = (r) => {
-                let id = r.discord_user_id;
-                if (!id || id === 'null') id = r.nickname || r.account_name || r.name || 'Unknown';
-                return String(id);
-            };
+        /** 順位。同じ値なら同じ順位にする */
+        function mahjongRank(key, me, players) {
+            const metric = MAHJONG_METRICS[key];
+            const minGames = metric.limited ? mahjongMinGames() : 0;
+            if (me.games < minGames) return { rest: minGames - me.games };
+            if (metric.nonZero && me[key] === 0) return {};
+            const rivals = players.filter(p => p.games >= minGames && !(metric.nonZero && p[key] === 0));
+            const better = rivals.filter(p => (metric.asc ? p[key] < me[key] : p[key] > me[key]));
+            return { rank: better.length + 1, total: rivals.length };
+        }
 
-            // 表示名特定ロジック（プロフィールの名前を優先）
-            const getDisplayName = (id, fallbackName) => {
-                const profile = allProfiles.find(p => p.discord_user_id === String(id));
-                return profile ? profile.account_name : (fallbackName || id);
-            };
-
-            // 自分が参加した試合のmatch_idを取得
-            // calculateAllPlayerStatsと同様のID抽出ロジックを使用
-            const myMatches = records.filter(r => getPlayerId(r) === myId);
-            const myMatchIds = [...new Set(myMatches.map(r => r.match_id).filter(id => id))];
-
-            if (myMatchIds.length === 0) {
-                section.style.display = 'none';
-                return;
+        function mahjongMetricHtml(key, me, players, className = 'mj-tile') {
+            const metric = MAHJONG_METRICS[key];
+            const value = me[key];
+            const tone = !metric.signed || !value ? '' : value > 0 ? 'is-plus' : 'is-minus';
+            let rankHtml = '';
+            let medal = '';
+            if (metric.sub) {
+                const { rank, total, rest } = mahjongRank(key, me, players);
+                if (rank && rank <= 3) medal = ` is-rank${rank}`;
+                rankHtml = `<span class="mj-rank">${rank ? `<b>${rank}</b>/${total}位` : rest ? `あと${rest}試合` : '―'}</span>`;
             }
+            const inner = `<span class="mj-label">${metric.label}</span><span class="mj-value ${tone}">${metric.format(value)}</span>${rankHtml}`;
+            // ランキングページに同じ条件の順位表があるときだけリンクにする（チーム戦はチームごとの順位、長さ別の順位はない）
+            const linked = metric.sub && mahjongFilter.mode !== 'team' && mahjongFilter.length === 'all' && mahjongFilter.season !== MAHJONG_OUTSIDE;
+            if (!linked) return `<div class="${className}${medal}">${inner}</div>`;
+            const query = new URLSearchParams({ tournament: mahjongFilter.season, main: mahjongFilter.mode, sub: metric.sub });
+            return `<a class="${className}${medal}" href="../mahjong/index.html?${mjEsc(query)}#rank-player-${encodeURIComponent(myAccountName)}">${inner}</a>`;
+        }
 
-            // 同じmatch_idの他プレイヤーを集計
-            const opponentData = {};
+        function mahjongBodyHtml(me, players, records) {
+            const tiles = (keys) => keys.map(key => mahjongMetricHtml(key, me, players)).join('');
+            const group = (title, columns, keys) => `<section class="mj-group"><h5 class="mj-heading">${title}</h5><div class="mj-tiles mj-cols-${columns}">${tiles(keys)}</div></section>`;
+            const hasPoints = me.pointGames > 0;
+            const minGames = mahjongMinGames();
+            const needsMore = me.games < minGames;
+            const noData = mahjongFilter.season === MAHJONG_LEGACY; // 第一回は得点と収支の記録がない
 
-            myMatchIds.forEach(matchId => {
-                const matchRecords = records.filter(r => r.match_id === matchId);
-                const myRecord = matchRecords.find(r => getPlayerId(r) === myId);
-                if (!myRecord) return;
-
-                const myScore = Number(myRecord.final_score || myRecord.score_total || 0);
-
-                matchRecords.forEach(r => {
-                    const oppId = getPlayerId(r);
-                    if (oppId === myId) return; // 自分は除外
-
-                    if (!opponentData[oppId]) {
-                        opponentData[oppId] = {
-                            count: 0,
-                            myScoreSum: 0,
-                            opponentScoreSum: 0,
-                            fallbackName: r.nickname || r.account_name || r.name || oppId
-                        };
-                    }
-                    opponentData[oppId].count++;
-                    opponentData[oppId].myScoreSum += myScore;
-                    opponentData[oppId].opponentScoreSum += Number(r.final_score || r.score_total || 0);
-                });
-            });
-
-            const opponents = Object.entries(opponentData).map(([id, data]) => ({
-                id,
-                name: getDisplayName(id, data.fallbackName),
-                count: data.count,
-                scoreDiff: data.myScoreSum - data.opponentScoreSum
-            }));
-
-            if (opponents.length === 0) {
-                section.style.display = 'none';
-                return;
-            }
-
-            section.style.display = 'block';
-
-            // トップ3対戦相手（回数順）
-            const top3 = [...opponents].sort((a, b) => b.count - a.count).slice(0, 3);
-            topList.innerHTML = top3.map((opp, i) => {
-                const medalColors = ['#ffd700', '#c0c0c0', '#cd7f32'];
-                const medal = i < 3 ? `<span style="color: ${medalColors[i]}; font-weight: bold;">${i + 1}位</span>` : `${i + 1}位`;
-
-                // プロフィールからアバターを取得
-                const profile = allProfiles.find(p => p.discord_user_id === String(opp.id));
-                const avatarUrl = profile?.avatar_url || 'https://cdn.discordapp.com/embed/avatars/0.png';
-
-                // リンク先の設定（プロフィールがあればリンク化）
-                const linkUrl = profile ? `index.html?user=${opp.id}` : null;
-                const wrapperStart = linkUrl ? `<a href="${linkUrl}" class="text-decoration-none text-dark d-flex align-items-center gap-2 px-2 py-2 rounded" style="background: #f8f9fa; border: 1px solid #eee; transition: background 0.2s;" onmouseover="this.style.background='#e9ecef'" onmouseout="this.style.background='#f8f9fa'">`
-                    : `<div class="d-flex align-items-center gap-2 px-2 py-2 rounded" style="background: #f8f9fa; border: 1px solid #eee;">`;
-                const wrapperEnd = linkUrl ? `</a>` : `</div>`;
-
-                return `
-                    ${wrapperStart}
-                        ${medal}
-                        <img src="${avatarUrl}" class="rounded-circle shadow-sm" style="width: 24px; height: 24px; object-fit: cover;">
-                        <span class="fw-bold" style="font-size: 0.9rem;">${opp.name}</span>
-                        <span class="text-muted" style="font-size: 0.8rem;">${opp.count}試合</span>
-                    ${wrapperEnd}
-                `;
+            const places = me.places[3] > 0 || me.hasYonma ? 4 : 3;
+            const bars = me.places.slice(0, places).map((count, i) => {
+                const rate = me.games ? count / me.games * 100 : 0;
+                return `<div class="mj-place mj-place${i + 1}">
+                    <span class="mj-place-name">${i + 1}着</span>
+                    <span class="mj-place-track"><span class="mj-place-bar" style="width:${rate.toFixed(1)}%"></span></span>
+                    <span class="mj-place-num">${count}回<small>${rate.toFixed(0)}%</small></span>
+                </div>`;
             }).join('');
 
-            // ヘルパー: マッチアップカード生成
-            const createMatchupCard = (opp, isBest) => {
-                if (!opp) return '<span class="text-muted small">-</span>';
-
-                const profile = allProfiles.find(p => p.discord_user_id === String(opp.id));
-                const avatarUrl = profile?.avatar_url || 'https://cdn.discordapp.com/embed/avatars/0.png';
-                const scoreClass = isBest ? 'text-success' : 'text-danger';
-                const scorePrefix = isBest && opp.scoreDiff > 0 ? '+' : '';
-
-                // リンク設定
-                const linkUrl = profile ? `index.html?user=${opp.id}` : null;
-                const content = `
-                    <img src="${avatarUrl}" class="rounded-circle shadow-sm" style="width: 20px; height: 20px; object-fit: cover;">
-                    <span class="fw-bold" style="font-size: 0.95rem;">${opp.name}</span>
-                    <span class="${scoreClass} fw-bold ms-auto" style="font-size: 0.95rem;">${scorePrefix}${opp.scoreDiff.toFixed(1)}</span>
-                `;
-
-                if (linkUrl) {
-                    return `<a href="${linkUrl}" class="text-decoration-none text-dark d-flex align-items-center gap-2 w-100">${content}</a>`;
-                } else {
-                    return content; // 既存の構造上、外側のdivにクラスがあるので、内部要素だけで良いか確認が必要だが、元の実装は innerHTML に直書きだった
-                    // 元の実装:
-                    // bestMatchup.innerHTML = `...`;
-                    // bestMatchup 自体は div#best-matchup class="d-flex align-items-center gap-2"
-                    // ここで中身を <a> で包むと a が flex item になる。
-                    // a に w-100 d-flex align-items-center gap-2 をつければOK
-                }
-            };
-
-            // 一番勝ち越し
-            const bestOpp = [...opponents].sort((a, b) => b.scoreDiff - a.scoreDiff)[0];
-            if (bestOpp && bestOpp.scoreDiff > 0) {
-                bestMatchup.innerHTML = createMatchupCard(bestOpp, true);
-            } else {
-                bestMatchup.innerHTML = '<span class="text-muted small">-</span>';
-            }
-
-            // 一番負け越し
-            const worstOpp = [...opponents].sort((a, b) => a.scoreDiff - b.scoreDiff)[0];
-            if (worstOpp && worstOpp.scoreDiff < 0) {
-                worstMatchup.innerHTML = createMatchupCard(worstOpp, false);
-            } else {
-                worstMatchup.innerHTML = '<span class="text-muted small">-</span>';
-            }
+            return `
+                ${needsMore ? `<p class="mj-note mj-note-rank">「あと○試合」の指標は、${minGames}試合以上打つと順位が付きます。</p>` : ''}
+                <div class="mj-hero">
+                    <div class="mj-hero-main">
+                        ${hasPoints ? mahjongMetricHtml('totalPoints', me, players, 'mj-total') : ''}
+                        ${mahjongMetricHtml('total', me, players, hasPoints ? 'mj-total mj-total-sub' : 'mj-total')}
+                    </div>
+                    <div class="mj-places" role="group" aria-label="着順の内訳">${bars}</div>
+                </div>
+                ${hasPoints ? group('得点とスコア', 4, ['avgPoints', 'maxPoints', 'avgScore', 'maxScore']) : group('スコア', 2, ['avgScore', 'maxScore'])}
+                ${group('着順', 3, ['avgRank', 'topRate', 'avoidRate'])}
+                ${group('打ち筋', 3, ['winRate', 'dealRate', 'skill'])}
+                ${noData ? group('対局数', 2, ['games', 'hands']) : group('対局数と収支', 4, ['games', 'hands', 'money', 'chip'])}
+                ${mahjongOpponentsHtml(records)}`;
         }
 
-        function redirectToRanking(subFilter) {
-            // 現在のフィルター設定を取得
-            const tournament = currentMyTournament;
-            const main = currentMahjongMode;
-
-            // 自分のIDを取得（アンカー用）
-            // myAccountName は DiscordID または ニックネームが入っている
-            const anchor = `#rank-player-${myAccountName}`;
-
-            // URL構築
-            const url = `../mahjong/index.html?tournament=${encodeURIComponent(tournament)}&main=${encodeURIComponent(main)}&sub=${encodeURIComponent(subFilter)}${anchor}`;
-
-            // 遷移
-            window.location.href = url;
-        }
-
-        function updateStatCard(id, value, allStats, key, higherIsBetter, myGames) {
-            const el = document.getElementById('stat-' + id);
-            if (el) el.textContent = value;
-
-            // ランキング対象の最低試合数（全シーズン: 100, それ以外: 10）
-            const minGames = currentMyTournament === 'all' ? 100 : 10;
-            const qualified = [...allStats].filter(p => p.games >= minGames);
-            const sorted = qualified.sort((a, b) => higherIsBetter ? b[key] - a[key] : a[key] - b[key]);
-            const myRank = sorted.findIndex(p => p.name === myAccountName) + 1;
-            const total = sorted.length;
-
-            const rankEl = document.getElementById('rank-' + id);
-            const cardEl = el ? el.closest('.stat-card-mini') : null;
-
-            if (cardEl) {
-                // 既存のランククラスを削除
-                cardEl.classList.remove('rank-1', 'rank-2', 'rank-3');
-                // 10試合以上かつ3位以内の場合にクラスを付与
-                if (myGames >= 10 && myRank >= 1 && myRank <= 3) {
-                    cardEl.classList.add(`rank-${myRank}`);
-                }
-            }
-
-            if (rankEl) {
-                // 自分が規定試合数未満の場合はランク外
-                if (myGames < minGames) {
-                    rankEl.textContent = 'ランク外';
-                    rankEl.classList.add('no-data');
-                } else if (myRank > 0) {
-                    rankEl.textContent = `${myRank}/${total}位`;
-                    rankEl.classList.remove('no-data');
-                } else {
-                    rankEl.textContent = '-';
-                    rankEl.classList.add('no-data');
-                }
-            }
-        }
-
-        function calculateAllPlayerStats(records) {
-            const players = {};
+        function mahjongOpponentsHtml(records) {
+            const matches = new Map();
             records.forEach(r => {
-                let id = r.discord_user_id;
-                if (!id || id === 'null') id = r.nickname || r.account_name || 'Unknown';
-                if (!id) return;
-
-                if (!players[id]) {
-                    players[id] = { name: id, score: 0, sanma: 0, yonma: 0, count: 0, win: 0, deal: 0, r1: 0, r2: 0, r3: 0, r4: 0, max_score: -Infinity, hand_total: 0 };
-                }
-
-                const p = players[id];
-                const mode = r.mahjong_mode || r.mode || '';
-
-                if (r.tournament_type === '第一回麻雀大会') {
-                    p.score += Number(r.score_total || 0);
-                    p.count += Number(r.matches_played || 0);
-                    p.r1 += Number(r.rank1_count || 0); p.r2 += Number(r.rank2_count || 0); p.r3 += Number(r.rank3_count || 0); p.r4 += Number(r.rank4_count || 0);
-                    p.max_score = Math.max(p.max_score, Number(r.score_max || 0));
-                    p.hand_total += Number(r.hands_played || 0);
-                } else {
-                    p.score += Number(r.final_score || 0);
-                    p.count += 1;
-                    const rk = Number(r.rank);
-                    if (rk === 1) p.r1++; else if (rk === 2) p.r2++; else if (rk === 3) p.r3++; else if (rk === 4) p.r4++;
-                    p.max_score = Math.max(p.max_score, Number(r.final_score || 0));
-                    p.hand_total += Number(r.hand_count || 0);
-                }
-                p.win += Number(r.win_count || r.wins || 0);
-                p.deal += Number(r.deal_in_count || r.deals || 0);
-                if (mode === '三麻') p.sanma += Number(r.final_score || r.score_total || 0);
-                if (mode === '四麻') p.yonma += Number(r.final_score || r.score_total || 0);
+                if (!r.match_id) return;
+                if (!matches.has(r.match_id)) matches.set(r.match_id, []);
+                matches.get(r.match_id).push(r);
             });
 
-            return Object.values(players).map(p => {
-                const count = p.count;
-                const hands = p.hand_total;
-                return {
-                    name: p.name, total: p.score, sanma: p.sanma, yonma: p.yonma,
-                    avgScore: count > 0 ? p.score / count : 0,
-                    maxScore: p.max_score === -Infinity ? 0 : p.max_score,
-                    // 和了率・放銃率は局数ベースで計算（%）
-                    winRate: hands > 0 ? (p.win / hands * 100) : 0,
-                    dealRate: hands > 0 ? (p.deal / hands * 100) : 0,
-                    // バランス雀力 = (和了数 - 放銃数) / 局数 * 100
-                    skill: hands > 0 ? ((p.win - p.deal) / hands * 100) : 0,
-                    avgRank: count > 0 ? (1 * p.r1 + 2 * p.r2 + 3 * p.r3 + 4 * p.r4) / count : 0,
-                    topRate: count > 0 ? (p.r1 / count) * 100 : 0,
-                    avoidRate: count > 0 ? (1 - ((p.r4 === 0 && p.r3 > 0 ? p.r3 : p.r4) / count)) * 100 : 0,
-                    games: count,
-                    hands: hands
-                };
+            const opponents = new Map();
+            matches.forEach(rows => {
+                const mine = rows.find(r => r.player_id === myAccountName);
+                if (!mine) return;
+                rows.forEach(r => {
+                    if (r.player_id === myAccountName) return;
+                    if (!opponents.has(r.player_id)) opponents.set(r.player_id, { id: r.player_id, name: r.player_name, count: 0, points: 0, score: 0 });
+                    const o = opponents.get(r.player_id);
+                    o.count++;
+                    o.points += (mahjongPoints(mine) || 0) - (mahjongPoints(r) || 0);
+                    o.score += Number(mine.final_score || 0) - Number(r.final_score || 0);
+                });
             });
+            if (opponents.size === 0) return '';
+
+            const list = [...opponents.values()];
+            const row = (o, right) => {
+                const profile = allProfiles.find(p => p.discord_user_id === o.id);
+                const inner = `<img src="${mjEsc(profile?.avatar_url || 'https://cdn.discordapp.com/embed/avatars/0.png')}" alt="" onerror="this.onerror=null;this.src='https://cdn.discordapp.com/embed/avatars/0.png'">
+                    <span class="mj-player-name">${mjEsc(profile?.account_name || o.name)}</span>${right}`;
+                return profile ? `<a class="mj-player" href="index.html?user=${encodeURIComponent(o.id)}">${inner}</a>` : `<div class="mj-player">${inner}</div>`;
+            };
+            // 相性は得点差で決め、スコア差を下に添える
+            const diff = (o) => `<span class="mj-diff"><b class="${o.points > 0 ? 'is-plus' : 'is-minus'}">${mjSigned(o.points)}</b><small>スコア ${mjScore(o.score)}</small></span>`;
+            const byPoints = [...list].sort((a, b) => b.points - a.points);
+            const best = byPoints[0].points > 0 ? byPoints[0] : null;
+            const worst = byPoints[byPoints.length - 1].points < 0 ? byPoints[byPoints.length - 1] : null;
+            const often = [...list].sort((a, b) => b.count - a.count).slice(0, 3);
+            const none = '<div class="mj-player mj-player-none">まだいません</div>';
+
+            return `
+                <section class="mj-group">
+                    <h5 class="mj-heading">対戦相手</h5>
+                    <div class="mj-rivals">
+                        <div class="mj-rival is-best"><h6>一番勝ち越し</h6>${best ? row(best, diff(best)) : none}</div>
+                        <div class="mj-rival is-worst"><h6>一番負け越し</h6>${worst ? row(worst, diff(worst)) : none}</div>
+                        <div class="mj-rival mj-rival-wide"><h6>よく対戦するプレイヤー</h6><div class="mj-often">${often.map(o => row(o, `<span class="mj-count">${o.count}試合</span>`)).join('')}</div></div>
+                    </div>
+                </section>`;
         }
 
+        function calculateMahjongStats(records) {
+            const players = new Map();
+            records.forEach(r => {
+                if (!players.has(r.player_id)) {
+                    players.set(r.player_id, {
+                        id: r.player_id, games: 0, hands: 0, total: 0, maxScore: -Infinity,
+                        totalPoints: 0, maxPoints: -Infinity, pointGames: 0,
+                        places: [0, 0, 0, 0], lasts: 0, wins: 0, deals: 0, money: 0, chip: 0, hasYonma: false
+                    });
+                }
+                const p = players.get(r.player_id);
+                p.wins += Number(r.win_count || 0);
+                p.deals += Number(r.deal_in_count || 0);
+
+                if (isLegacyRecord(r)) {
+                    p.hasYonma = true;
+                    p.total += Number(r.score_total || 0);
+                    p.maxScore = Math.max(p.maxScore, Number(r.score_max || 0));
+                    p.games += Number(r.matches_played || 0);
+                    p.hands += Number(r.hands_played || 0);
+                    [r.rank1_count, r.rank2_count, r.rank3_count, r.rank4_count].forEach((n, i) => { p.places[i] += Number(n || 0); });
+                    p.lasts += Number(r.rank4_count || 0);
+                    return;
+                }
+
+                const score = Number(r.final_score || 0);
+                const rank = Number(r.rank);
+                const sanma = isSanmaRecord(r);
+                p.total += score;
+                p.maxScore = Math.max(p.maxScore, score);
+                p.games += 1;
+                p.hands += Number(r.hand_count || 0);
+                if (rank >= 1 && rank <= 4) p.places[rank - 1]++;
+                if (rank === (sanma ? 3 : 4)) p.lasts++;
+                if (!sanma) p.hasYonma = true;
+
+                const points = mahjongPoints(r);
+                if (points != null) {
+                    p.totalPoints += points;
+                    p.maxPoints = Math.max(p.maxPoints, points);
+                    p.pointGames++;
+                }
+                if (r.betting_amount != null) p[r.betting_payment_method === 'チップ' ? 'chip' : 'money'] += Number(r.betting_amount);
+            });
+
+            const per = (value, count) => (count > 0 ? value / count : 0);
+            return [...players.values()].map(p => ({
+                ...p,
+                maxScore: Number.isFinite(p.maxScore) ? p.maxScore : 0,
+                maxPoints: Number.isFinite(p.maxPoints) ? p.maxPoints : 0,
+                avgScore: per(p.total, p.games),
+                avgPoints: per(p.totalPoints, p.pointGames),
+                avgRank: per(p.places.reduce((sum, n, i) => sum + n * (i + 1), 0), p.games),
+                topRate: per(p.places[0], p.games) * 100,
+                avoidRate: p.games > 0 ? (1 - p.lasts / p.games) * 100 : 0,
+                // 和了率・放銃率・バランス雀力は局数あたり
+                winRate: per(p.wins, p.hands) * 100,
+                dealRate: per(p.deals, p.hands) * 100,
+                skill: per(p.wins - p.deals, p.hands) * 100
+            }));
+        }

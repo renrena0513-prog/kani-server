@@ -1,0 +1,113 @@
+/* マイページの麻雀統計。雀卓のフェルトに麻雀牌を並べた見た目 */
+.mj-panel {
+    --mj-gold: #e6c36a;
+    --mj-ink: #17362a;
+    --mj-plus: #0b7a4b;
+    --mj-minus: #c02f36;
+    position: relative;
+    padding: 22px;
+    border-radius: 20px;
+    border: 1px solid rgba(230, 195, 106, .55);
+    color: #f4efe0;
+    background: radial-gradient(120% 90% at 50% 0%, #1b6b4d 0%, #0f4634 55%, #092c21 100%);
+    box-shadow: 0 14px 34px rgba(6, 35, 27, .32), inset 0 0 0 5px rgba(0, 0, 0, .16);
+    font-variant-numeric: tabular-nums;
+}
+.mj-panel [hidden] { display: none !important; }
+.mj-panel a { color: inherit; text-decoration: none; }
+.mj-title { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; font-family: var(--font-title); font-size: 1.35rem; font-weight: 700; color: #fff6dc; }
+.mj-title-tile { display: grid; place-items: center; width: 32px; height: 42px; border-radius: 6px; background: linear-gradient(#fffdf5, #efe6cd); box-shadow: 0 4px 0 #2f9468, 0 8px 12px rgba(0, 0, 0, .35); color: #c02f36; font-size: 1.25rem; line-height: 1; }
+
+.mj-seasons { display: flex; gap: 6px; overflow-x: auto; padding: 4px; margin-bottom: 12px; border-radius: 999px; background: rgba(0, 0, 0, .28); scrollbar-width: none; }
+.mj-seasons::-webkit-scrollbar { display: none; }
+.mj-pill { flex: 1 0 auto; min-height: 40px; padding: 6px 14px; border: 0; border-radius: 999px; background: transparent; color: #d9e6dc; font-size: .88rem; font-weight: 700; white-space: nowrap; transition: background .2s, color .2s; }
+.mj-pill:hover { background: rgba(255, 255, 255, .1); }
+.mj-pill[aria-pressed="true"] { background: linear-gradient(#f3d98f, #d6aa45); color: #2b2008; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
+.mj-pill:focus-visible, .mj-panel a:focus-visible, .mj-field select:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+.mj-fields { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+.mj-field { display: flex; align-items: center; gap: 8px; flex: 1 1 200px; max-width: 320px; margin: 0; font-size: .82rem; font-weight: 700; color: #d9e6dc; white-space: nowrap; }
+.mj-field select { flex: 1; min-width: 0; min-height: 42px; padding: 6px 10px; border: 1px solid rgba(230, 195, 106, .5); border-radius: 10px; background: #0b3527; color: #fff6dc; font-size: 1rem; font-weight: 700; }
+.mj-note { flex-basis: 100%; margin: 0; font-size: .8rem; color: #cfe0d5; }
+
+.mj-note-rank { margin-bottom: 10px; }
+.mj-hero { display: grid; grid-template-columns: 1.1fr 1fr; gap: 22px; align-items: center; padding: 20px; border-radius: 16px; background: rgba(0, 0, 0, .26); border: 1px solid rgba(230, 195, 106, .3); }
+.mj-hero-main { display: grid; gap: 12px; }
+.mj-total { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 12px; }
+.mj-total .mj-label { grid-column: 1 / -1; font-size: .85rem; color: #d9e6dc; }
+.mj-total .mj-value { font-size: clamp(2rem, 6.5vw, 2.9rem); line-height: 1.15; color: #fff6dc; }
+.mj-total .mj-value.is-plus { color: #ffd978; }
+.mj-total .mj-value.is-minus { color: #ffaaa3; }
+.mj-total .mj-rank { justify-self: start; }
+.mj-total-sub { padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .14); }
+.mj-total-sub .mj-value { font-size: 1.35rem; }
+
+.mj-places { display: grid; gap: 9px; }
+.mj-place { display: grid; grid-template-columns: 2.2em 1fr 6.2em; align-items: center; gap: 10px; font-size: .88rem; font-weight: 700; }
+.mj-place-track { height: 14px; border-radius: 999px; background: rgba(255, 255, 255, .12); overflow: hidden; }
+.mj-place-bar { display: block; height: 100%; border-radius: inherit; background: #8fa69b; animation: mj-grow .7s ease-out; }
+.mj-place1 .mj-place-bar { background: linear-gradient(90deg, #d6aa45, #ffe19a); }
+.mj-place2 .mj-place-bar { background: linear-gradient(90deg, #a9b8c2, #e6eef3); }
+.mj-place3 .mj-place-bar { background: linear-gradient(90deg, #a9683b, #dc9c69); }
+.mj-place-num { text-align: right; white-space: nowrap; }
+.mj-place-num small { display: inline-block; min-width: 3.1em; font-size: .78rem; font-weight: 500; color: #cfe0d5; }
+@keyframes mj-grow { from { width: 0; } }
+
+.mj-group { margin-top: 22px; }
+.mj-heading { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; font-size: .95rem; font-weight: 700; color: var(--mj-gold); }
+.mj-heading::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(230, 195, 106, .5), transparent); }
+.mj-tiles { display: grid; gap: 14px 10px; }
+.mj-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mj-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mj-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* 牌: 象牙色の面と、下に見える緑の背 */
+.mj-tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; padding: 14px 6px 12px; border-radius: 10px; color: var(--mj-ink) !important; text-align: center; background: linear-gradient(170deg, #fffef8, #f1e9d3); box-shadow: 0 5px 0 #2f9468, 0 10px 14px rgba(0, 0, 0, .3); transition: transform .18s, box-shadow .18s; }
+a.mj-tile:hover { transform: translateY(-3px); box-shadow: 0 8px 0 #2f9468, 0 16px 20px rgba(0, 0, 0, .34); }
+.mj-tile .mj-label { font-size: .78rem; font-weight: 700; color: #52665c; }
+.mj-value { font-weight: 800; white-space: nowrap; }
+.mj-tile .mj-value { font-size: clamp(1.05rem, 2.6vw, 1.45rem); line-height: 1.3; }
+.mj-panel .is-plus { color: var(--mj-plus); }
+.mj-panel .is-minus { color: var(--mj-minus); }
+.mj-rank { font-size: .75rem; font-weight: 500; white-space: nowrap; color: #52665c; }
+.mj-rank b { font-size: 1.15em; }
+.mj-total .mj-rank { padding: 3px 11px; border-radius: 999px; background: rgba(255, 255, 255, .13); color: #fff6dc; font-size: .82rem; }
+.is-rank1 .mj-rank, .is-rank2 .mj-rank, .is-rank3 .mj-rank { padding: 1px 10px; border-radius: 999px; color: #2b2008; font-weight: 700; }
+.is-rank1 .mj-rank { background: linear-gradient(#ffe59d, #dcae44); }
+.is-rank2 .mj-rank { background: linear-gradient(#f1f5f7, #b9c6ce); }
+.is-rank3 .mj-rank { background: linear-gradient(#f0bd93, #cb8450); }
+
+.mj-rivals { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.mj-rival { min-width: 0; padding: 12px; border-radius: 12px; background: #fbf7ea; color: var(--mj-ink); border-left: 5px solid #8fa69b; }
+.mj-rival.is-best { border-left-color: var(--mj-plus); }
+.mj-rival.is-worst { border-left-color: var(--mj-minus); }
+.mj-rival-wide { grid-column: 1 / -1; }
+.mj-rival h6 { margin: 0 0 6px; font-size: .8rem; font-weight: 700; color: #52665c; }
+.mj-often { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 14px; }
+.mj-player { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 44px; padding: 3px 4px; border-radius: 8px; }
+a.mj-player:hover { background: rgba(11, 122, 75, .1); }
+.mj-player img { flex: none; width: 32px; height: 32px; border-radius: 50%; object-fit: cover; }
+.mj-player-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.mj-player-none { color: #52665c; font-size: .88rem; }
+.mj-count { flex: none; font-size: .82rem; color: #52665c; }
+.mj-diff { flex: none; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25; }
+.mj-diff b { font-size: 1.08rem; font-weight: 800; }
+.mj-diff small { font-size: .75rem; color: #52665c; }
+
+.mj-empty { display: grid; justify-items: center; gap: 8px; padding: 42px 12px; border-radius: 16px; background: rgba(0, 0, 0, .24); color: #e4ece6; text-align: center; }
+.mj-empty-tile { font-size: 2.6rem; line-height: 1; }
+
+@media (max-width: 767px) {
+    .mj-panel { padding: 16px 12px; border-radius: 16px; }
+    .mj-seasons { gap: 0; }
+    .mj-pill { padding: 6px 7px; font-size: clamp(.72rem, 3.4vw, .84rem); letter-spacing: 0; }
+    .mj-field { flex: 1 1 130px; }
+    .mj-hero { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px 14px; }
+    .mj-cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .mj-tiles { gap: 13px 8px; }
+    .mj-rivals, .mj-often { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .mj-place-bar { animation: none; }
+    .mj-tile, .mj-pill { transition: none; }
+}
