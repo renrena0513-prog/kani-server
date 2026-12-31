@@ -350,6 +350,13 @@
 
         if (listBody) {
             listBody.addEventListener('click', async (event) => {
+                const toggle = event.target.closest('.gift-admin-redeemers');
+                if (toggle) {
+                    const detailRow = toggle.closest('tr').nextElementSibling;
+                    detailRow.hidden = !detailRow.hidden;
+                    toggle.setAttribute('aria-expanded', String(!detailRow.hidden));
+                    return;
+                }
                 const button = event.target.closest('.gift-admin-save');
                 if (!button) return;
                 const row = button.closest('tr');
@@ -399,26 +406,82 @@
             });
         }
 
+        // 全員分の受け取り履歴（1回の取得は最大1000件なので分けて読む）
+        async function fetchAllRedemptions() {
+            const rows = [];
+            for (let from = 0; ; from += 1000) {
+                const { data, error } = await supabaseClient
+                    .from('gift_code_redemptions')
+                    .select('id, gift_code_id, code_raw, discord_user_id, account_name, redeemed_at')
+                    .order('redeemed_at')
+                    .order('id')
+                    .range(from, from + 999);
+                if (error) return { data: null, error };
+                rows.push(...data);
+                if (data.length < 1000) return { data: rows, error: null };
+            }
+        }
+
+        function renderRedeemers(rows, nameMap) {
+            return `<ol class="small mb-0">${rows.map(r => {
+                const name = nameMap[r.discord_user_id] || r.account_name || r.discord_user_id;
+                const at = r.redeemed_at ? new Date(r.redeemed_at).toLocaleString('ja-JP') : '-';
+                return `<li>${escapeHtml(name)} <span class="text-muted">${at}</span></li>`;
+            }).join('')}</ol>`;
+        }
+
+        // 削除済みのコードは一覧に行がないので、コード名ごとにまとめて表の下に出す
+        function renderDeletedHistory(rows, nameMap) {
+            const groups = new Map();
+            rows.filter(r => !r.gift_code_id).forEach(r => {
+                const key = r.code_raw || '(コード名なし)';
+                if (!groups.has(key)) groups.set(key, []);
+                groups.get(key).push(r);
+            });
+            document.getElementById('gift-deleted-history').style.display = groups.size > 0 ? '' : 'none';
+            document.getElementById('gift-deleted-history-body').innerHTML = [...groups].map(([code, list]) => `
+                <details class="border-bottom py-2">
+                    <summary>${escapeHtml(code)}（${list.length}人）</summary>
+                    <div class="pt-2">${renderRedeemers(list, nameMap)}</div>
+                </details>
+            `).join('');
+        }
+
         async function loadGiftCodes() {
             if (!listBody) return;
-            listBody.innerHTML = '<tr><td colspan="10" class="text-center text-muted">読み込み中...</td></tr>';
+            listBody.innerHTML = '<tr><td colspan="11" class="text-center text-muted">読み込み中...</td></tr>';
 
-            const [codesRes, allowedRes, profilesRes, badgesRes] = await Promise.all([
+            const [codesRes, allowedRes, profilesRes, badgesRes, redemptionsRes] = await Promise.all([
                 supabaseClient.from('gift_codes').select('*').order('created_at', { ascending: false }),
                 supabaseClient.from('gift_code_allowed_users').select('gift_code_id, discord_user_id'),
                 supabaseClient.from('profiles').select('discord_user_id, account_name'),
-                supabaseClient.from('badges').select('id, name, image_url').order('name')
+                supabaseClient.from('badges').select('id, name, image_url').order('name'),
+                fetchAllRedemptions()
             ]);
 
             if (codesRes.error) {
                 console.error(codesRes.error);
-                listBody.innerHTML = '<tr><td colspan="10" class="text-center text-danger">取得に失敗しました</td></tr>';
+                listBody.innerHTML = '<tr><td colspan="11" class="text-center text-danger">取得に失敗しました</td></tr>';
                 return;
             }
 
+            // discord_user_id -> account_name マップ
+            const nameMap = {};
+            (profilesRes.data || []).forEach(p => {
+                nameMap[p.discord_user_id] = p.account_name;
+            });
+
+            if (redemptionsRes.error) console.error(redemptionsRes.error);
+            const redemptions = redemptionsRes.data || [];
+            const redeemedMap = {};
+            redemptions.forEach(r => {
+                if (r.gift_code_id) (redeemedMap[r.gift_code_id] ||= []).push(r);
+            });
+            renderDeletedHistory(redemptions, nameMap);
+
             const data = codesRes.data;
             if (!data || data.length === 0) {
-                listBody.innerHTML = '<tr><td colspan="10" class="text-center text-muted">データがありません</td></tr>';
+                listBody.innerHTML = '<tr><td colspan="11" class="text-center text-muted">データがありません</td></tr>';
                 return;
             }
 
@@ -432,12 +495,6 @@
             (allowedRes.data || []).forEach(a => {
                 if (!allowedMap[a.gift_code_id]) allowedMap[a.gift_code_id] = [];
                 allowedMap[a.gift_code_id].push(a.discord_user_id);
-            });
-
-            // discord_user_id -> account_name マップ
-            const nameMap = {};
-            (profilesRes.data || []).forEach(p => {
-                nameMap[p.discord_user_id] = p.account_name;
             });
 
             // バッジ選択肢HTML
@@ -464,6 +521,14 @@
                     allowedHtml = names.map(n => `<span class="badge bg-info text-dark allowed-users-badge" title="${escapeHtml(n)}">${escapeHtml(n)}</span>`).join(' ');
                 }
 
+                const redeemed = redeemedMap[row.id] || [];
+                let redeemedHtml = '<span class="text-muted">0人</span>';
+                if (redemptionsRes.error) {
+                    redeemedHtml = '<span class="text-danger">取得失敗</span>';
+                } else if (redeemed.length > 0) {
+                    redeemedHtml = `<button type="button" class="btn btn-sm btn-outline-secondary text-nowrap gift-admin-redeemers" aria-expanded="false">${redeemed.length}人 ▾</button>`;
+                }
+
                 return `
                     <tr data-id="${row.id}" data-allowed-user-ids='${allowedIdsJson}'>
                         <td class="small">${escapeHtml(row.code_raw || '')}</td>
@@ -473,6 +538,7 @@
                         <td><select class="form-select form-select-sm gift-admin-badge">${badgeOptionsHtml(row.badge_id, listBadgeSearchInput?.value || '')}</select></td>
                         <td><input type="number" class="form-control form-control-sm gift-admin-remaining" value="${remainingVal}" min="0" placeholder="∞"></td>
                         <td class="small">${allowedHtml}</td>
+                        <td class="small">${redeemedHtml}</td>
                         <td>
                             <div class="form-check form-switch">
                                 <input class="form-check-input gift-admin-active" type="checkbox" ${row.is_active ? 'checked' : ''}>
@@ -481,6 +547,7 @@
                         <td class="small">${createdAt}</td>
                         <td><button type="button" class="btn btn-sm btn-outline-primary gift-admin-save">保存</button></td>
                     </tr>
+                    <tr hidden><td colspan="11" class="bg-light">${renderRedeemers(redeemed, nameMap)}</td></tr>
                 `;
             }).join('');
         }

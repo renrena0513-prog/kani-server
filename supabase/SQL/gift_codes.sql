@@ -1,5 +1,5 @@
 -- ギフトコード機能（初期セットアップ）
--- 報酬は現在マネー・チップ・バッジ。このファイルの実行後は必ず gift_codes_chip.sql → gift_codes_admin_only.sql も実行すること
+-- 報酬は現在マネー・チップ・バッジ。このファイルの実行後は必ず gift_codes_chip.sql → gift_codes_admin_only.sql → gift_codes_admin_history.sql も実行すること
 create extension if not exists pgcrypto;
 
 create table if not exists public.gift_codes (

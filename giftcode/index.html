@@ -352,6 +352,7 @@
                                     <th>バッジ</th>
                                     <th>残回数</th>
                                     <th>対象者</th>
+                                    <th>受け取り</th>
                                     <th>有効</th>
                                     <th>作成日</th>
                                     <th></th>
@@ -359,10 +360,14 @@
                             </thead>
                             <tbody id="gift-admin-table-body">
                                 <tr>
-                                    <td colspan="10" class="text-center text-muted">読み込み中...</td>
+                                    <td colspan="11" class="text-center text-muted">読み込み中...</td>
                                 </tr>
                             </tbody>
                         </table>
+                    </div>
+                    <div id="gift-deleted-history" class="mt-4" style="display: none;">
+                        <h6 class="fw-bold">削除済みコードの受け取り履歴</h6>
+                        <div id="gift-deleted-history-body"></div>
                     </div>
                 </div>
             </div>
@@ -375,7 +380,7 @@
     <script src="../js/auth-guard.js"></script>
     <script src="../js/navigation.js"></script>
     <script src="../js/giftcode-utils.js?v=20261231_01"></script>
-    <script src="../js/giftcode.js?v=20261231_01"></script>
+    <script src="../js/giftcode.js?v=20261231_02"></script>
 </body>
 
 </html>
