@@ -124,6 +124,13 @@
                                         style="font-size: 0.7rem; padding: 3px 8px;">
                                         🔐 再ログイン
                                     </button>
+                                    <div id="guest-avatar-area" style="display: none;">
+                                        <label class="btn btn-sm btn-outline-secondary mt-2" for="guest-avatar-input"
+                                            id="guest-avatar-label" style="font-size: 0.7rem; padding: 3px 8px;">🖼️ 画像を変更</label>
+                                        <input type="file" id="guest-avatar-input" accept="image/*" class="visually-hidden"
+                                            onchange="changeGuestAvatar(this)">
+                                        <div class="small text-muted mt-1" id="guest-login-id" style="font-size: 0.7rem;"></div>
+                                    </div>
                                 </div>
                             </div>
                             <div class="col">
@@ -825,6 +832,7 @@
     <script src="../js/survey-modal.js"></script>
     <script src="../js/navigation.js"></script>
     <script src="../js/effects/mutant-badge.js"></script>
+    <script src="../js/guest-avatar.js"></script>
     <script src="../js/mypage/core.js"></script>
     <script src="../js/mypage/badges.js"></script>
     <script src="../js/mypage/activity.js"></script>

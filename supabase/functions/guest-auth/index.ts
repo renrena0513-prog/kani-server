@@ -1,6 +1,6 @@
 // Discordを使わない人向けの参加処理
 //   check          … 招待リンクが使えるか確認
-//   register       … 招待リンクからアカウントを作成
+//   register       … 招待リンクからアカウントを作成（ログインIDは自動で決めて返す）
 //   reset_password … 管理者がゲストのパスワードを再発行
 // ログイン自体は、ブラウザから supabase.auth.signInWithPassword を直接呼ぶ。
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -29,6 +29,12 @@ function reply(body: unknown, status = 200) {
   });
 }
 
+// 例: kani48213
+function newLoginId() {
+  const n = crypto.getRandomValues(new Uint32Array(1))[0] % 100000;
+  return `kani${String(n).padStart(5, "0")}`;
+}
+
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 async function check(body: Record<string, unknown>) {
@@ -47,13 +53,9 @@ async function check(body: Record<string, unknown>) {
 
 async function register(body: Record<string, unknown>) {
   const code = str(body.code);
-  const loginId = str(body.loginId).trim().toLowerCase();
   const displayName = str(body.displayName).trim();
   const password = str(body.password);
 
-  if (!/^[a-z0-9_]{3,20}$/.test(loginId)) {
-    return reply({ error: "ログインIDは半角英数字と _ の3〜20文字で入力してください。" });
-  }
   // 名前は各ページのHTMLに表示されるため、タグに使える文字は受け付けない
   if (!displayName || [...displayName].length > 20 || /[<>&"'`\\\p{C}]/u.test(displayName)) {
     return reply({ error: "表示名は20文字以内で入力してください（< > & \" ' ` \\ は使えません）。" });
@@ -80,8 +82,8 @@ async function register(body: Record<string, unknown>) {
     const guestId = `guest_${crypto.randomUUID().replaceAll("-", "")}`;
     const avatarUrl = `https://cdn.discordapp.com/embed/avatars/${Math.floor(Math.random() * 5)}.png`;
 
-    const { data: created, error: createError } = await admin.auth.admin.createUser({
-      email: `${loginId}@${GUEST_EMAIL_DOMAIN}`,
+    const createAccount = (id: string) => admin.auth.admin.createUser({
+      email: `${id}@${GUEST_EMAIL_DOMAIN}`,
       password,
       email_confirm: true,
       app_metadata: { guest_id: guestId },
@@ -92,12 +94,16 @@ async function register(body: Record<string, unknown>) {
         avatar_url: avatarUrl,
       },
     });
-    if (createError) {
+    let loginId = newLoginId();
+    let { data: created, error: createError } = await createAccount(loginId);
+    // IDがすでに使われていたら別のIDで作り直す
+    for (let i = 0; i < 5 && createError?.code === "email_exists"; i++) {
+      loginId = newLoginId();
+      ({ data: created, error: createError } = await createAccount(loginId));
+    }
+    if (createError || !created.user) {
       await admin.rpc("release_guest_invite", { p_invite_id: inviteId });
-      if (createError.code === "email_exists") {
-        return reply({ error: "このログインIDはすでに使われています。別のIDにしてください。" });
-      }
-      if (createError.code === "weak_password") {
+      if (createError?.code === "weak_password") {
         return reply({ error: "パスワードが簡単すぎます。別のパスワードにしてください。" });
       }
       console.error("createUser failed:", createError);
@@ -120,7 +126,7 @@ async function register(body: Record<string, unknown>) {
     });
     if (profileError) throw profileError;
 
-    return reply({ ok: true });
+    return reply({ ok: true, loginId });
   } catch (err) {
     // 途中で失敗したら作りかけのアカウントを消す（guest_accounts は連動して消える）
     if (userId) await admin.auth.admin.deleteUser(userId);

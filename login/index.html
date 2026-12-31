@@ -132,7 +132,7 @@
                 <input class="form-control mb-3" id="login-password" type="password" autocomplete="current-password"
                     required>
                 <button class="btn btn-dark w-100" type="submit" id="guest-login-btn">ログイン</button>
-                <p class="text-muted small mt-3 mb-0">パスワードを忘れた場合は運営に連絡してください。初めての方は、運営から届いた招待リンクを開いてください。</p>
+                <p class="text-muted small mt-3 mb-0">ログインIDは、参加したときに表示された「kani」で始まる文字です。IDやパスワードを忘れた場合は運営に連絡してください。初めての方は、運営から届いた招待リンクを開いてください。</p>
             </form>
         </details>
 
@@ -190,6 +190,13 @@
                 loginBtn.disabled = false;
             }
         });
+
+        // この端末で使ったログインIDがあれば入れておく
+        const savedLoginId = localStorage.getItem(GUEST_LOGIN_ID_KEY);
+        if (savedLoginId) {
+            document.getElementById('login-id').value = savedLoginId;
+            document.querySelector('.guest-login').open = true;
+        }
 
         // ログインID + パスワードでログイン（成功時は下の onAuthStateChange が遷移させる）
         document.getElementById('guest-login-form').addEventListener('submit', async (e) => {

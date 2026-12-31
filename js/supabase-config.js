@@ -98,11 +98,16 @@ async function loginWithDiscord() {
 // アカウント作成は join/index.html と Edge Function「guest-auth」で行う。
 // Supabaseのパスワード認証はメール形式が必要なので、ログインIDを実在しないドメインのメールに変換する。
 const GUEST_EMAIL_DOMAIN = 'guest.kani.invalid';
+// 自動で決まったログインIDを端末に覚えておき、ログイン画面に入れておくためのキー
+const GUEST_LOGIN_ID_KEY = 'guest_login_id';
 
 async function loginWithPassword(loginId, password) {
     const email = `${loginId.trim().toLowerCase()}@${GUEST_EMAIL_DOMAIN}`;
     const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
-    if (!error) return;
+    if (!error) {
+        localStorage.setItem(GUEST_LOGIN_ID_KEY, loginId.trim().toLowerCase());
+        return;
+    }
     if (error.code === 'invalid_credentials') throw new Error('ログインIDかパスワードが違います。');
     if (error.status === 429) throw new Error('試行回数が多すぎます。時間をおいて試してください。');
     throw new Error('ログインに失敗しました。時間をおいて試してください。');

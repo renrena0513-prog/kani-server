@@ -51,11 +51,12 @@
                 <div class="form-text">ランキングや対戦記録に表示されます。</div>
             </div>
             <div class="mb-3">
-                <label class="form-label" for="login-id">ログインID</label>
-                <input class="form-control" id="login-id" pattern="[A-Za-z0-9_]{3,20}" maxlength="20"
-                    title="半角英数字と _ の3〜20文字" autocomplete="username" autocapitalize="none" spellcheck="false"
-                    required>
-                <div class="form-text">半角英数字と _ の3〜20文字。次回のログインで使います。</div>
+                <label class="form-label" for="avatar">画像（なくてもOK）</label>
+                <div class="d-flex align-items-center gap-3">
+                    <img id="avatar-preview" alt="" width="64" height="64" class="rounded-circle border" hidden>
+                    <input class="form-control" id="avatar" type="file" accept="image/*">
+                </div>
+                <div class="form-text">自動で小さくします。あとからマイページで変更できます。</div>
             </div>
             <div class="mb-3">
                 <label class="form-label" for="password">パスワード</label>
@@ -71,6 +72,14 @@
             <button class="btn btn-primary w-100 py-2" type="submit" id="join-btn">参加する</button>
         </form>
 
+        <section id="done" class="text-center" hidden>
+            <p class="mb-1">あなたのログインID</p>
+            <p class="fs-2 fw-bold font-monospace mb-2 user-select-all" id="done-login-id"></p>
+            <button class="btn btn-outline-secondary btn-sm mb-3" type="button" id="copy-id-btn">IDをコピー</button>
+            <p class="text-muted small">別の端末で使うときや、ログアウトしたあとに必要です。スクリーンショットかメモで残してください。</p>
+            <a class="btn btn-primary w-100 py-2" href="../index.html" id="start-btn">はじめる</a>
+        </section>
+
         <div class="alert alert-danger mt-3 mb-0" id="error" role="alert" hidden></div>
         <p class="text-center mt-4 mb-0"><a href="../login/index.html" id="login-link">登録済みの方・Discordでログインする方</a></p>
     </main>
@@ -82,6 +91,7 @@
         const inviteCode = window.location.hash.slice(1);
     </script>
     <script src="../js/supabase-config.js"></script>
+    <script src="../js/guest-avatar.js"></script>
     <script>
         const form = document.getElementById('join-form');
         const statusText = document.getElementById('status');
@@ -118,7 +128,7 @@
             }
             try {
                 const { label } = await callGuestAuth({ action: 'check', code: inviteCode });
-                statusText.textContent = label || 'ログインに使う情報を決めてください。';
+                statusText.textContent = label || '表示名とパスワードを決めてください。';
                 form.hidden = false;
             } catch (err) {
                 statusText.textContent = '';
@@ -126,10 +136,51 @@
             }
         }
 
+        // 選んだ時点で縮小し、送る画像そのものをプレビューに出す
+        let avatarBlob = null;
+        document.getElementById('avatar').addEventListener('change', async (e) => {
+            const preview = document.getElementById('avatar-preview');
+            const file = e.target.files[0];
+            avatarBlob = null;
+            preview.hidden = true;
+            showError('');
+            if (!file) return;
+            joinBtn.disabled = true;
+            try {
+                avatarBlob = await resizeAvatar(file);
+                preview.src = URL.createObjectURL(avatarBlob);
+                preview.hidden = false;
+            } catch (err) {
+                e.target.value = '';
+                showError(err.message);
+            } finally {
+                joinBtn.disabled = false;
+            }
+        });
+
+        function showDone(loginId, loggedIn) {
+            form.hidden = true;
+            document.getElementById('login-link').hidden = loggedIn;
+            document.getElementById('done').hidden = false;
+            document.getElementById('done-login-id').textContent = loginId;
+            document.getElementById('start-btn').hidden = !loggedIn;
+            statusText.textContent = loggedIn
+                ? '登録が完了しました。'
+                : '登録は完了しました。下のIDとパスワードでログインしてください。';
+        }
+
+        document.getElementById('copy-id-btn').addEventListener('click', async (e) => {
+            try {
+                await navigator.clipboard.writeText(document.getElementById('done-login-id').textContent);
+                e.target.textContent = 'コピーしました';
+            } catch (err) {
+                showError('コピーできませんでした。ログインIDをメモしてください。');
+            }
+        });
+
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
             showError('');
-            const loginId = document.getElementById('login-id').value;
             const password = document.getElementById('password').value;
             if (password !== document.getElementById('password-confirm').value) {
                 showError('確認用のパスワードが一致しません。');
@@ -138,14 +189,14 @@
 
             joinBtn.disabled = true;
             joinBtn.textContent = '登録中...';
+            let loginId;
             try {
-                await callGuestAuth({
+                ({ loginId } = await callGuestAuth({
                     action: 'register',
                     code: inviteCode,
                     displayName: document.getElementById('display-name').value,
-                    loginId,
                     password
-                });
+                }));
             } catch (err) {
                 showError(err.message);
                 joinBtn.disabled = false;
@@ -153,15 +204,26 @@
                 return;
             }
 
+            // ここから先で失敗しても登録は済んでいるので、必ずログインIDを見せる
+            localStorage.setItem(GUEST_LOGIN_ID_KEY, loginId);
             try {
                 await loginWithPassword(loginId, password);
-                window.location.replace('../index.html');
             } catch (err) {
-                // 登録は済んでいるので、再登録ではなくログインへ案内する
-                form.hidden = true;
-                statusText.textContent = '登録は完了しました。下のリンクからログインしてください。';
+                showDone(loginId, false);
                 showError(err.message);
+                return;
             }
+            let avatarError = '';
+            if (avatarBlob) {
+                try {
+                    await saveGuestAvatar(avatarBlob);
+                } catch (err) {
+                    console.error('画像の保存エラー:', err);
+                    avatarError = '画像は保存できませんでした。マイページから設定し直してください。';
+                }
+            }
+            showDone(loginId, true);
+            showError(avatarError);
         });
 
         init();

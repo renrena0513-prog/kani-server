@@ -208,6 +208,13 @@
                 : (discordUser.avatar_url || 'https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=150');
             document.getElementById('user-avatar').src = avatarUrl;
 
+            // 招待リンクで参加した人は、Discordの代わりに自分で画像を設定する
+            if (!impersonated && user.app_metadata?.guest_id) {
+                document.getElementById('sync-btn').style.display = 'none';
+                document.getElementById('guest-avatar-area').style.display = 'block';
+                document.getElementById('guest-login-id').textContent = `ログインID: ${user.email.split('@')[0]}`;
+            }
+
             // 名前（なりすまし中はなりすましユーザー名を優先）
             const name = impersonated
                 ? (impersonated.name || profile?.account_name || 'ユーザー')
@@ -489,6 +496,24 @@
             const discordUser = user.user_metadata;
             const discordDisplayName = discordUser.custom_claims?.global_name || discordUser.full_name || discordUser.name;
             document.getElementById('user-nickname').value = discordDisplayName;
+        }
+
+        async function changeGuestAvatar(input) {
+            const file = input.files[0];
+            input.value = '';
+            if (!file) return;
+            const label = document.getElementById('guest-avatar-label');
+            label.textContent = '保存中...';
+            input.disabled = true;
+            try {
+                document.getElementById('user-avatar').src = await saveGuestAvatar(await resizeAvatar(file));
+            } catch (err) {
+                console.error('画像の保存エラー:', err);
+                showNotice(`画像を保存できませんでした。${err.message}`, 'error');
+            } finally {
+                label.textContent = '🖼️ 画像を変更';
+                input.disabled = false;
+            }
         }
 
         async function reloginForAvatar() {

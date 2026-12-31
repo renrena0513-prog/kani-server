@@ -58,6 +58,7 @@ async function fetchGuestAdmin() {
         actions.append(invite.is_active
             ? guestButton('停止', 'btn-outline-danger', () => setGuestInviteActive(invite.id, false))
             : guestButton('再開', 'btn-outline-secondary', () => setGuestInviteActive(invite.id, true)));
+        actions.append(guestButton('削除', 'btn-danger', () => deleteGuestInvite(invite)));
 
         const tr = document.createElement('tr');
         tr.append(
@@ -106,6 +107,13 @@ async function copyGuestInvite(code) {
 async function setGuestInviteActive(id, isActive) {
     const { error } = await supabaseClient.from('guest_invites').update({ is_active: isActive }).eq('id', id);
     if (error) alert(`更新に失敗しました: ${error.message}`);
+    fetchGuestAdmin();
+}
+
+async function deleteGuestInvite(invite) {
+    if (!confirm(`招待リンク「${invite.label || 'メモなし'}」を削除しますか？\nこのリンクは使えなくなり、元に戻せません。\n参加済みの人のアカウントは残ります。`)) return;
+    const { error } = await supabaseClient.from('guest_invites').delete().eq('id', invite.id);
+    if (error) alert(`削除に失敗しました: ${error.message}`);
     fetchGuestAdmin();
 }
 
