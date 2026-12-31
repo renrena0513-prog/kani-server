@@ -128,7 +128,7 @@
         .panel .form-control, .panel .form-select { background-color: var(--ivory); color: #222; border: 2px solid var(--gold); border-radius: 10px; }
         .panel :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
-        .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; text-align: center; }
+        .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; text-align: center; }
         .summary > div { background: rgba(0, 0, 0, .38); border: 1px solid rgba(226, 182, 87, .5); border-radius: 10px; padding: 10px 4px; }
         .summary dt { font-size: .78rem; font-weight: 500; color: var(--text-sub); }
         .summary dd { font-size: 1.25rem; font-weight: 700; margin: 0; color: var(--gold-light); text-shadow: 0 0 12px rgba(255, 210, 100, .6); font-variant-numeric: tabular-nums; }
@@ -238,8 +238,8 @@
             .marquee { padding: 24px 14px 22px; }
             .marquee-tiles { font-size: 1.05rem; gap: 5px; }
             .unit-input input { width: 74px; }
-            .summary { gap: 6px; }
-            .summary dd { font-size: .88rem; }
+            .summary { grid-template-columns: repeat(2, 1fr); gap: 6px; }
+            .summary dd { font-size: 1.05rem; }
             .bulbs i:nth-child(3n) { display: none; }
         }
 
@@ -270,8 +270,9 @@
                 <div class="status-line" id="status-line"></div>
                 <dl class="summary mb-0">
                     <div><dt>賭け金の総額</dt><dd id="sum-total"></dd></div>
-                    <div><dt>締切</dt><dd id="sum-close"></dd></div>
+                    <div><dt>自分の賭け金</dt><dd id="sum-mine"></dd></div>
                     <div><dt>所持マネー</dt><dd id="sum-coins"></dd></div>
+                    <div><dt>締切</dt><dd id="sum-close"></dd></div>
                 </dl>
             </section>
 

@@ -210,6 +210,7 @@ function render() {
             : open ? '購入受付中' : '受付は終了しました。オッズは確定し、結果を待っています';
 
     $('sum-total').textContent = money(event.total_units * UNIT_PRICE);
+    $('sum-mine').textContent = money(state.myBets.reduce((s, b) => s + b.amount, 0));
     $('sum-close').textContent = formatClose(event.closes_at);
     $('sum-coins').textContent = money(state.coins);
 
