@@ -4,6 +4,7 @@
 
 const UNIT_PRICE = 1000;
 const REFRESH_MS = 60000; // 通常はリアルタイム通知で更新する。これは通知が届かなかったときの保険
+const TOP_COUNT = 10; // 組み合わせの券種で、人気と高倍率をそれぞれ何件まで出すか
 const DEFAULT_TITLE = '第三回麻雀大会 リーグ戦予想';
 const DEFAULT_CLOSES_AT = '2027-01-15T23:59'; // 日本時間。この時刻になると自動で締め切る
 const TOURNAMENT = '第三回麻雀大会'; // 成績を集計する大会
@@ -438,22 +439,26 @@ function renderOdds() {
     const type = state.type;
     const odds = state.odds[type] || new Map();
     const single = BET_TYPES[type].count === 1;
-    // 単勝・複勝は全チーム、組み合わせの券種は購入のある買い目を人気順に並べる
-    const entries = (single ? state.event.team_ids.map(id => [id, odds.get(id)?.rank]) : [...odds].map(([key, o]) => [key, o.rank]))
-        .sort((a, b) => (a[1] ?? Infinity) - (b[1] ?? Infinity) || 0).slice(0, single ? undefined : 20);
+    // 単勝・複勝は全チーム、組み合わせの券種は購入のある買い目だけを、人気順と倍率の高い順に並べる
+    const byRank = (a, b) => (a[1] ?? Infinity) - (b[1] ?? Infinity) || 0;
+    const bought = [...odds].map(([key, o]) => [key, o.rank, o.max]).sort((a, b) => a[0].localeCompare(b[0])); // 同じ順位の並びを固定する
+    const popular = single ? state.event.team_ids.map(id => [id, odds.get(id)?.rank]).sort(byRank) : [...bought].sort(byRank).slice(0, TOP_COUNT);
+    const highest = single ? [] : bought.map(([key, , max]) => [key, 1 + bought.filter(b => b[2] > max).length]).sort(byRank).slice(0, TOP_COUNT);
     const selection = currentSelection();
     const selectedKey = selection && normalize(type, selection).join();
     const open = isOpen();
 
     const standings = single ? new Map(rankedTeams().map(t => [t.id, t])) : null;
-    const rows = entries.map(([key, rank]) => {
+    const flashed = new Set(); // 両方の一覧に出る買い目は、どちらも光らせる
+    const rowHtml = ([key, rank]) => {
         const ids = key.split(',');
         // 前回の表示からオッズが動いた買い目を光らせる
         const current = getOdds(type, ids);
         const first = !current && open && state.firstOdds[type]; // 購入がなければ、1口買ったときの予想を出す
         const text = oddsText(current || first);
         const oddsKey = `${type}:${key}`;
-        const changed = shownOdds.has(oddsKey) && shownOdds.get(oddsKey) !== text;
+        if (shownOdds.has(oddsKey) && shownOdds.get(oddsKey) !== text) flashed.add(oddsKey);
+        const changed = flashed.has(oddsKey);
         shownOdds.set(oddsKey, text);
         const inner = `<span class="odds-rank ${rank <= 3 ? `r${rank}` : ''}">${rank ?? '-'}</span>${single ? logoHtml(ids[0]) : ''}
             <span class="odds-name">${esc(selectionLabel(type, ids))}${single ? standingNote(standings.get(ids[0])) : ''}</span>
@@ -461,9 +466,11 @@ function renderOdds() {
         return open
             ? `<button type="button" class="odds-row" data-key="${key}" aria-pressed="${key === selectedKey}">${inner}</button>`
             : `<div class="odds-row">${inner}</div>`;
-    }).join('');
-    $('odds-list').innerHTML = (single ? '' : '<p class="muted mb-2">人気順（上位20件）</p>')
-        + (rows || '<p class="muted">まだ購入がありません。</p>');
+    };
+    const listHtml = (title, entries) => `<h3 class="odds-heading">${title}<small>上位${TOP_COUNT}</small></h3>${entries.map(rowHtml).join('')}`;
+    $('odds-list').innerHTML = single ? popular.map(rowHtml).join('')
+        : bought.length ? listHtml('人気', popular) + listHtml('高倍率', highest)
+            : '<p class="muted">まだ購入がありません。</p>';
     renderBuyBox();
     updatePreview();
 }
