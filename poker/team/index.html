@@ -768,11 +768,8 @@
         const errEl = document.getElementById('create-team-error');
         errEl.style.display = 'none';
         if (!name) { errEl.textContent = 'チーム名を入力してください'; errEl.style.display = 'block'; return; }
-        const { data: exist } = await supabaseClient.from('poker_teams').select('id').eq('team_name', name).maybeSingle();
-        if (exist) { errEl.textContent = 'そのチーム名は既に使われています'; errEl.style.display = 'block'; return; }
-        const { data: team, error } = await supabaseClient.from('poker_teams').insert({ team_name: name, creator_discord_id: effectiveDiscordId }).select().single();
-        if (error) { errEl.textContent = 'エラー: ' + error.message; errEl.style.display = 'block'; return; }
-        await supabaseClient.from('poker_profiles').upsert({ discord_user_id: effectiveDiscordId, team_id: team.id, team_name: name }, { onConflict: 'discord_user_id' });
+        const { data, error } = await supabaseClient.rpc('poker_create_team', { p_name: name, p_owner_id: effectiveDiscordId });
+        if (error || !data.ok) { errEl.textContent = 'エラー: ' + (error?.message || data.error); errEl.style.display = 'block'; return; }
         location.reload();
     }
 
@@ -805,17 +802,8 @@
     }
 
     async function approveJoin(requestId, discordId) {
-        const { data: req } = await supabaseClient.from('poker_team_join_requests').select('team_id').eq('id', requestId).single();
-        await supabaseClient.from('poker_team_join_requests').update({ status: 'approved' }).eq('id', requestId);
-        await supabaseClient.from('poker_profiles').upsert({ discord_user_id: discordId, team_id: req.team_id, team_name: myTeam.team_name }, { onConflict: 'discord_user_id' });
-        // チームバッジ付与
-        if (myTeam.logo_badge_id) {
-            const { data: exist } = await supabaseClient.from('user_badges_new')
-                .select('uuid').eq('user_id', discordId).eq('badge_id', myTeam.logo_badge_id).limit(1);
-            if (!exist || exist.length === 0) {
-                await supabaseClient.from('user_badges_new').insert([{ user_id: discordId, badge_id: myTeam.logo_badge_id, purchased_price: 0 }]);
-            }
-        }
+        const { data, error } = await supabaseClient.rpc('team_approve_join', { p_game: 'poker', p_request_id: requestId });
+        if (error || !data.ok) { alert('エラー: ' + (error?.message || data.error)); return; }
         location.reload();
     }
 
@@ -831,16 +819,8 @@
     }
 
     async function approveLeave(requestId, discordId) {
-        // チームバッジ剥奪
-        if (myTeam?.logo_badge_id) {
-            try {
-                await supabaseClient.from('user_badges_new').delete().eq('user_id', discordId).eq('badge_id', myTeam.logo_badge_id);
-                await supabaseClient.from('profiles').update({ equipped_badge_id: null }).eq('discord_user_id', discordId).eq('equipped_badge_id', myTeam.logo_badge_id);
-                await supabaseClient.from('profiles').update({ equipped_badge_id_right: null }).eq('discord_user_id', discordId).eq('equipped_badge_id_right', myTeam.logo_badge_id);
-            } catch(e) { console.warn('バッジ剥奪失敗:', e); }
-        }
-        await supabaseClient.from('poker_team_join_requests').update({ status: 'left' }).eq('id', requestId);
-        await supabaseClient.from('poker_profiles').upsert({ discord_user_id: discordId, team_id: null, team_name: null }, { onConflict: 'discord_user_id' });
+        const { data, error } = await supabaseClient.rpc('team_approve_leave', { p_game: 'poker', p_request_id: requestId });
+        if (error || !data.ok) { alert('エラー: ' + (error?.message || data.error)); return; }
         location.reload();
     }
 
@@ -1003,48 +983,17 @@
 
             const imageUrl = urlData.publicUrl;
 
-            // poker_teams に icon_url を保存
-            const { error: updateErr } = await supabaseClient.from('poker_teams').update({ icon_url: imageUrl }).eq('id', myTeam.id);
-            if (updateErr) throw updateErr;
-
-            // badges テーブルにレコード作成（またはアップデート）してメンバーに付与
-            let badgeId = myTeam.logo_badge_id || null;
-            const badgeFields = {
-                name: `【${badgeName}】`,
-                description: badgeDesc || null,
-                image_url: imageUrl,
-                price: 0,
-                is_shop_listed: false,
-                fixed_rarity_name: 'Unknown',
-                sales_type: '限定品',
-                label: '第二回ポーカー大会',
-                requirements: `第二回ポーカー大会にチーム「${myTeam.team_name}」の一員として参加する。`,
-                remaining_count: null,
-                is_gacha_eligible: null,
-            };
-            if (badgeId) {
-                const { error: bErr } = await supabaseClient.from('badges').update(badgeFields).eq('id', badgeId);
-                if (bErr) throw bErr;
-            } else {
-                // sort_orderを22000番台で採番
-                const { data: maxRow } = await supabaseClient.from('badges')
-                    .select('sort_order').gte('sort_order', 22000).lt('sort_order', 23000)
-                    .order('sort_order', { ascending: false }).limit(1).maybeSingle();
-                const newSortOrder = maxRow ? maxRow.sort_order + 1 : 22000;
-
-                const { data: nb, error: bErr } = await supabaseClient.from('badges')
-                    .insert([{ ...badgeFields, sort_order: newSortOrder }]).select('id').single();
-                if (bErr) throw bErr;
-                badgeId = nb.id;
-                await supabaseClient.from('poker_teams').update({ logo_badge_id: badgeId }).eq('id', myTeam.id);
-            }
-            for (const m of teamMembers) {
-                const { data: exist } = await supabaseClient.from('user_badges_new')
-                    .select('uuid').eq('user_id', m.discord_user_id).eq('badge_id', badgeId).limit(1);
-                if (!exist || exist.length === 0) {
-                    await supabaseClient.from('user_badges_new').insert([{ user_id: m.discord_user_id, badge_id: badgeId, purchased_price: 0 }]);
-                }
-            }
+            const { data, error } = await supabaseClient.rpc('team_save_badge', {
+                p_game: 'poker',
+                p_team_id: myTeam.id,
+                p_name: badgeName,
+                p_description: badgeDesc,
+                p_image_url: imageUrl,
+                p_label: '第二回ポーカー大会',
+                p_sort_base: 22000
+            });
+            if (error) throw error;
+            if (!data.ok) throw new Error(data.error);
 
             bootstrap.Modal.getInstance(document.getElementById('iconModal')).hide();
             location.reload();

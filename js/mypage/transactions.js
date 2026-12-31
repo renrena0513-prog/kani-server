@@ -124,10 +124,11 @@
 
             toggleLoading(true);
             try {
-                const { data, error } = await supabaseClient.rpc('transfer_coins', {
-                    p_amount: amount,
+                const { data, error } = await supabaseClient.rpc('member_transfer', {
+                    p_kind: 'coins',
                     p_from_id: targetId,
-                    p_to_id: selectedToUserId
+                    p_to_id: selectedToUserId,
+                    p_amount: amount
                 });
 
                 if (error) throw error;
@@ -135,23 +136,6 @@
 
                 bootstrap.Modal.getInstance(document.getElementById('coinAmountModal'))?.hide();
                 alert(`${selectedToUserName} さんに 💵${amount.toLocaleString()} 送金しました。`);
-                // 活動ログ記録
-                if (typeof logActivity === 'function') {
-                    const sender = allProfiles.find(p => p.discord_user_id === targetId);
-                    const senderName = sender?.account_name || '誰か';
-
-                    await logActivity(targetId, 'transfer_send', {
-                        amount: -amount, // 送金はマイナス
-                        targetUserId: selectedToUserId,
-                        details: { target_name: selectedToUserName }
-                    });
-                    await logActivity(selectedToUserId, 'transfer_receive', {
-                        amount: amount,
-                        targetUserId: targetId,
-                        details: { sender_name: senderName }
-                    });
-                }
-
                 // UI更新
                 if (!isViewMode) {
                     const user = await getCurrentUser();
@@ -179,7 +163,8 @@
 
             toggleLoading(true);
             try {
-                const { data, error } = await supabaseClient.rpc('transfer_exchange_tickets', {
+                const { data, error } = await supabaseClient.rpc('member_transfer', {
+                    p_kind: 'exchange_tickets',
                     p_from_id: targetId,
                     p_to_id: toUserId,
                     p_rarity: currentTicketRarity,
@@ -190,23 +175,6 @@
                 if (!data.ok) throw new Error(data.error);
 
                 alert(`${toUserName} さんに ${currentTicketRarity}引換券 を ${amount}枚 譲渡しました！`);
-
-                // 活動ログ記録
-                if (typeof logActivity === 'function') {
-                    const sender = allProfiles.find(p => p.discord_user_id === targetId);
-                    const senderName = sender?.account_name || '誰か';
-
-                    await logActivity(targetId, 'badge_transfer', {
-                        amount: 0,
-                        targetUserId: toUserId,
-                        details: { target_name: toUserName, badge_name: `${currentTicketRarity}引換券 x${amount}` }
-                    });
-                    await logActivity(toUserId, 'badge_receive', {
-                        amount: 0,
-                        targetUserId: targetId,
-                        details: { sender_name: senderName, badge_name: `${currentTicketRarity}引換券 x${amount}` }
-                    });
-                }
 
                 // UI更新
                 await openPossessionsModal();
@@ -231,7 +199,8 @@
 
             toggleLoading(true);
             try {
-                const { data, error } = await supabaseClient.rpc('transfer_gacha_tickets', {
+                const { data, error } = await supabaseClient.rpc('member_transfer', {
+                    p_kind: 'gacha_tickets',
                     p_from_id: targetId,
                     p_to_id: toUserId,
                     p_amount: amount
@@ -241,23 +210,6 @@
                 if (!data.ok) throw new Error(data.error);
 
                 alert(`${toUserName} さんに 祈願符 を ${amount}枚 譲渡しました！`);
-
-                // 活動ログ記録
-                if (typeof logActivity === 'function') {
-                    const sender = allProfiles.find(p => p.discord_user_id === targetId);
-                    const senderName = sender?.account_name || '誰か';
-
-                    await logActivity(targetId, 'badge_transfer', {
-                        amount: 0,
-                        targetUserId: toUserId,
-                        details: { target_name: toUserName, badge_name: `祈願符 x${amount}` }
-                    });
-                    await logActivity(toUserId, 'badge_receive', {
-                        amount: 0,
-                        targetUserId: targetId,
-                        details: { sender_name: senderName, badge_name: `祈願符 x${amount}` }
-                    });
-                }
 
                 // UI更新
                 await openPossessionsModal();
@@ -282,7 +234,8 @@
 
             toggleLoading(true);
             try {
-                const { data, error } = await supabaseClient.rpc('transfer_mangan_tickets', {
+                const { data, error } = await supabaseClient.rpc('member_transfer', {
+                    p_kind: 'mangan_tickets',
                     p_from_id: targetId,
                     p_to_id: toUserId,
                     p_amount: amount
@@ -292,23 +245,6 @@
                 if (!data.ok) throw new Error(data.error);
 
                 alert(`${toUserName} さんに 満願符 を ${amount}枚 譲渡しました！`);
-
-                // 活動ログ記録
-                if (typeof logActivity === 'function') {
-                    const sender = allProfiles.find(p => p.discord_user_id === targetId);
-                    const senderName = sender?.account_name || '誰か';
-
-                    await logActivity(targetId, 'badge_transfer', {
-                        amount: 0,
-                        targetUserId: toUserId,
-                        details: { target_name: toUserName, badge_name: `満願符 x${amount}` }
-                    });
-                    await logActivity(toUserId, 'badge_receive', {
-                        amount: 0,
-                        targetUserId: targetId,
-                        details: { sender_name: senderName, badge_name: `満願符 x${amount}` }
-                    });
-                }
 
                 // UI更新
                 await openPossessionsModal();

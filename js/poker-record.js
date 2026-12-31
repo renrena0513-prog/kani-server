@@ -4,16 +4,9 @@ let allTeams = [];
 let pokerMemberMap = {}; // discord_user_id -> team_id (poker_profilesから)
 let isAdmin = false;
 
-// スコアテーブル（人数 → 順位 → スコアポイント、整数）
-const POKER_UMA = {
-    4:  { 1:  4, 2:  2, 3: -2, 4: -4 },
-    5:  { 1:  5, 2:  3, 3:  0, 4: -3, 5: -5 },
-    6:  { 1:  6, 2:  4, 3:  1, 4: -1, 5: -4, 6: -6 },
-    7:  { 1:  7, 2:  5, 3:  2, 4:  0, 5: -2, 6: -5, 7: -7 },
-    8:  { 1:  8, 2:  6, 3:  3, 4:  1, 5: -1, 6: -3, 7: -6, 8: -8 },
-    9:  { 1:  9, 2:  7, 3:  4, 4:  2, 5:  0, 6: -2, 7: -4, 8: -7, 9: -9 },
-    10: { 1: 10, 2:  8, 3:  5, 4:  3, 5:  1, 6: -1, 7: -3, 8: -5, 9: -8, 10: -10 },
-};
+// 順位点と報酬の実際の値は supabase/SQL/asset_guard_2_rpcs.sql の record_poker_match で決まる。
+// 下の2つの表は通知文の表示用なので、変更するときは両方を合わせること。
+
 // チップ付与テーブル（人数 → 順位 → チップ数）
 const POKER_CHIP_TABLE = {
     4:  { 1: 120, 2:  70, 3:  30, 4:  10 },
@@ -800,7 +793,6 @@ async function submitTeamScores() {
             discord_user_id: discordUserId || null,
             account_name: accountName,
             rank: Number(rankIdx),
-            rebuy_count: 0,
             team_name: teamName
         });
     }
@@ -845,114 +837,23 @@ async function submitTeamScores() {
         }
     }
 
-    // スコア計算（フォーム選択の参加人数でUMAテーブルを引く、整数）
-    const umaTable = POKER_UMA[playerCount] || {};
-    tempData.forEach(p => {
-        p.final_score = umaTable[p.rank] ?? 0; // 整数
-        p.player_count = playerCount;
-    });
-
-    // 挿入データ構築
-    const matchId = crypto.randomUUID();
-    const now = new Date().toISOString();
-    const submittedBy = await getEffectiveUserId();
-
-    const dataToInsert = tempData.map(p => ({
-        match_id: matchId,
-        event_datetime: now,
-        discord_user_id: p.discord_user_id,
-        account_name: p.account_name,
-        tournament_type: tournament,
-        match_mode: match,
-        team_name: p.team_name,
-        player_count: p.player_count,
-        rank: p.rank,
-        final_score: p.final_score,
-        rebuy_count: p.rebuy_count,
-        submitted_by_discord_user_id: submittedBy
-    }));
-
-    // デイリーボーナスチェック（挿入前に各プレイヤーの本日初参加を確認）
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const playerIds = dataToInsert.map(p => p.discord_user_id).filter(Boolean);
-    const firstTimeTodaySet = new Set();
-    for (const pid of playerIds) {
-        const { count } = await supabaseClient
-            .from('poker_results')
-            .select('id', { count: 'exact', head: true })
-            .eq('discord_user_id', pid)
-            .gte('event_datetime', todayStart.toISOString());
-        if (count === 0) firstTimeTodaySet.add(pid);
-    }
-
     document.getElementById('loading-overlay').style.display = 'flex';
 
     try {
-        const { error } = await supabaseClient.from('poker_results').insert(dataToInsert);
+        // 順位点・報酬・初参加ボーナス・活動ログはサーバー側（record_poker_match）で決めて記録する
+        const { data, error } = await supabaseClient.rpc('record_poker_match', {
+            p_tournament: tournament,
+            p_match_mode: match,
+            p_player_count: playerCount,
+            p_players: tempData,
+            p_submitted_by: await getEffectiveUserId()
+        });
         if (error) throw error;
+        if (!data.ok) throw new Error(data.error);
 
-        // 報酬付与
-        const coinTable = POKER_COIN_TABLE[playerCount] || {};
+        const bonusReceivers = data.bonus_receivers;
         const chipTable = POKER_CHIP_TABLE[playerCount] || {};
-        for (const player of dataToInsert) {
-            if (!player.discord_user_id) continue;
-
-            const coinReward = coinTable[player.rank] || 0;
-            const chipReward = chipTable[player.rank] || 0;
-
-            try {
-                if (coinReward > 0 || chipReward > 0) {
-                    const { error: rewardErr } = await supabaseClient.rpc('award_poker_rewards', {
-                        p_discord_user_id: player.discord_user_id,
-                        p_coins:   coinReward,
-                        p_tickets: 0,
-                        p_chips:   chipReward,
-                    });
-                    if (rewardErr) console.error(`報酬付与エラー (${player.account_name}):`, rewardErr);
-                }
-
-                await logActivity(player.discord_user_id, 'poker', {
-                    amount: coinReward,
-                    matchId: matchId,
-                    details: {
-                        rank: player.rank,
-                        score: player.final_score,
-                        team: player.team_name,
-                        coin_reward: coinReward,
-                        chip_reward: chipReward,
-                    }
-                });
-                console.log(`${player.account_name} 報酬: マネー=${coinReward}, チップ=${chipReward}`);
-            } catch (err) {
-                console.error(`報酬付与エラー (${player.account_name}):`, err);
-            }
-        }
-
-        // デイリーボーナス付与（各プレイヤーの本日初参加なら+10,000マネー）
-        const bonusReceivers = [];
-        for (const player of dataToInsert) {
-            if (!player.discord_user_id) continue;
-            if (!firstTimeTodaySet.has(player.discord_user_id)) continue;
-            try {
-                await supabaseClient.rpc('award_poker_rewards', {
-                    p_discord_user_id: player.discord_user_id,
-                    p_coins:   10000,
-                    p_tickets: 0,
-                    p_chips:   0,
-                });
-                await logActivity(player.discord_user_id, 'poker', {
-                    amount: 10000,
-                    matchId: matchId,
-                    details: { note: '初参加デイリーボーナス' }
-                });
-                bonusReceivers.push(player.account_name);
-            } catch (err) {
-                console.error(`デイリーボーナスエラー (${player.account_name}):`, err);
-            }
-        }
-
-        await sendDiscordNotification(dataToInsert, playerCount, bonusReceivers, chipTable);
+        await sendDiscordNotification(data.results, playerCount, bonusReceivers, chipTable);
         const bonusMsg = bonusReceivers.length > 0 ? `　🎁 初参加ボーナス +10,000マネー: ${bonusReceivers.join('、')}` : '';
         showNotice('スコアを送信しました！マネーが各プレイヤーに付与されました。' + bonusMsg, 'success');
         clearFormAfterSubmit();
@@ -1084,27 +985,15 @@ async function submitCashGame() {
 
     document.getElementById('loading-overlay').style.display = 'flex';
 
-    const matchId = crypto.randomUUID();
     const submittedBy = await getEffectiveUserId();
 
     try {
-        for (const p of tempData) {
-            const { error } = await supabaseClient.rpc('adjust_poker_chips', {
-                p_discord_user_id: p.discord_user_id,
-                p_chip_delta: p.chip_delta
-            });
-            if (error) throw error;
-
-            await logActivity(p.discord_user_id, 'poker', {
-                matchId: matchId,
-                details: {
-                    mode: 'キャッシュゲーム',
-                    chip_delta: p.chip_delta,
-                    account_name: p.account_name,
-                    note: 'キャッシュゲーム チップ増減'
-                }
-            });
-        }
+        const { data, error } = await supabaseClient.rpc('record_poker_cash_game', {
+            p_players: tempData.map(p => ({ discord_user_id: p.discord_user_id, chip_delta: p.chip_delta })),
+            p_submitted_by: submittedBy
+        });
+        if (error) throw error;
+        if (!data.ok) throw new Error(data.error);
 
         await sendCashDiscordNotification(tempData, submittedBy);
         await fetchProfiles();

@@ -1401,69 +1401,22 @@
             const cyl = document.getElementById('jp-cylinder');
             cyl.classList.add('shaking');
 
-            let selected, message, coinReward, ticketReward, manganReward,
-                newCurrency, newTotalAssets, newTickets, newManganTickets;
-
             try {
-                const totalWeight = omikujiSettings.reduce((s, x) => s + x.weight, 0);
-                let rand = Math.random() * totalWeight;
-                selected = omikujiSettings[0];
-                for (const s of omikujiSettings) { rand -= s.weight; if (rand <= 0) { selected = s; break; } }
-
-                const messages = selected.messages || ['今日も良い一日を！'];
-                message = messages[Math.floor(Math.random() * messages.length)];
-
-                const { data: profile, error: profileError } = await supabaseClient
-                    .from('profiles').select(`coins,total_assets,tip,gacha_tickets,mangan_tickets,${cfg.lastAtCol},${cfg.streakCol}`)
-                    .eq('discord_user_id', currentUserId).single();
-                if (profileError) throw profileError;
-
-                coinReward    = selected.reward || 0;
-                ticketReward  = selected.ticket_reward || 0;
-                manganReward  = selected.mangan_ticket_reward || 0;
-
-                // 連続ボーナス：活動ログから計算（管理者リセットの影響を受けない）
-                const { prevStreak, isConsecutive } = await calcStreakFromLogs(currentUserId, cfg.actionType);
-                const newStreak = Math.min(isConsecutive ? prevStreak + 1 : 1, 11);
-                const streakBonus = isConsecutive ? (newStreak - 1) * cfg.bonusPerDay : 0;
-
-                newCurrency      = Math.max(0, (profile[cfg.currencyCol] || 0) + coinReward + streakBonus);
-                newTotalAssets   = profile.total_assets || 0;
-                newTickets       = Math.max(0, (profile.gacha_tickets || 0) + ticketReward);
-                newManganTickets = Math.max(0, (profile.mangan_tickets || 0) + manganReward);
-                if (cfg.affectsTotalAssets) {
-                    if (coinReward > 0) newTotalAssets += coinReward;
-                    newTotalAssets += streakBonus;
-                }
-
-                const updatePayload = {
-                    [cfg.currencyCol]: newCurrency,
-                    gacha_tickets: newTickets, mangan_tickets: newManganTickets,
-                    [cfg.lastAtCol]: new Date().toISOString(),
-                    [cfg.streakCol]: newStreak
-                };
-                if (cfg.affectsTotalAssets) updatePayload.total_assets = newTotalAssets;
-
-                const { error } = await supabaseClient.from('profiles').update(updatePayload)
-                    .eq('discord_user_id', currentUserId);
+                // 抽選・1日1回の判定・連続ボーナス・報酬の付与はサーバー側（draw_omikuji）で行う
+                const { data, error } = await supabaseClient.rpc('draw_omikuji', {
+                    p_mode: currentMode,
+                    p_user_id: currentUserId
+                });
                 if (error) throw error;
+                if (!data.ok) throw new Error(data.error);
 
-                // Badge grant
-                if (selected.badge_id) {
-                    const { data: has } = await supabaseClient.from('user_badges_new')
-                        .select('id').eq('user_id', currentUserId).eq('badge_id', selected.badge_id).maybeSingle();
-                    if (!has) {
-                        await supabaseClient.from('user_badges_new')
-                            .insert([{ user_id: currentUserId, badge_id: selected.badge_id, purchased_price: 0 }]);
-                    }
-                }
-
-                if (typeof logActivity === 'function') {
-                    await logActivity(currentUserId, cfg.actionType, {
-                        amount: coinReward + streakBonus,
-                        details: { rank: selected.rank, message, ticket_reward: ticketReward, mangan_ticket_reward: manganReward, badge_id: selected.badge_id || null, streak_bonus: streakBonus, streak_days: newStreak }
-                    });
-                }
+                const selected = data;
+                const message = data.message;
+                const coinReward = data.reward;
+                const ticketReward = data.ticket_reward;
+                const manganReward = data.mangan_ticket_reward;
+                const streakBonus = data.streak_bonus;
+                const newStreak = data.streak_days;
 
                 await new Promise(r => setTimeout(r, 1800));
 
