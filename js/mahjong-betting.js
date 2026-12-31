@@ -1,0 +1,539 @@
+// 麻雀大会 リーグ戦予想ページ用ロジック
+// 倍率・払い戻しの計算と締切の判定はサーバー側（supabase/SQL/mahjong_league_bets.sql）で行う。
+// 買い目ごとの口数は非公開なので、サーバーからは倍率と人気順だけを受け取る。
+
+const UNIT_PRICE = 1000;
+const REFRESH_MS = 60000; // 通常はリアルタイム通知で更新する。これは通知が届かなかったときの保険
+const DEFAULT_TITLE = '第三回麻雀大会 リーグ戦予想';
+const DEFAULT_CLOSES_AT = '2027-01-15T23:59'; // 日本時間。この時刻になると自動で締め切る
+const THIRD_TEAMS_FROM = new Date('2026-12-01T00:00:00+09:00'); // これ以降に作られたチームが第三回の参加チーム
+
+const BET_TYPES = {
+    win: { label: '単勝', count: 1, desc: '1位になるチームを当てます。' },
+    place: { label: '複勝', count: 1, desc: '3位以内に入るチームを当てます。配当は一緒に入ったチームによって変わるため、オッズは幅で表示します。' },
+    exacta: { label: '2連単', count: 2, ordered: true, desc: '1位と2位を順位通りに当てます。' },
+    quinella: { label: '2連複', count: 2, desc: '1位と2位の2チームを当てます。順位は問いません。' },
+    trio: { label: '3連複', count: 3, desc: '1位から3位の3チームを当てます。順位は問いません。' },
+    trifecta: { label: '3連単', count: 3, ordered: true, desc: '1位から3位を順位通りに当てます。' },
+};
+
+const state = {
+    userId: null, isAdmin: false, coins: 0,
+    event: null, teams: [], teamMap: {}, memberCounts: {},
+    odds: {}, // 券種 → Map(買い目のキー → { rank, min, max })
+    myBets: [], type: 'win', picks: ['', '', ''], buying: false, wasOpen: false,
+};
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (n) => Number(n || 0).toLocaleString('ja-JP');
+const teamName = (id) => state.teamMap[id]?.team_name || '（削除されたチーム）';
+const isOpen = () => state.event?.status === 'open' && Date.now() < new Date(state.event.closes_at).getTime();
+
+// 着順を問わない券種は、サーバーと同じくID順にそろえる
+const normalize = (type, ids) => (type === 'quinella' || type === 'trio') ? [...ids].sort() : ids;
+const selectionLabel = (type, ids) => ids.map(teamName).join(BET_TYPES[type].ordered ? ' → ' : ' ・ ');
+
+function logoHtml(id) {
+    const url = state.teamMap[id]?.logo_badge?.image_url;
+    return url ? `<img class="team-logo" src="${esc(url)}" alt="">` : '';
+}
+
+/** 締切は「1月16日 0:00」だと誤解されやすいので、0時ちょうどは前日の24:00と表示する */
+function formatClose(iso) {
+    const jst = new Date(new Date(iso).getTime() + 9 * 3600 * 1000);
+    const midnight = jst.getUTCHours() === 0 && jst.getUTCMinutes() === 0;
+    const d = midnight ? new Date(jst.getTime() - 60000) : jst;
+    const time = midnight ? '24:00' : `${jst.getUTCHours()}:${String(jst.getUTCMinutes()).padStart(2, '0')}`;
+    return `${d.getUTCFullYear()}/${d.getUTCMonth() + 1}/${d.getUTCDate()} ${time}`;
+}
+
+// ===== オッズ =====
+
+/** 現在のオッズ [最低, 最高]。まだ購入のない買い目は null */
+function getOdds(type, selection) {
+    const o = state.odds[type]?.get(normalize(type, selection).join());
+    return o ? [o.min, o.max] : null;
+}
+
+function oddsText(odds) {
+    if (!odds) return '---';
+    return odds[0] === odds[1] ? `${odds[0].toFixed(1)}倍` : `${odds[0].toFixed(1)}〜${odds[1].toFixed(1)}倍`;
+}
+
+// ===== 演出 =====
+
+const shownOdds = new Map(); // 画面に出した最後のオッズ（変化を光らせるため）
+const TILES = [['東'], ['南'], ['西'], ['北'], ['發', 'green'], ['中', 'red'], ['一'], ['九'], ['萬', 'red']];
+const rand = (min, max) => min + Math.random() * (max - min);
+const tileHtml = (char, color = '', style = '') => `<span class="tile ${color}" style="${style}">${char}</span>`;
+
+function setupDecorations() {
+    document.querySelectorAll('.bulbs').forEach(el => { el.innerHTML = '<i></i>'.repeat(24); });
+    $('marquee-tiles').innerHTML = TILES.slice(0, 6)
+        .map(([char, color], i) => tileHtml(char, color, `animation-delay:${i * 0.15}s`)).join('');
+    const falling = Array.from({ length: 14 }, (_, i) => {
+        const [char, color] = TILES[i % TILES.length];
+        return tileHtml(char, color, `left:${rand(0, 96)}%;font-size:${rand(14, 26)}px;--dur:${rand(14, 28)}s;--delay:${rand(-28, 0)}s;--rot:${rand(-540, 540)}deg`);
+    });
+    const sparkles = (count) => Array.from({ length: count }, () =>
+        `<i class="sparkle" style="left:${rand(0, 99)}%;top:${rand(0, 98)}%;--size:${rand(8, 26)}px;--dur:${rand(1.6, 4.5)}s;--delay:${rand(-4.5, 0)}s"></i>`).join('');
+    $('casino-bg').innerHTML = falling.join('') + sparkles(30);
+    $('casino-fg').innerHTML = sparkles(24);
+}
+
+/** 金の紙吹雪と牌を打ち上げる */
+function celebrate(count) {
+    const colors = ['#ffe28a', '#e2b657', '#fff8dc', '#d5283a', '#19a567'];
+    $('confetti').innerHTML = Array.from({ length: count }, (_, i) => {
+        const style = `left:${rand(35, 65)}%;--x:${rand(-48, 48)}vw;--y:${rand(0, 35)}vh;--dur:${rand(2, 3.6)}s;--delay:${rand(0, 0.4)}s;`;
+        return i % 6 === 0
+            ? tileHtml(TILES[(i / 6) % TILES.length][0], TILES[(i / 6) % TILES.length][1], `${style}font-size:20px`)
+            : `<i class="chip" style="${style}background:${colors[i % colors.length]}"></i>`;
+    }).join('');
+    clearTimeout(celebrate.timer);
+    celebrate.timer = setTimeout(() => { $('confetti').innerHTML = ''; }, 4500);
+}
+
+/** 的中していたら、結果を最初に開いたときだけ祝う */
+function celebrateWin() {
+    if (state.event?.status !== 'settled') return;
+    const special = new Set(state.event.result_odds.filter(o => o.special).map(o => o.bet_type));
+    const won = state.myBets.some(b => b.payout > 0 && !special.has(b.bet_type));
+    const key = `mahjong_bet_celebrated_${state.event.id}_${state.userId}`;
+    if (!won || localStorage.getItem(key)) return;
+    localStorage.setItem(key, '1');
+    celebrate(140);
+}
+
+// ===== データ取得 =====
+
+async function fetchAll(buildQuery) {
+    const rows = [];
+    for (let from = 0; ; from += 1000) {
+        const { data, error } = await buildQuery().range(from, from + 999);
+        if (error) throw error;
+        rows.push(...data);
+        if (data.length < 1000) return rows;
+    }
+}
+
+async function loadBetData() {
+    const eventRes = await supabaseClient.from('mahjong_bet_events')
+        .select('*').order('created_at', { ascending: false }).limit(1).maybeSingle();
+    if (eventRes.error) throw eventRes.error;
+    state.event = eventRes.data;
+
+    const profileRes = await supabaseClient.from('profiles')
+        .select('coins').eq('discord_user_id', state.userId).maybeSingle();
+    if (profileRes.error) throw profileRes.error;
+    state.coins = profileRes.data?.coins || 0;
+    if (!state.event) return;
+
+    const eventId = state.event.id;
+    const [oddsRes, myBets] = await Promise.all([
+        supabaseClient.rpc('mahjong_bet_odds', { p_event_id: eventId }),
+        // 管理者は全員分を閲覧できるので、本人の分だけに絞る
+        fetchAll(() => supabaseClient.from('mahjong_bets').select('*')
+            .eq('event_id', eventId).eq('discord_user_id', state.userId)
+            .order('created_at', { ascending: false }).order('id')),
+    ]);
+    if (oddsRes.error) throw oddsRes.error;
+    state.odds = {};
+    oddsRes.data.forEach(o => {
+        (state.odds[o.bet_type] ||= new Map()).set(o.selection.join(), o);
+    });
+    state.myBets = myBets;
+}
+
+async function loadTeams() {
+    const [teams, members] = await Promise.all([
+        fetchAll(() => supabaseClient.from('teams')
+            .select('id, team_name, created_at, logo_badge:badges!logo_badge_id(image_url)').order('created_at').order('id')),
+        fetchAll(() => supabaseClient.from('profiles')
+            .select('discord_user_id, team_id').not('team_id', 'is', null).order('discord_user_id')),
+    ]);
+    state.teams = teams;
+    state.teamMap = Object.fromEntries(teams.map(t => [t.id, t]));
+    state.memberCounts = {};
+    members.forEach(m => { state.memberCounts[m.team_id] = (state.memberCounts[m.team_id] || 0) + 1; });
+}
+
+// ===== 表示 =====
+
+function render() {
+    const event = state.event;
+    $('event-area').hidden = !event;
+    $('message-panel').hidden = !!event;
+    if (!event) {
+        $('message-panel').textContent = 'リーグ戦予想は準備中です。開始までお待ちください。';
+        return;
+    }
+    const open = isOpen();
+    state.wasOpen = open;
+    $('status-line').classList.toggle('open', open);
+    $('page-title').textContent = event.title;
+    $('status-line').textContent = event.status === 'settled' ? '結果が確定しました'
+        : event.status === 'cancelled' ? 'この予想は中止になりました（全額返金済み）'
+            : open ? '購入受付中' : '受付は終了しました。オッズは確定し、結果を待っています';
+
+    $('sum-total').textContent = money(event.total_units * UNIT_PRICE);
+    $('sum-close').textContent = formatClose(event.closes_at);
+    $('sum-coins').textContent = money(state.coins);
+
+    $('odds-title').textContent = open ? '券種を選ぶ' : '確定オッズ';
+    $('buy-box').hidden = !open;
+    renderResult();
+    renderTypeTabs();
+    // チームを選んでいる最中は、開いている選択欄を閉じないよう作り直さない（倍率だけ更新する）
+    if (!open || !document.activeElement?.closest('#picker')) renderPicker();
+    renderOdds();
+    renderMyBets();
+}
+
+function renderResult() {
+    const event = state.event;
+    $('result-panel').hidden = event.status !== 'settled';
+    if (event.status !== 'settled') return;
+    const ranks = event.result_order.map((id, i) =>
+        `<div class="odds-row">${tileHtml('一二三'[i], 'red')}${logoHtml(id)}<span class="odds-name">${esc(teamName(id))}</span></div>`).join('');
+    const rows = event.result_odds.map(o => `<tr>
+        <td>${BET_TYPES[o.bet_type].label}</td>
+        <td>${o.special ? '的中者なし（全員に返還）' : esc(selectionLabel(o.bet_type, o.selection))}</td>
+        <td class="num">${money(Math.round(o.odds * UNIT_PRICE))}</td></tr>`).join('');
+    $('result-body').innerHTML = ranks + (rows
+        ? `<table class="bet-table mt-3"><thead><tr><th>券種</th><th>買い目</th><th class="num">1口の払戻</th></tr></thead><tbody>${rows}</tbody></table>` : '');
+}
+
+function renderTypeTabs() {
+    $('type-tabs').innerHTML = Object.entries(BET_TYPES).map(([key, t]) =>
+        `<button type="button" class="type-tab" data-type="${key}" aria-pressed="${key === state.type}">${t.label}</button>`).join('');
+    $('type-desc').textContent = BET_TYPES[state.type].desc;
+}
+
+function renderPicker() {
+    const { count, ordered } = BET_TYPES[state.type];
+    const picker = $('picker');
+    picker.hidden = count === 1 || !isOpen();
+    picker.style.display = picker.hidden ? 'none' : '';
+    if (picker.hidden) return;
+    picker.classList.toggle('two', count === 2);
+    picker.innerHTML = Array.from({ length: count }, (_, i) => {
+        const options = state.event.team_ids.map(id => {
+            const usedElsewhere = state.picks.some((p, j) => j < count && j !== i && p === id);
+            return `<option value="${id}" ${state.picks[i] === id ? 'selected' : ''} ${usedElsewhere ? 'disabled' : ''}>${esc(teamName(id))}</option>`;
+        }).join('');
+        return `<div><label for="pick-${i}">${ordered ? `${i + 1}位` : `${i + 1}チーム目`}</label>
+            <select class="form-select" id="pick-${i}" data-slot="${i}"><option value="">選択してください</option>${options}</select></div>`;
+    }).join('');
+}
+
+function currentSelection() {
+    const picks = state.picks.slice(0, BET_TYPES[state.type].count);
+    return picks.every(Boolean) ? picks : null;
+}
+
+function renderOdds() {
+    const type = state.type;
+    const odds = state.odds[type] || new Map();
+    const single = BET_TYPES[type].count === 1;
+    // 単勝・複勝は全チーム、組み合わせの券種は購入のある買い目を人気順に並べる
+    const entries = (single ? state.event.team_ids.map(id => [id, odds.get(id)?.rank]) : [...odds].map(([key, o]) => [key, o.rank]))
+        .sort((a, b) => (a[1] ?? Infinity) - (b[1] ?? Infinity) || 0).slice(0, single ? undefined : 20);
+    const selection = currentSelection();
+    const selectedKey = selection && normalize(type, selection).join();
+    const open = isOpen();
+
+    const rows = entries.map(([key, rank]) => {
+        const ids = key.split(',');
+        // 前回の表示からオッズが動いた買い目を光らせる
+        const text = oddsText(getOdds(type, ids));
+        const oddsKey = `${type}:${key}`;
+        const changed = shownOdds.has(oddsKey) && shownOdds.get(oddsKey) !== text;
+        shownOdds.set(oddsKey, text);
+        const inner = `<span class="odds-rank ${rank <= 3 ? `r${rank}` : ''}">${rank ?? '-'}</span>${single ? logoHtml(ids[0]) : ''}
+            <span class="odds-name">${esc(selectionLabel(type, ids))}</span>
+            <span class="odds-value ${changed ? 'changed' : ''}">${text}</span>`;
+        return open
+            ? `<button type="button" class="odds-row" data-key="${key}" aria-pressed="${key === selectedKey}">${inner}</button>`
+            : `<div class="odds-row">${inner}</div>`;
+    }).join('');
+    $('odds-list').innerHTML = (single ? '' : '<p class="muted mb-2">人気順（上位20件）</p>')
+        + (rows || '<p class="muted">まだ購入がありません。</p>');
+    renderBuyBox();
+}
+
+function getUnits() {
+    const n = Number($('buy-units').value);
+    return Number.isInteger(n) && n >= 1 && n <= 10000 ? n : null;
+}
+
+function renderBuyBox() {
+    const selection = currentSelection();
+    const units = getUnits();
+    const cost = (units || 0) * UNIT_PRICE;
+    $('buy-selection').textContent = selection ? selectionLabel(state.type, selection) : '未選択';
+    $('buy-odds').textContent = !selection ? '---' : oddsText(getOdds(state.type, selection)).replace('---', 'まだ購入がありません');
+
+    const button = $('buy-button');
+    const problem = state.buying ? '購入しています...'
+        : !selection ? 'チームを選んでください'
+            : !units ? '口数は1〜10,000で入力してください'
+                : cost > state.coins ? 'マネーが不足しています' : null;
+    button.disabled = !!problem;
+    button.textContent = problem || `${money(units)}口（${money(cost)}マネー）を購入`;
+}
+
+function renderMyBets() {
+    if (!state.myBets.length) {
+        $('my-bets').innerHTML = '<p class="muted mb-0">まだ購入していません。</p>';
+        return;
+    }
+    const finished = state.event.status !== 'open';
+    const rows = state.myBets.map(b => `<tr>
+        <td>${BET_TYPES[b.bet_type].label}</td>
+        <td>${esc(selectionLabel(b.bet_type, b.selection))}</td>
+        <td class="num">${money(b.units)}口</td>
+        <td class="num ${finished && b.payout > 0 ? 'hit' : ''}">${finished ? money(b.payout) : oddsText(getOdds(b.bet_type, b.selection))}</td></tr>`).join('');
+    const spent = state.myBets.reduce((s, b) => s + b.amount, 0);
+    const paid = state.myBets.reduce((s, b) => s + (b.payout || 0), 0);
+    $('my-bets').innerHTML = `<p>購入額 <strong>${money(spent)}</strong> マネー${finished ? `、払い戻し <strong>${money(paid)}</strong> マネー` : ''}</p>
+        <table class="bet-table"><thead><tr><th>券種</th><th>買い目</th><th class="num">口数</th><th class="num">${finished ? '払い戻し' : 'オッズ'}</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+// ===== 操作 =====
+
+/** RPCを呼び、失敗したらメッセージを出して null を返す */
+async function callRpc(name, params) {
+    const { data, error } = await supabaseClient.rpc(name, params);
+    if (error || !data?.ok) {
+        console.error(name, error || data);
+        showNotice(data?.error || '通信に失敗しました。ページを再読み込みして確認してください。', 'error');
+        return null;
+    }
+    return data;
+}
+
+async function buy() {
+    const selection = currentSelection();
+    const units = getUnits();
+    if (state.buying || !selection || !units) return;
+    const type = state.type;
+    const label = `${BET_TYPES[type].label}「${selectionLabel(type, selection)}」を${money(units)}口（${money(units * UNIT_PRICE)}マネー）`;
+    if (!confirm(`${label}購入しますか？\n購入後の取り消しはできません。`)) return;
+
+    state.buying = true;
+    renderBuyBox();
+    try {
+        const result = await callRpc('mahjong_bet_place', {
+            p_discord_user_id: state.userId, p_event_id: state.event.id,
+            p_bet_type: type, p_selection: selection, p_units: units,
+        });
+        if (result) {
+            showNotice(`${label}購入しました。`, 'success');
+            celebrate(60);
+            state.picks = ['', '', ''];
+            $('buy-units').value = 1;
+        }
+    } finally {
+        state.buying = false;
+        await refresh();
+    }
+}
+
+/** 最新の状態に更新する。更新中にまた呼ばれたら、終わったあとにもう一度取り直す（古い結果で上書きしない） */
+let refreshing = null;
+let refreshAgain = false;
+function refresh() {
+    refreshAgain = true;
+    refreshing ||= (async () => {
+        while (refreshAgain) {
+            refreshAgain = false;
+            const before = `${state.event?.id}:${state.event?.status}`;
+            try {
+                await loadBetData();
+                render();
+                if (before !== `${state.event?.id}:${state.event?.status}`) {
+                    celebrateWin();
+                    await renderAdmin();
+                } else if ($('admin-bets')) {
+                    await renderAdminBets();
+                }
+            } catch (err) {
+                console.error('リーグ戦予想の更新エラー:', err);
+                if (state.event) renderBuyBox();
+            }
+        }
+        refreshing = null;
+    })();
+    return refreshing;
+}
+
+/** 誰かの購入や、管理者による開始・確定・中止を受け取って、すぐに画面を更新する */
+function subscribeUpdates() {
+    supabaseClient.channel('mahjong-bet-events')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'mahjong_bet_events' }, () => refresh())
+        .subscribe((status, err) => {
+            if (status === 'SUBSCRIBED') refresh(); // 接続前や切断中の変化を取りこぼさない
+            else if (err) console.warn('リアルタイム更新の接続エラー:', status, err);
+        });
+}
+
+// ===== 管理者 =====
+
+function teamChecksHtml(checkedIds) {
+    const teams = state.teams.filter(t => new Date(t.created_at) >= THIRD_TEAMS_FROM || checkedIds.includes(t.id));
+    return `<div class="team-checks">${teams.map(t => `<label><input type="checkbox" class="team-check" value="${t.id}" ${checkedIds.includes(t.id) ? 'checked' : ''}>
+        ${esc(t.team_name)} <span class="muted">(${state.memberCounts[t.id] || 0}人)</span></label>`).join('')}</div>`;
+}
+
+const checkedTeamIds = () => [...document.querySelectorAll('.team-check:checked')].map(el => el.value);
+
+async function renderAdmin() {
+    if (!state.isAdmin) return;
+    $('admin-panel').hidden = false;
+    const event = state.event;
+
+    if (!event || event.status !== 'open') {
+        const defaults = state.teams.filter(t => new Date(t.created_at) >= THIRD_TEAMS_FROM && state.memberCounts[t.id]).map(t => t.id);
+        $('admin-body').innerHTML = `
+            <label class="form-label" for="admin-title">タイトル</label>
+            <input class="form-control mb-3" id="admin-title" maxlength="60" value="${DEFAULT_TITLE}">
+            <label class="form-label" for="admin-close">締切（日本時間）</label>
+            <input type="datetime-local" class="form-control mb-1" id="admin-close" value="${DEFAULT_CLOSES_AT}">
+            <p class="muted">この時刻になると自動で締め切り、倍率が確定します。受付の開始後は変更できません。</p>
+            <div class="fw-bold">対象チーム</div>${teamChecksHtml(defaults)}
+            <button type="button" class="btn btn-success" data-admin="open">予想の受付を開始</button>`;
+        return;
+    }
+
+    const open = isOpen();
+    const options = '<option value="">選択してください</option>' + event.team_ids.map(id => `<option value="${id}">${esc(teamName(id))}</option>`).join('');
+    $('admin-body').innerHTML = (open
+        ? `<div class="fw-bold">対象チーム</div>
+            <p class="muted mb-0">すでに購入されているチームは外せません。</p>${teamChecksHtml(event.team_ids)}
+            <button type="button" class="btn btn-success" data-admin="teams">対象チームを更新</button>
+            <p class="muted mt-3">結果は締切のあとに確定できます。</p>`
+        : `<div class="fw-bold mb-2">リーグ戦の最終順位</div>
+            <div class="picker">${[1, 2, 3].map(n => `<div><label for="result-${n}">${n}位</label><select class="form-select" id="result-${n}">${options}</select></div>`).join('')}</div>
+            <button type="button" class="btn btn-success" data-admin="settle">結果を確定して払い戻す</button>`)
+        + ` <button type="button" class="btn btn-outline-danger" data-admin="cancel">中止して全額返金</button>
+            <div class="mt-4 fw-bold">全員の購入状況</div><div id="admin-bets" class="table-responsive"></div>`;
+    await renderAdminBets();
+}
+
+async function renderAdminBets() {
+    try {
+        const bets = await fetchAll(() => supabaseClient.from('mahjong_bets').select('*')
+            .eq('event_id', state.event.id).order('created_at', { ascending: false }).order('id'));
+        const ids = [...new Set(bets.map(b => b.discord_user_id))];
+        const { data: profiles, error } = await supabaseClient.from('profiles')
+            .select('discord_user_id, account_name').in('discord_user_id', ids);
+        if (error) throw error;
+        const names = Object.fromEntries(profiles.map(p => [p.discord_user_id, p.account_name]));
+        $('admin-bets').innerHTML = bets.length
+            ? `<table class="bet-table"><thead><tr><th>購入者</th><th>券種</th><th>買い目</th><th class="num">口数</th></tr></thead><tbody>${bets.map(b =>
+                `<tr><td>${esc(names[b.discord_user_id] || b.discord_user_id)}</td><td>${BET_TYPES[b.bet_type].label}</td><td>${esc(selectionLabel(b.bet_type, b.selection))}</td><td class="num">${money(b.units)}口</td></tr>`).join('')}</tbody></table>`
+            : '<p class="muted">まだ購入がありません。</p>';
+    } catch (err) {
+        console.error('購入状況の取得エラー:', err);
+        $('admin-bets').textContent = '購入状況を取得できませんでした。';
+    }
+}
+
+async function handleAdmin(action) {
+    let result = null;
+    if (action === 'open') {
+        const closes = new Date(`${$('admin-close').value}:00+09:00`);
+        if (isNaN(closes)) return showNotice('締切を入力してください', 'warning');
+        const ids = checkedTeamIds();
+        if (!confirm(`${ids.length}チームで受付を開始しますか？\n締切: ${formatClose(closes.toISOString())}`)) return;
+        result = await callRpc('mahjong_bet_open_event', {
+            p_title: $('admin-title').value, p_team_ids: ids, p_closes_at: closes.toISOString(),
+        });
+    } else if (action === 'teams') {
+        result = await callRpc('mahjong_bet_update_teams', { p_event_id: state.event.id, p_team_ids: checkedTeamIds() });
+    } else if (action === 'settle') {
+        const order = [1, 2, 3].map(n => $(`result-${n}`).value);
+        if (order.some(v => !v) || new Set(order).size !== 3) return showNotice('1位〜3位に別々のチームを選んでください', 'warning');
+        if (!confirm(`次の結果で確定し、払い戻しますか？\n${order.map((id, i) => `${i + 1}位: ${teamName(id)}`).join('\n')}\n\n確定後の変更はできません。`)) return;
+        result = await callRpc('mahjong_bet_settle', { p_event_id: state.event.id, p_result_order: order });
+    } else if (action === 'cancel') {
+        if (!confirm('この予想を中止し、全員に全額を返金しますか？\n中止後は元に戻せません。')) return;
+        result = await callRpc('mahjong_bet_cancel_event', { p_event_id: state.event.id });
+    }
+    if (!result) return;
+    showNotice({ open: '受付を開始しました。', teams: '対象チームを更新しました。', settle: '結果を確定し、払い戻しました。', cancel: '中止し、全額を返金しました。' }[action], 'success');
+    await refresh();
+    await renderAdmin();
+}
+
+// ===== 初期化 =====
+
+document.addEventListener('DOMContentLoaded', async () => {
+    setupDecorations();
+    $('type-tabs').addEventListener('click', (e) => {
+        const type = e.target.closest('[data-type]')?.dataset.type;
+        if (!type) return;
+        state.type = type;
+        state.picks = ['', '', ''];
+        renderTypeTabs();
+        renderPicker();
+        renderOdds();
+    });
+    $('picker').addEventListener('change', (e) => {
+        const slot = Number(e.target.dataset.slot);
+        state.picks[slot] = e.target.value;
+        renderPicker();
+        $(`pick-${slot}`).focus();
+        renderOdds();
+    });
+    $('odds-list').addEventListener('click', (e) => {
+        const key = e.target.closest('[data-key]')?.dataset.key;
+        if (!key) return;
+        const ids = key.split(',');
+        state.picks = [0, 1, 2].map(i => ids[i] || '');
+        renderPicker();
+        renderOdds();
+    });
+    $('buy-units').addEventListener('input', renderBuyBox);
+    $('buy-box').addEventListener('click', (e) => {
+        const add = Number(e.target.dataset.add);
+        if (!add) return;
+        $('buy-units').value = Math.min(10000, (getUnits() || 0) + add);
+        renderBuyBox();
+    });
+    $('buy-button').addEventListener('click', buy);
+    $('admin-body').addEventListener('click', async (e) => {
+        const button = e.target.closest('[data-admin]');
+        if (!button) return;
+        button.disabled = true;
+        await handleAdmin(button.dataset.admin);
+        button.disabled = false;
+    });
+
+    try {
+        state.userId = await getEffectiveUserId();
+        if (!state.userId) return; // 未ログインは auth-guard.js がログイン画面へ移動させる
+        state.isAdmin = await isCurrentUserAdmin();
+        await Promise.all([loadTeams(), loadBetData()]);
+        render();
+        celebrateWin();
+        await renderAdmin();
+    } catch (err) {
+        console.error('リーグ戦予想の読み込みエラー:', err);
+        $('message-panel').textContent = '読み込みに失敗しました。時間をおいて再読み込みしてください。';
+        return;
+    }
+
+    subscribeUpdates();
+    setInterval(() => { if (isOpen() && !document.hidden) refresh(); }, REFRESH_MS);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+    // 締切になったら、その場で受付終了の表示に切り替える
+    setInterval(async () => {
+        if (!state.wasOpen || isOpen()) return;
+        state.wasOpen = false;
+        await refresh();
+        await renderAdmin();
+    }, 1000);
+});

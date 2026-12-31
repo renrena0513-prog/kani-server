@@ -8,6 +8,7 @@ const ALL_NAV_PAGES = [
     { name: 'マイページ',               path: '/mypage' },
     { name: '麻雀大会 - ランキング',    path: '/mahjong' },
     { name: '麻雀大会 - 記録する',      path: '/mahjong/record' },
+    { name: '麻雀大会 - リーグ戦予想',  path: '/mahjong/betting' },
     { name: '麻雀大会 - ユーザー一覧',  path: '/mahjong/users' },
     { name: '麻雀大会 - チーム管理',    path: '/mahjong/team' },
     { name: '麻雀大会 - チーム戦グラフ',path: '/mahjong/team/graph' },

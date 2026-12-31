@@ -20,6 +20,7 @@ function generateTopNav(basePath = '../') {
                 <div class="topnav-dropdown">
                     <a class="topnav-dd-item" href="${basePath}mahjong/index.html" data-page-path="/mahjong">📊 ランキング</a>
                     <a class="topnav-dd-item" href="${basePath}mahjong/record.html" data-page-path="/mahjong/record">📝 記録する</a>
+                    <a class="topnav-dd-item" href="${basePath}mahjong/betting.html" data-page-path="/mahjong/betting">🎫 リーグ戦予想</a>
                     <a class="topnav-dd-item" href="${basePath}mahjong/users/index.html" data-page-path="/mahjong/users">👥 ユーザー一覧</a>
                     <a class="topnav-dd-item" href="${basePath}mahjong/team/index.html" data-page-path="/mahjong/team">🏅 チーム管理 <span id="team-notification-badge" class="topnav-badge" style="display:none;">0</span></a>
                     <a class="topnav-dd-item" href="${basePath}mahjong/team/graph.html" data-page-path="/mahjong/team/graph">📈 チーム戦グラフ</a>
@@ -69,6 +70,7 @@ function generateTopNav(basePath = '../') {
         <div class="drawer-group-label" data-nav-group="mahjong">🀄 麻雀大会</div>
         <a class="drawer-item drawer-sub" href="${basePath}mahjong/index.html" data-page-path="/mahjong" data-nav-group="mahjong">📊 ランキング</a>
         <a class="drawer-item drawer-sub" href="${basePath}mahjong/record.html" data-page-path="/mahjong/record" data-nav-group="mahjong">📝 記録する</a>
+        <a class="drawer-item drawer-sub" href="${basePath}mahjong/betting.html" data-page-path="/mahjong/betting" data-nav-group="mahjong">🎫 リーグ戦予想</a>
         <a class="drawer-item drawer-sub" href="${basePath}mahjong/users/index.html" data-page-path="/mahjong/users" data-nav-group="mahjong">👥 ユーザー一覧</a>
         <a class="drawer-item drawer-sub" href="${basePath}mahjong/team/index.html" data-page-path="/mahjong/team" data-nav-group="mahjong">🏅 チーム管理</a>
         <a class="drawer-item drawer-sub" href="${basePath}mahjong/team/graph.html" data-page-path="/mahjong/team/graph" data-nav-group="mahjong">📈 グラフ</a>
