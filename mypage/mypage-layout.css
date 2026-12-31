@@ -168,9 +168,9 @@ body { background: radial-gradient(90% 70% at 15% 0%, #4d3f85 0%, transparent 70
 .mh-seg button { min-height: 36px; padding: 4px 13px; border: 0; border-radius: 8px; background: transparent; color: var(--mp-sub); font-size: .85rem; font-weight: 700; white-space: nowrap; }
 .mh-seg button:hover { color: #fff; }
 .mh-seg button[aria-pressed="true"] { background: var(--mp-gold); color: #2b2008; }
-.mh-trend-sum { margin: 10px 0 4px; font-size: .88rem; color: var(--mp-sub); }
+.mh-trend-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin: 10px 0 4px; font-size: .88rem; color: var(--mp-sub); }
 .mh-trend-sum b { color: var(--mp-text); font-variant-numeric: tabular-nums; }
-.mh-trend-sum small { margin-left: 12px; }
+.mh-trend-sum span, .mh-trend-sum small { white-space: nowrap; }
 .mh-plot { height: 230px; border-radius: 8px; cursor: crosshair; touch-action: pan-y; }
 .mh-plot:focus-visible, .mh-seg button:focus-visible { outline: 2px solid var(--mp-gold); outline-offset: 2px; }
 .mh-plot svg { display: block; }
