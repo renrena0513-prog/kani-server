@@ -24,7 +24,6 @@
 
         /**
          * 直近10・50・100戦の折れ線グラフ。スコアと得点は1戦ごとに足した累計、着順は1戦ごとの順位を出す。
-         * 50戦以上の着順は1戦ごとだと上下が激しく読めないので、その時点までの10戦の平均にする。
          * 幅が変わったとき（タブを開いたときも含む）は描き直す
          */
         function createTrendChart(el, measures) {
@@ -73,16 +72,10 @@
                 const short = games.length < state.span ? `（記録は${games.length}戦）` : '';
                 el.querySelector('.mh-trend-sum').innerHTML = `<span>直近${state.span}戦${short}</span>${sums.map(t => `<span>${t.label} <b class="${historyTone(t.total)}">${t.text}</b></span>`).join('')}<span>平均順位 <b>${average.toFixed(2)}</b></span>`;
 
-                const smooth = isRank && state.span > 10;
-                const rankAt = i => {
-                    if (!smooth) return Number(games[i].rank);
-                    const from = state.rows.slice(games.length - 1 - i, games.length - 1 - i + 10);
-                    return from.reduce((s, g) => s + Number(g.rank), 0) / from.length;
-                };
-                el.querySelector('.mh-trend-sum').insertAdjacentHTML('beforeend', `<small>線は${!isRank ? `${measure.label}の累計` : smooth ? '10戦ごとの平均着順' : '1戦ごとの着順'}</small>`);
+                el.querySelector('.mh-trend-sum').insertAdjacentHTML('beforeend', `<small>線は${!isRank ? `${measure.label}の累計` : '1戦ごとの着順'}</small>`);
 
                 // 累計は、最初の試合の前の0から描き始める
-                const series = isRank ? games.map((g, i) => ({ i, v: rankAt(i) })) : [{ i: -1, v: 0 }, ...totals.map((v, i) => ({ i, v }))];
+                const series = isRank ? games.map((g, i) => ({ i, v: Number(g.rank) })) : [{ i: -1, v: 0 }, ...totals.map((v, i) => ({ i, v }))];
                 let ticks;
                 if (isRank) ticks = Array.from({ length: Math.max(3, ...games.map(g => Number(g.rank))) }, (_, i) => i + 1);
                 else {
@@ -99,14 +92,16 @@
                 const y = v => { const r = (v - min) / (max - min); return TOP + (isRank ? r : 1 - r) * (H - TOP - BOTTOM); };
                 points = series.map(p => ({ ...p, x: x(p.i), y: y(p.v) }));
                 const end = points[points.length - 1];
-                const dots = games.length <= 10 ? points.filter(p => p.i >= 0) : [end];
+                // 着順は1戦ごとの点が読めるように、試合数が多くても小さな点を打つ
+                const dots = games.length <= 10 || isRank ? points.filter(p => p.i >= 0) : [end];
+                const radius = games.length <= 10 ? 4.5 : Math.max(1.8, Math.min(4, (W - left - right) / games.length * .32));
 
                 plot.setAttribute('aria-label', `直近${games.length}戦の${isRank ? '着順' : `累計${measure.label}`}の折れ線グラフ。${sums.map(t => `${t.label}合計 ${t.text}`).join('、')}、平均順位 ${average.toFixed(2)}`);
                 plot.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">
                     ${ticks.map(t => `<line class="${!isRank && t === 0 ? 'is-zero' : 'is-grid'}" x1="${left}" x2="${W - right}" y1="${y(t)}" y2="${y(t)}"/><text x="${left - 8}" y="${y(t) + 4}" text-anchor="end">${tickText(t)}</text>`).join('')}
                     <text x="${left}" y="${H - 6}">${games.length}戦前</text><text x="${W - right}" y="${H - 6}" text-anchor="end">最新</text>
-                    <polyline points="${points.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}"/>
-                    ${dots.map(p => `<circle cx="${p.x}" cy="${p.y}" r="4.5"/>`).join('')}
+                    <polyline class="${isRank && games.length > 10 ? 'is-thin' : ''}" points="${points.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}"/>
+                    ${dots.map(p => `<circle cx="${p.x}" cy="${p.y}" r="${p === end ? 4.5 : radius}"/>`).join('')}
                     <g class="mh-cursor" visibility="hidden"><line y1="${TOP}" y2="${H - BOTTOM}"/><circle r="6"/></g>
                 </svg>`;
             }
@@ -123,7 +118,7 @@
                 cursor.querySelector('circle').setAttribute('cx', p.x);
                 cursor.querySelector('circle').setAttribute('cy', p.y);
                 const played = games.slice(0, state.at + 1);
-                tip.innerHTML = `<time>${historyTime(g.event_datetime)}</time><div><b>${Number(g.rank)}着</b></div>${Object.values(measures).map(m => `<div>${m.label} <b class="${historyTone(m.value(g))}">${m.format(m.value(g))}</b>（累計 ${m.format(sumOf(played, m))}）</div>`).join('')}${state.measure === 'rank' && state.span > 10 ? `<div>10戦の平均 ${p.v.toFixed(2)}着</div>` : ''}`;
+                tip.innerHTML = `<time>${historyTime(g.event_datetime)}</time><div><b>${Number(g.rank)}着</b></div>${Object.values(measures).map(m => `<div>${m.label} <b class="${historyTone(m.value(g))}">${m.format(m.value(g))}</b>（累計 ${m.format(sumOf(played, m))}）</div>`).join('')}`;
                 tip.hidden = false;
                 const x = plot.offsetLeft + p.x, w = tip.offsetWidth;
                 tip.style.left = `${Math.max(6, x + 14 + w > box.clientWidth - 6 ? x - 14 - w : x + 14)}px`;
