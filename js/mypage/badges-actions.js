@@ -429,15 +429,18 @@
             const posRadio = document.querySelector('input[name="badge-position"]:checked');
             const position = posRadio ? posRadio.value : 'left';
 
-            toggleLoading(true);
-            await equipBadge(selectedBadgeIdForEquip, position);
-            toggleLoading(false);
+            const img = document.querySelector('#badge-modal-list .badge-item.selected img');
+            BadgeLoader.show({ name: img?.alt || '', image: img?.src || '', status: '装着しています…' });
+            const result = await equipBadge(selectedBadgeIdForEquip, position);
+            if (result) await BadgeLoader.done(result);
+            else BadgeLoader.hide();
 
             selectedBadgeIdForEquip = null;
         }
 
+        /** 装着または取り外しをして、結果の文を返す（失敗したら null） */
         async function equipBadge(badgeId, position = null) {
-            if (isViewMode) return;
+            if (isViewMode) return null;
 
             // positionが指定されていない場合はラジオボタンの値を取得
             if (!position) {
@@ -481,9 +484,12 @@
                 // モーダルを閉じる
                 const modalEl = document.getElementById('badgeChangeModal');
                 bootstrap.Modal.getInstance(modalEl)?.hide();
+                return newBadgeId ? '装着しました！' : '外しました';
             } catch (err) {
                 console.error('装着エラー:', err);
+                BadgeLoader.hide();
                 alert('バッジの変更に失敗しました');
+                return null;
             }
         }
 
@@ -494,7 +500,7 @@
             if (btnExec) btnExec.disabled = true;
 
             const listEl = document.getElementById('badge-modal-list');
-            listEl.innerHTML = '<p class="text-center text-muted py-3">読み込み中...</p>';
+            listEl.innerHTML = `<div class="mp-skeletons" role="status" aria-label="読み込み中">${'<div class="mp-skeleton"></div>'.repeat(8)}</div>`;
 
             // ラジオボタンのイベントリスナー（1回だけ設定）
             const posRadios = document.querySelectorAll('input[name="badge-position"]');

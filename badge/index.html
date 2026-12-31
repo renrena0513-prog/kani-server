@@ -376,6 +376,8 @@
     <!-- 【一時的】アンケートモーダル（撤去時は下1行を削除） -->
     <script src="../js/survey-modal.js"></script>
     <script src="../js/navigation.js"></script>
+    <script src="../js/badge-loader.js?v=20270101b"></script>
+    <script>BadgeLoader.resume(); // マイページで選んだバッジの演出を引き継ぐ</script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             initAccordionNav('../');
@@ -797,7 +799,7 @@
             renderOwnerList(sortedOwners, total);
         }
 
-        document.addEventListener('DOMContentLoaded', initPage);
+        document.addEventListener('DOMContentLoaded', () => initPage().finally(BadgeLoader.hide));
     </script>
     <!-- チーム通知バッジ -->
     <script>

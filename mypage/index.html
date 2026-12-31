@@ -18,7 +18,9 @@
     <link href="https://cdn.jsdelivr.net/npm/bootswatch@5.3.3/dist/lux/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
     <link rel="stylesheet" href="mahjong-stats.css?v=20270101">
-    <link rel="stylesheet" href="mypage.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="mypage.css?v=20270101b">
+    <link rel="stylesheet" href="mypage-layout.css?v=20270101b">
 
 </head>
 
@@ -54,163 +56,79 @@
         </ul>
     </div>
 
-    <div class="container py-5">
-        <!-- 戻るボタン -->
-        <div class="mb-4">
-            <a href="#" onclick="goBack(); return false;" class="back-button">
-                ← 戻る
-            </a>
+    <main class="mp">
+        <div class="mp-top">
+            <a href="#" onclick="goBack(); return false;" class="mp-back">← 戻る</a>
+            <h1 class="page-header">👤 マイページ</h1>
         </div>
 
+        <!-- 未ログイン時 -->
+        <div id="login-prompt" class="mp-panel login-prompt" style="display: none;">
+            <h3 class="mp-heading justify-content-center">ログインしてください</h3>
+            <p class="mb-4">マイページを表示するにはDiscordでログインが必要です。</p>
+            <button onclick="loginWithDiscord()" class="login-prompt-btn">
+                <img src="https://assets-global.website-files.com/6257adef93867e50d84d30e2/636e0a69f118df70ad7828d4_icon_clyde_blurple_RGB.svg"
+                    alt="" style="width: 24px;">
+                Discordでログイン
+            </button>
+        </div>
 
-        <!-- ヘッダー -->
-        <header class="text-center mb-5">
-            <h1 class="page-header display-4 fw-bold mb-3">👤 マイページ</h1>
-        </header>
+        <!-- ログイン済み（または閲覧モード） -->
+        <div id="profile-content" style="display: none;">
+            <div class="mp-layout">
 
-        <!-- コンテンツ -->
-        <div class="row justify-content-center">
-            <div class="col-12 col-lg-10">
-
-                <!-- 未ログイン時 -->
-                <div id="login-prompt" class="profile-card login-prompt" style="display: none;">
-                    <h3 class="mb-4" style="font-family: var(--font-title); color: var(--deep-purple);">
-                        ログインしてください
-                    </h3>
-                    <p class="text-muted mb-4">
-                        マイページを表示するにはDiscordでログインが必要です。
-                    </p>
-                    <button onclick="loginWithDiscord()" class="login-prompt-btn">
-                        <img src="https://assets-global.website-files.com/6257adef93867e50d84d30e2/636e0a69f118df70ad7828d4_icon_clyde_blurple_RGB.svg"
-                            alt="Discord" style="width: 24px;">
-                        Discordでログイン
-                    </button>
-                </div>
-
-                <!-- ログイン済み（または閲覧モード） -->
-                <div id="profile-content" style="display: none;">
-                    <div class="profile-card mb-4">
-                        <!-- 上段: バッジ + 名前 + バッジ + 編集ボタン -->
-                        <div class="d-flex align-items-center justify-content-between mb-3">
-                            <div class="d-flex align-items-center gap-2 flex-grow-1" style="min-width: 0;">
-                                <div id="badge-container-left" class="mutant-badge-container">
-                                    <img id="user-equipped-badge" src="" alt=""
-                                        style="width: 36px; height: 36px; border-radius: 8px; display: none;" title="">
-                                    <div class="mutant-badge-shine" style="display: none;"></div>
-                                </div>
-                                <h2 id="user-name" class="mb-0 text-truncate"
-                                    style="font-family: var(--font-title); color: var(--deep-purple); font-size: 1.4rem; text-transform: none !important;">
-                                    ユーザー名
-                                </h2>
-                                <div id="badge-container-right" class="mutant-badge-container">
-                                    <img id="user-equipped-badge-right" src="" alt=""
-                                        style="width: 36px; height: 36px; border-radius: 8px; display: none;" title="">
-                                    <div class="mutant-badge-shine" style="display: none;"></div>
-                                </div>
+                <aside class="mp-profile">
+                    <div class="mp-avatar">
+                        <img id="user-avatar" src="" alt="アバター" class="avatar-large">
+                    </div>
+                    <div class="mp-identity">
+                        <div class="mp-name-row">
+                            <div id="badge-container-left" class="mutant-badge-container">
+                                <img id="user-equipped-badge" class="mp-equipped" src="" alt="" style="display: none;" title="">
+                                <div class="mutant-badge-shine" style="display: none;"></div>
                             </div>
-                            <button id="nickname-edit-btn" onclick="openNicknameModal()"
-                                class="btn btn-sm btn-outline-secondary flex-shrink-0" title="ニックネームを変更"
-                                style="display: none; padding: 4px 10px;">
-                                ✏️
-                            </button>
+                            <h2 id="user-name">読み込み中…</h2>
+                            <div id="badge-container-right" class="mutant-badge-container">
+                                <img id="user-equipped-badge-right" class="mp-equipped" src="" alt="" style="display: none;" title="">
+                                <div class="mutant-badge-shine" style="display: none;"></div>
+                            </div>
                         </div>
-
-                        <!-- 下段: アバター + 情報 -->
-                        <div class="row align-items-start">
-                            <div class="col-auto">
-                                <div class="text-center">
-                                    <img id="user-avatar" src="" alt="アバター" class="avatar-large">
-                                    <button id="sync-btn" onclick="reloginForAvatar()"
-                                        class="btn btn-sm btn-outline-secondary mt-2" title="再ログインして最新のアバター画像を取得"
-                                        style="font-size: 0.7rem; padding: 3px 8px;">
-                                        🔐 再ログイン
-                                    </button>
-                                    <div id="guest-avatar-area" style="display: none;">
-                                        <label class="btn btn-sm btn-outline-secondary mt-2" for="guest-avatar-input"
-                                            id="guest-avatar-label" style="font-size: 0.7rem; padding: 3px 8px;">🖼️ 画像を変更</label>
-                                        <input type="file" id="guest-avatar-input" accept="image/*" class="visually-hidden"
-                                            onchange="changeGuestAvatar(this)">
-                                        <div class="small text-muted mt-1" id="guest-login-id" style="font-size: 0.7rem;"></div>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="col">
-                                <!-- Removed Player label -->
-                                <h2 id="page-title-label" class="small text-muted mb-1" style="display:none;"></h2>
-
-                                <!-- チーム名 -->
-                                <div class="d-flex flex-wrap gap-2 mb-2">
-                                    <div id="user-team-display">
-                                        <span class="badge bg-secondary" style="font-size: 0.85rem;">
-                                            🏠 <span id="user-team-name">未所属</span>
-                                        </span>
-                                    </div>
-                                    <div id="user-poker-team-display" style="display:none;">
-                                        <span class="badge" style="font-size: 0.85rem; background: linear-gradient(135deg,#1a4d8c,#0d2f5c); color:#fff;">
-                                            🃏 <span id="user-poker-team-name">未所属</span>
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <!-- 所持金 -->
-                                <div id="user-coins-display" class="mb-2"
-                                    style="display: none; flex-wrap: wrap; gap: 8px; align-items: center;">
-                                    <span class="badge bg-light text-dark shadow-sm"
-                                        style="font-size: 0.85rem; border: 1px solid var(--gold); padding: 6px 12px;">
-                                        所持金: 💵 <span id="user-coins-value">0</span>
-                                    </span>
-                                    <span class="badge bg-light text-dark shadow-sm"
-                                        style="font-size: 0.85rem; border: 1px solid #1a4d8c; padding: 6px 12px;">
-                                        チップ: 🪙 <span id="user-chips-value">0</span>
-                                    </span>
-                                    <span class="badge bg-light text-dark shadow-sm"
-                                        style="font-size: 0.85rem; border: 1px solid #17a2b8; padding: 6px 12px;">
-                                        純資産: 💎 <span id="total-assets-value">0</span>
-                                    </span>
-                                    <div class="d-flex gap-2">
-                                        <button id="coin-transfer-btn" onclick="openCoinTransferModal()"
-                                            class="btn btn-sm btn-outline-primary"
-                                            style="display: none; padding: 2px 8px; font-size: 0.75rem;">
-                                            💸 送金
-                                        </button>
-                                        <button id="possessions-btn" onclick="openPossessionsModal()"
-                                            class="btn btn-sm btn-outline-warning"
-                                            style="display: none; padding: 2px 8px; font-size: 0.75rem;">
-                                            🎁 所持品
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <!-- Removed view-area with Mahjong Player label -->
-                            </div>
+                        <span id="page-title-label" style="display:none;"></span>
+                        <div class="mp-teams">
+                            <div id="user-team-display"><span class="badge mp-team">🏠 <span id="user-team-name">未所属</span></span></div>
+                            <div id="user-poker-team-display" style="display:none;"><span class="badge mp-team">🃏 <span id="user-poker-team-name">未所属</span></span></div>
                         </div>
                     </div>
 
-                    <!-- タブナビゲーション -->
-                    <ul class="nav nav-tabs mb-0" id="mypage-tabs" role="tablist"
-                        style="border-bottom: 2px solid #dee2e6;">
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link active" id="tab-badges-btn" data-bs-toggle="tab"
-                                data-bs-target="#tab-badges" type="button" role="tab"
-                                style="font-size: 0.85rem; padding: 8px 14px;">📛 バッジ</button>
-                        </li>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link" id="tab-mahjong-btn" data-bs-toggle="tab"
-                                data-bs-target="#tab-mahjong" type="button" role="tab"
-                                style="font-size: 0.85rem; padding: 8px 14px;">🀄 麻雀統計</button>
-                        </li>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link" id="tab-poker-btn" data-bs-toggle="tab"
-                                data-bs-target="#tab-poker" type="button" role="tab"
-                                style="font-size: 0.85rem; padding: 8px 14px;">🃏 ポーカー統計</button>
-                        </li>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link" id="tab-activity-btn" data-bs-toggle="tab"
-                                data-bs-target="#tab-activity" type="button" role="tab"
-                                style="font-size: 0.85rem; padding: 8px 14px;">📋 活動</button>
-                        </li>
+                    <div id="user-coins-display" class="mp-wallet-wrap" style="display: none;">
+                        <dl class="mp-wallet">
+                            <div class="is-total"><dt>💎 純資産</dt><dd id="total-assets-value">0</dd></div>
+                            <div><dt>💵 所持金</dt><dd id="user-coins-value">0</dd></div>
+                            <div><dt>🪙 チップ</dt><dd id="user-chips-value">0</dd></div>
+                        </dl>
+                    </div>
+
+                    <div class="mp-actions">
+                        <button id="coin-transfer-btn" onclick="openCoinTransferModal()" class="mp-action is-main" style="display: none;">💸 送金</button>
+                        <button id="possessions-btn" onclick="openPossessionsModal()" class="mp-action" style="display: none;">🎁 所持品</button>
+                        <button id="nickname-edit-btn" onclick="openNicknameModal()" class="mp-action" style="display: none;">✏️ 名前を変更</button>
+                        <button id="sync-btn" onclick="reloginForAvatar()" class="mp-action" title="再ログインして最新のアバター画像を取得">🔐 再ログイン</button>
+                        <div id="guest-avatar-area" style="display: none;">
+                            <label class="mp-action" for="guest-avatar-input" id="guest-avatar-label">🖼️ 画像を変更</label>
+                            <input type="file" id="guest-avatar-input" accept="image/*" class="visually-hidden" onchange="changeGuestAvatar(this)">
+                            <div class="mp-login-id" id="guest-login-id"></div>
+                        </div>
+                    </div>
+                </aside>
+
+                <section class="mp-main">
+                    <ul class="nav mp-tabs" id="mypage-tabs" role="tablist">
+                        <li role="presentation"><button class="nav-link active" id="tab-badges-btn" data-bs-toggle="tab" data-bs-target="#tab-badges" type="button" role="tab"><span>📛</span>バッジ</button></li>
+                        <li role="presentation"><button class="nav-link" id="tab-mahjong-btn" data-bs-toggle="tab" data-bs-target="#tab-mahjong" type="button" role="tab"><span>🀄</span>麻雀<i>統計</i></button></li>
+                        <li role="presentation"><button class="nav-link" id="tab-poker-btn" data-bs-toggle="tab" data-bs-target="#tab-poker" type="button" role="tab"><span>🃏</span>ポーカー<i>統計</i></button></li>
+                        <li role="presentation"><button class="nav-link" id="tab-activity-btn" data-bs-toggle="tab" data-bs-target="#tab-activity" type="button" role="tab"><span>📋</span>活動</button></li>
                     </ul>
-                    <div class="tab-content mt-3">
+                    <div class="tab-content" data-bs-theme="dark">
 
                     <!-- Tab 1: 麻雀統計 -->
                     <div class="tab-pane fade" id="tab-mahjong" role="tabpanel">
@@ -237,10 +155,10 @@
                     <!-- Tab 2: バッジ + 販売実績 -->
                     <div class="tab-pane fade show active" id="tab-badges" role="tabpanel">
                     <!-- バッジコレクション -->
-                    <div class="profile-card mb-4" id="badge-collection-section">
+                    <div class="mp-panel" id="badge-collection-section">
                         <!-- タイトル行 -->
-                        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                            <h4 style="font-family: var(--font-title); color: var(--deep-purple); margin: 0;">
+                        <div class="mp-panel-head">
+                            <h4 class="mp-heading">
                                 📛 バッジコレクション
                             </h4>
                             <div class="d-flex gap-2" id="badge-header-actions">
@@ -262,6 +180,8 @@
                             </div>
                         </div>
 
+                        <div id="badge-skeleton" class="mp-skeletons" role="status" aria-label="バッジを読み込み中"><div class="mp-skeleton"></div><div class="mp-skeleton"></div><div class="mp-skeleton"></div><div class="mp-skeleton"></div><div class="mp-skeleton"></div><div class="mp-skeleton"></div><div class="mp-skeleton"></div><div class="mp-skeleton"></div><div class="mp-skeleton"></div><div class="mp-skeleton"></div></div>
+
                         <!-- 限定バッジ（折り畳み） -->
                         <div id="special-badges-section" class="mb-3" style="display: none;">
                             <div class="d-flex justify-content-between align-items-center mb-2 badge-section-header"
@@ -272,7 +192,7 @@
                                 </h6>
                             </div>
                             <div id="special-badge-content" style="display: none;">
-                                <div id="special-badge-list" class="row g-3 mb-4">
+                                <div id="special-badge-list" class="mb-4">
                                     <!-- JSで生成 -->
                                 </div>
                             </div>
@@ -288,7 +208,7 @@
                                 </h6>
                             </div>
                             <div id="convertible-badge-content" style="display: none;">
-                                <div id="convertible-badge-list" class="row g-3 mb-4">
+                                <div id="convertible-badge-list" class="mb-4">
                                     <!-- JSで生成 -->
                                 </div>
                             </div>
@@ -296,7 +216,7 @@
 
                         <!-- 購入バッジ -->
                         <div id="purchasable-badges-section" style="display: none;">
-                            <h6 class="text-muted mb-3" style="font-size: 0.9rem;">🛒 購入バッジ</h6>
+                            <h6 class="mp-sub mb-3">🛒 購入バッジ</h6>
 
                             <!-- フィルター＆ソートUI -->
                             <div class="filter-controls badge-control-panel mb-3">
@@ -399,7 +319,7 @@
                             </div>
 
                             <!-- バッジグリッド -->
-                            <div id="purchasable-badge-list" class="row g-3">
+                            <div id="purchasable-badge-list">
                                 <!-- JSで生成 -->
                             </div>
 
@@ -422,83 +342,36 @@
                     </div>
 
                     <!-- 販売実績セクション -->
-                    <div class="profile-card mb-4" id="revenue-section" style="display: none;">
-                        <h4 style="font-family: var(--font-title); color: var(--deep-purple); margin: 0 0 15px 0;">
-                            💵 販売実績
-                        </h4>
-                        <div class="row g-3">
-                            <div class="col-6">
-                                <div class="stat-card-mini">
-                                    <div class="stat-label-mini">累計収益</div>
-                                    <div class="stat-value-mini" id="total-revenue" style="color: #27ae60;">0</div>
-                                </div>
-                            </div>
-                            <div class="col-6">
-                                <div class="stat-card-mini">
-                                    <div class="stat-label-mini">販売回数</div>
-                                    <div class="stat-value-mini" id="revenue-count">0</div>
-                                </div>
-                            </div>
+                    <div class="mp-panel" id="revenue-section" style="display: none;">
+                        <div class="mp-panel-head"><h4 class="mp-heading">💵 販売実績</h4></div>
+                        <div class="mp-stats">
+                            <div class="mp-stat"><span>累計収益</span><b class="is-plus" id="total-revenue">0</b></div>
+                            <div class="mp-stat"><span>販売回数</span><b id="revenue-count">0</b></div>
                         </div>
                     </div>
                     </div><!-- /tab-badges -->
 
                     <!-- Tab 3: ポーカー統計 -->
                     <div class="tab-pane fade" id="tab-poker" role="tabpanel">
-                    <div class="profile-card mb-4">
-                        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                            <h4 style="font-family: var(--font-title); color: var(--deep-purple); margin: 0;">
-                                🃏 ポーカー統計
-                            </h4>
-                            <div class="mahjong-filter-group">
-                                <label class="filter-label-mini">🏆 大会</label>
-                                <select id="poker-tournament-select" class="mahjong-filter-select"
-                                    onchange="renderPokerStats()">
-                                    <option value="all">全シーズン</option>
-                                </select>
-                            </div>
+                    <div class="mp-panel is-poker">
+                        <div class="mp-panel-head">
+                            <h4 class="mp-heading">🃏 ポーカー統計</h4>
+                            <select id="poker-tournament-select" class="mp-select" aria-label="大会" onchange="renderPokerStats()">
+                                <option value="all">全シーズン</option>
+                            </select>
                         </div>
 
                         <div id="poker-stats-loading" class="text-center py-4">
-                            <div class="spinner-border text-primary" role="status">
-                                <span class="visually-hidden">読み込み中...</span>
-                            </div>
+                            <div class="spinner-border" role="status"><span class="visually-hidden">読み込み中...</span></div>
                         </div>
 
                         <div id="poker-stats-content" style="display: none;">
-                            <div class="row g-3 mb-3">
-                                <div class="col-6 col-md-3">
-                                    <div class="stat-card-mini">
-                                        <div class="stat-label-mini">試合数</div>
-                                        <div class="stat-value-mini" id="poker-stat-games">-</div>
-                                    </div>
-                                </div>
-                                <div class="col-6 col-md-3">
-                                    <div class="stat-card-mini">
-                                        <div class="stat-label-mini">合計スコア</div>
-                                        <div class="stat-value-mini" id="poker-stat-total">-</div>
-                                    </div>
-                                </div>
-                                <div class="col-6 col-md-3">
-                                    <div class="stat-card-mini">
-                                        <div class="stat-label-mini">優勝率</div>
-                                        <div class="stat-value-mini" id="poker-stat-win-rate">-</div>
-                                    </div>
-                                </div>
-                                <div class="col-6 col-md-3">
-                                    <div class="stat-card-mini">
-                                        <div class="stat-label-mini">入賞率</div>
-                                        <div class="stat-value-mini" id="poker-stat-pos-rate">-</div>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="row g-3">
-                                <div class="col-12">
-                                    <div class="stat-card-mini" style="background:linear-gradient(135deg,rgba(26,77,140,0.18),rgba(13,47,92,0.12));">
-                                        <div class="stat-label-mini">🪙 保有チップ</div>
-                                        <div class="stat-value-mini" id="poker-stat-chips" style="color:#d4a853;">-</div>
-                                    </div>
-                                </div>
+                            <div class="mp-stats">
+                                <div class="mp-stat"><span>合計スコア</span><b id="poker-stat-total">-</b></div>
+                                <div class="mp-stat"><span>試合数</span><b id="poker-stat-games">-</b></div>
+                                <div class="mp-stat"><span>優勝率</span><b id="poker-stat-win-rate">-</b></div>
+                                <div class="mp-stat"><span>入賞率</span><b id="poker-stat-pos-rate">-</b></div>
+                                <div class="mp-stat"><span>🪙 保有チップ</span><b class="is-gold" id="poker-stat-chips">-</b></div>
                             </div>
                         </div>
 
@@ -511,13 +384,12 @@
                     <!-- Tab 4: 最近の活動 -->
                     <div class="tab-pane fade" id="tab-activity" role="tabpanel">
                     <!-- 最近の活動セクション -->
-                    <div class="profile-card mb-4" id="activity-section">
-                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                            <h4 style="font-family: var(--font-title); color: var(--deep-purple); margin: 0;">
+                    <div class="mp-panel is-activity" id="activity-section">
+                        <div class="mp-panel-head">
+                            <h4 class="mp-heading">
                                 📋 最近の活動
                             </h4>
-                            <select id="activity-action-filter" class="form-select form-select-sm"
-                                style="width: auto; font-size: 0.8rem;" onchange="loadActivityLogs(1)">
+                            <select id="activity-action-filter" class="mp-select" aria-label="活動の種類" onchange="loadActivityLogs()">
                                 <option value="all">🔍 すべて</option>
                                 <option value="mahjong">🀄 麻雀</option>
                                 <option value="transfer">💸 送金</option>
@@ -527,6 +399,7 @@
                                 <option value="royalty_receive">💎 売上還元</option>
                             </select>
                         </div>
+                        <div id="activity-form"></div>
                         <div id="activity-list">
                             <div class="text-center text-muted py-3">読み込み中...</div>
                         </div>
@@ -538,11 +411,10 @@
                     </div><!-- /tab-activity -->
 
                     </div><!-- /tab-content -->
-                </div>
-
+                </section>
             </div>
         </div>
-    </div>
+    </main>
 
     <!-- バッジ変更モーダル -->
     <div class="modal fade" id="badgeChangeModal" tabindex="-1" aria-labelledby="badgeChangeModalLabel"
@@ -678,14 +550,15 @@
     <script src="../js/navigation.js"></script>
     <script src="../js/effects/mutant-badge.js"></script>
     <script src="../js/guest-avatar.js"></script>
-    <script src="../js/mypage/core.js"></script>
-    <script src="../js/mypage/badges.js"></script>
-    <script src="../js/mypage/activity.js"></script>
+    <script src="../js/badge-loader.js?v=20270101b"></script>
+    <script src="../js/mypage/core.js?v=20270101b"></script>
+    <script src="../js/mypage/badges.js?v=20270101b"></script>
+    <script src="../js/mypage/activity.js?v=20270101b"></script>
     <script src="../js/badge-sell-ui.js"></script>
     <script src="../js/mypage/badge-inventory.js"></script>
-    <script src="../js/mypage/badges-actions.js"></script>
+    <script src="../js/mypage/badges-actions.js?v=20270101b"></script>
     <script src="../js/mypage/mahjong-stats.js?v=20270101"></script>
-    <script src="../js/mypage/poker-stats.js"></script>
+    <script src="../js/mypage/poker-stats.js?v=20270101b"></script>
     <script src="../js/mypage/transactions.js"></script>
     <script src="../js/mypage/team-notifications.js"></script>
 </body>

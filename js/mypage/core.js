@@ -60,20 +60,14 @@
                 }
             }
 
-            // 麻雀統計の読み込み（共有ロジック）
-            await loadMahjongStats();
-
-            // ポーカー統計の読み込み
-            await loadPokerStats();
-
-            // バッジコレクションの読み込み
-            await loadOwnedBadges();
-
-            // 販売実績の読み込み
-            await loadRevenueStats();
-
-            // 最近の活動の読み込み
-            await loadActivityLogs();
+            // 互いに関係のない読み込みなので同時に始める（エラーは各関数の中で画面に出す）
+            await Promise.all([
+                loadOwnedBadges(),
+                loadMahjongStats(),
+                loadPokerStats(),
+                loadRevenueStats(),
+                loadActivityLogs()
+            ]);
         }
 
         function setupUI() {

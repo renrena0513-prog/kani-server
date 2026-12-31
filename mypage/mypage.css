@@ -1048,14 +1048,6 @@
         /* モバイル対応のグリッド */
         @media (max-width: 767px) {
 
-            /* バッジコレクションのグリッド: 2列固定 */
-            #special-badge-list>div,
-            #convertible-badge-list>div,
-            #purchasable-badge-list>div {
-                flex: 0 0 50% !important;
-                max-width: 50% !important;
-            }
-
             /* ボタンを縦並びに */
             .btn-badge-action {
                 flex: 1;
@@ -1074,10 +1066,3 @@
             }
         }
 
-        /* PC版では4列 */
-        @media (min-width: 768px) {
-            #purchasable-badge-list>div {
-                flex: 0 0 25% !important;
-                max-width: 25% !important;
-            }
-        }

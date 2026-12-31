@@ -7,7 +7,7 @@
         let purchasableBadges = [];
         let currentBadgePage = 1;
         let isMutantFilterActive = false;
-        const BADGES_PER_PAGE = 12; // 4x3グリッド
+        const BADGES_PER_PAGE = 12; // PCでの最少件数
         let rarityOrder = [];
         const creatorMap = new Map();
         const badgeFilters = {
@@ -101,6 +101,7 @@
             if (!section) return;
             section.style.display = 'block';
 
+            const skeleton = document.getElementById('badge-skeleton');
             try {
                 const fetchAllBadgeCounts = async () => {
                     const batchSize = 1000;
@@ -323,8 +324,18 @@
                     noBadgesMsg.textContent = '読み込み中にエラーが発生しました';
                     noBadgesMsg.style.display = 'block';
                 }
+            } finally {
+                skeleton?.remove(); // 最初の読み込みだけに出す
             }
         }
+
+        // バッジを選んだら、詳細ページが開くまでローディングを見せる
+        document.addEventListener('click', e => {
+            const link = e.target.closest?.('.badge-card a[href*="badge/index.html"]');
+            if (!link || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; // 新しいタブで開くときは出さない
+            const img = link.querySelector('img');
+            BadgeLoader.leave({ id: new URL(link.href).searchParams.get('id'), name: img?.alt || '', image: img?.src || '', status: 'バッジを開いています…' });
+        });
 
         // バッジカードを描画するヘルパー関数
         function renderBadgeCard(badgeInfo, equippedId, equippedRightId) {
@@ -334,24 +345,24 @@
             const isEquippedRight = group.isEquippedRight;
             const isEquipped = isEquippedLeft || isEquippedRight;
             const isNonSaleable = (badge.sales_type === '限定品');
-            const countLabel = count > 1 ? `<span class="badge bg-dark position-absolute bottom-0 end-0 m-1" style="font-size:0.6rem; z-index:4; opacity: 0.9;">x${count}</span>` : '';
+            const countLabel = count > 1 ? `<span class="badge bg-dark position-absolute bottom-0 end-0 m-1" style="font-size:0.78rem; z-index:4;">x${count}</span>` : '';
             const metaRowHtml = buildBadgeMetaRowHtml(badge, rarity);
             const tagHtml = buildBadgeTagListHtml(badge);
 
             return `
-                <div class="col-6 col-sm-4 col-md-3 mb-3">
-                    <div class="card h-100 shadow-sm border-0 position-relative badge-card ${rarityClass}" style="border-radius: 12px; overflow: hidden; transition: transform 0.2s;" onmouseover="this.style.transform='translateY(-3px)'" onmouseout="this.style.transform='translateY(0)'">
+                <div>
+                    <div class="card h-100 shadow-sm border-0 position-relative badge-card ${rarityClass}">
                         <div class="card-body p-2 d-flex flex-column align-items-center justify-content-center text-center">
                             ${metaRowHtml}
                             <a href="../badge/index.html?id=${badge.id}${hasMutant ? '&view=mutant' : ''}" class="text-decoration-none w-100 d-flex flex-column align-items-center justify-content-center" style="color: inherit;">
-                                <div class="small opacity-75 text-truncate w-100 px-1 mt-1" style="font-size: 0.65rem; line-height: 1.2;">${badge.name}</div>
+                                <div class="badge-card-name">${badge.name}</div>
                                 <div class="position-relative mb-1 mt-1">
-                                    <div class="badge-item ${isEquipped ? 'equipped' : ''} ${hasMutant ? 'mutant-badge-container active' : ''}" style="width: 70px; height: 70px; padding: 5px; background: transparent; border-width: 2px; border-radius: 50%;">
-                                        <img src="${badge.image_url}" alt="${badge.name}" style="width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 5px rgba(0,0,0,0.2)); ${hasMutant ? 'position: relative; z-index: 1;' : ''}">
+                                    <div class="badge-item ${isEquipped ? 'equipped' : ''} ${hasMutant ? 'mutant-badge-container active' : ''}">
+                                        <img src="${badge.image_url}" alt="${badge.name}" loading="lazy" ${hasMutant ? 'style="position: relative; z-index: 1;"' : ''}>
                                         ${hasMutant ? (window.MutantBadge ? window.MutantBadge.renderShine(true) : '<div class="mutant-badge-shine"></div>') : ''}
                                     </div>
                                     ${isEquipped ? `
-                                        <span class="badge bg-gold position-absolute top-0 start-0 d-flex align-items-center justify-content-center" style="font-size:0.4rem; z-index:2; min-width: 45px; height: 16px; transform: translate(-10%, -10%);">
+                                        <span class="badge bg-gold position-absolute top-0 start-0 d-flex align-items-center justify-content-center" style="font-size:0.7rem; z-index:2; height: 20px; transform: translate(-14%, 10%);">
                                             ${isEquippedLeft && isEquippedRight ? '◀左右▶' : (isEquippedLeft ? '◀左 装着' : '右 装着▶')}
                                         </span>` : ''}
                                     ${countLabel}
@@ -362,7 +373,7 @@
 
                         ${(!isViewMode && !isNonSaleable) ? `
                             <div class="dropdown position-absolute top-0 end-0" style="z-index: 5;">
-                                <button class="btn btn-link btn-sm p-1" data-bs-toggle="dropdown" style="font-size: 0.7rem; color: inherit; opacity: 0.5;">
+                                <button class="btn btn-link btn-sm p-2" data-bs-toggle="dropdown" aria-label="${badge.name}のメニュー" style="font-size: 0.9rem; color: inherit; opacity: 0.75;">
                                     <i class="bi bi-three-dots-vertical"></i>
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0" style="font-size: 0.75rem; min-width: 80px;">
@@ -406,19 +417,17 @@
                 const tagHtml = buildBadgeTagListHtml(badge);
 
                 html += `
-                    <div class="col-6 col-sm-4 col-md-3 mb-3">
-                        <div class="card h-100 shadow-sm border-0 ${rarityClass}" style="border-radius: 12px; overflow: hidden; transition: transform 0.2s;" onmouseover="this.style.transform='translateY(-3px)'" onmouseout="this.style.transform='translateY(0)'">
-                            <div class="card-body p-3 d-flex flex-column align-items-center justify-content-center text-center">
+                    <div>
+                        <div class="card h-100 shadow-sm border-0 badge-card ${rarityClass}">
+                            <div class="card-body p-2 d-flex flex-column align-items-center justify-content-center text-center">
                                 ${metaRowHtml}
                                 <a href="../badge/index.html?id=${badge.id}" class="text-decoration-none w-100 d-flex flex-column align-items-center justify-content-center" style="color: inherit;">
-                                    <div class="small fw-bold text-truncate w-100 mt-1" style="font-size: 0.75rem; line-height: 1.2;">${badge.name}</div>
+                                    <div class="badge-card-name">${badge.name}</div>
                                     <div class="d-flex align-items-center justify-content-center mb-2" style="gap: 8px;">
-                                        <div style="width: 70px; height: 70px;">
-                                            <img src="${badge.image_url}" alt="${badge.name}" style="width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 5px rgba(0,0,0,0.2));">
-                                        </div>
+                                        <img class="badge-card-img" src="${badge.image_url}" alt="${badge.name}" loading="lazy">
                                         <span class="badge bg-dark" style="font-size:0.75rem; padding: 4px 8px;">×${count}</span>
                                     </div>
-                                    <div class="small text-muted mt-1" style="font-size: 0.7rem;">💵 ${fixedSellPrice.toLocaleString()} M</div>
+                                    <div class="small mt-1" style="font-size: 0.8rem;">💵 ${fixedSellPrice.toLocaleString()} M</div>
                                 </a>
                                 ${tagHtml}
                             </div>
@@ -543,7 +552,10 @@
 
             // ページネーション: モバイル10個、PC12個
             const isMobile = window.innerWidth < 768;
-            const itemsPerPage = isMobile ? 10 : 12;
+            // 広い画面では列が増えるので、3段分を1ページにする
+            const badgeGrid = document.getElementById('purchasable-badge-list');
+            const columns = badgeGrid?.offsetParent ? getComputedStyle(badgeGrid).gridTemplateColumns.split(' ').length : 4;
+            const itemsPerPage = isMobile ? 10 : Math.max(BADGES_PER_PAGE, columns * 3);
             const totalPages = Math.ceil(filtered.length / itemsPerPage);
 
             // ページ番号が範囲外の場合は1ページ目に戻す

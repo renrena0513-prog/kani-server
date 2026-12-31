@@ -1,367 +1,246 @@
 ﻿        // ============ 最近の活動ログの読み込み ============
-        let activityPage = 0;
         const ACTIVITY_PER_PAGE = 10;
+        const ACTIVITY_AVATAR = 'https://cdn.discordapp.com/embed/avatars/0.png';
+        const ACTIVITY_TYPES = {
+            transfer_send: ['💸', '送金（送）'],
+            transfer_receive: ['🧧', '送金（受）'],
+            badge_transfer: ['🎁', 'バッジ譲渡'],
+            badge_receive: ['📦', 'バッジ受取'],
+            badge_sell: ['💴', 'バッジ売却'],
+            badge_purchase: ['🛒', 'バッジ購入'],
+            omikuji: ['🎋', 'おみくじ'],
+            omikuji_chip: ['🪙', 'チップおみくじ'],
+            royalty_receive: ['💎', '売上還元'],
+            gacha_draw: ['⛩️', 'お賽銭']
+        };
 
-        async function loadActivityLogs(page = 1) {
+        let activityItems = [];           // 新しい順に並べた、今の絞り込みの全件
+        let activityBadges = null;        // id → バッジ
+        let activityRequest = 0;          // 読み込み中に絞り込みを変えたとき、古い結果を捨てるための番号
+        const activityMatches = new Map(); // match_id → 同じ卓の全員の記録
+
+        async function loadActivityLogs() {
             const listEl = document.getElementById('activity-list');
-            const paginationEl = document.getElementById('activity-pagination');
-            const section = document.getElementById('activity-section');
             if (!listEl) return;
-
-            const itemsPerPage = 10;
-            const from = (page - 1) * itemsPerPage;
-            const to = from + itemsPerPage - 1;
-
-            console.log('--- loadActivityLogs start ---', { targetId, page, from, to });
+            const request = ++activityRequest;
+            const filter = document.getElementById('activity-action-filter')?.value || 'all';
+            document.getElementById('activity-pagination-area').style.display = 'none';
+            document.getElementById('activity-form').innerHTML = '';
+            listEl.innerHTML = `<div class="mp-skeletons is-rows">${'<div class="mp-skeleton"></div>'.repeat(4)}</div>`;
 
             try {
-                const targetProfile = allProfiles.find(u => u.discord_user_id === targetId);
-                const targetName = targetProfile?.account_name;
-                const actionFilter = document.getElementById('activity-action-filter')?.value || 'all';
+                const none = Promise.resolve({ data: [] });
+                const showMatches = filter === 'all' || filter === 'mahjong';
 
-                // バッジ情報の取得 (gacha_draw表示用) - これはキャッシュしてもいいが一旦そのまま
-                let badgeMap = {};
-                try {
-                    const { data: badgesData } = await supabaseClient
-                        .from('badges')
-                        .select('id, name, image_url');
-                    if (badgesData) {
-                        badgesData.forEach(b => badgeMap[b.id] = b);
-                    }
-                } catch (e) { console.error('バッジ情報取得エラー:', e); }
-
-                // サーバーサイド・フィルタリングを適用
-                // 1. 活動ログ (送金・おみくじ等)
+                // 送金・おみくじなど。mahjong（記録用）、admin_edit、badge_equip は出さない
                 let logsQuery = supabaseClient
                     .from('activity_logs')
-                    .select('*', { count: 'exact' })
-                    .eq('user_id', targetId) // 最初から本人のみ
-                    .order('created_at', { ascending: false });
-
-                // 不要なログを除外（queryで除外できるものはここでする）
-                // mahjong(DB用), admin_edit, badge_equip は表示しない
-                logsQuery = logsQuery.not('action_type', 'eq', 'mahjong')
+                    .select('*')
+                    .eq('user_id', targetId)
+                    .order('created_at', { ascending: false })
+                    .not('action_type', 'eq', 'mahjong')
                     .not('action_type', 'eq', 'admin_edit')
                     .not('action_type', 'eq', 'badge_equip');
+                if (filter === 'transfer') logsQuery = logsQuery.in('action_type', ['transfer_send', 'transfer_receive']);
+                else if (filter === 'badge') logsQuery = logsQuery.in('action_type', ['badge_transfer', 'badge_receive', 'badge_sell', 'badge_purchase']);
+                else if (filter !== 'all') logsQuery = logsQuery.eq('action_type', filter);
 
-                // フィルター適用
-                if (actionFilter !== 'all') {
-                    if (actionFilter === 'transfer') {
-                        logsQuery = logsQuery.in('action_type', ['transfer_send', 'transfer_receive']);
-                    } else if (actionFilter === 'badge') {
-                        logsQuery = logsQuery.in('action_type', ['badge_transfer', 'badge_receive', 'badge_sell', 'badge_purchase']);
-                    } else if (actionFilter === 'mahjong') {
-                        // 麻雀記録はここでは取得しない（matchesで取得）
-                        logsQuery = logsQuery.eq('action_type', 'none_xyz');
-                    } else {
-                        logsQuery = logsQuery.eq('action_type', actionFilter);
-                    }
-                }
-
-                // 2. 麻雀記録 (discord_user_id でフィルタ)
-                let matchesQuery = supabaseClient
-                    .from('match_results')
-                    .select('*', { count: 'exact' })
-                    .eq('discord_user_id', targetId)
-                    .order('event_datetime', { ascending: false });
-
-                // 麻雀フィルター時はログを取得しない
-                const showMatches = actionFilter === 'all' || actionFilter === 'mahjong';
-
-                // 3. 過去大会データ (discord_user_id でフィルタ)
-                let legacyQuery = supabaseClient
-                    .from('tournament_player_stats_snapshot')
-                    .select('*', { count: 'exact' })
-                    .eq('discord_user_id', targetId);
-
-                // 同時実行して結果をマージするが、ページネーションのためにある程度多めに取得する。
-                // 複数のテーブルをマージする場合、正確なページネーションは難しいが、
-                // 本人のデータのみに絞っているため、以前の500件よりは全件に近いデータが取得できる。
-                const [logsRes, matchesRes, legacyRes] = await Promise.all([
-                    logsQuery.limit(200),
-                    showMatches ? matchesQuery.limit(200) : Promise.resolve({ data: [] }),
-                    showMatches ? legacyQuery.limit(100) : Promise.resolve({ data: [] })
+                const [logs, matches, legacy, badges] = await Promise.all([
+                    filter === 'mahjong' ? none : logsQuery.limit(200),
+                    showMatches ? supabaseClient.from('match_results').select('*').eq('discord_user_id', targetId)
+                        .order('event_datetime', { ascending: false }).limit(200) : none,
+                    showMatches ? supabaseClient.from('tournament_player_stats_snapshot').select('*').eq('discord_user_id', targetId) : none,
+                    activityBadges ? none : supabaseClient.from('badges').select('id, name, image_url')
                 ]);
+                if (request !== activityRequest) return;
+                if (logs.error) throw logs.error;
+                if (matches.error) throw matches.error;
+                if (!activityBadges) activityBadges = new Map((badges.data || []).map(b => [b.id, b]));
 
-                let combined = [];
+                const logItems = (logs.data || []).map(log => {
+                    let details = log.details;
+                    if (typeof details === 'string') { try { details = JSON.parse(details); } catch (_) { /* 文字列のまま使う */ } }
+                    return { kind: 'log', log, details: details || {}, time: new Date(log.created_at) };
+                }).filter(item => !item.details.is_internal);
+                const matchItems = (matches.data || []).map(row => ({ kind: 'match', row, time: new Date(row.event_datetime) }));
+                // 第一回は通算の記録だけで日時がないので、いちばん古いものとして最後に置く
+                const legacyItems = (legacy.data || []).map(row => ({ kind: 'legacy', row, time: new Date(0) }));
 
-                if (logsRes.data) {
-                    logsRes.data.forEach(l => {
-                        let details = l.details;
-                        if (typeof details === 'string') { try { details = JSON.parse(details); } catch (e) { } }
-                        if (details?.is_internal) return; // 内部的なものは除外
-                        combined.push({ ...l, details, timestamp: new Date(l.created_at), isMatch: false });
-                    });
-                }
-
-                if (matchesRes.data) {
-                    matchesRes.data.forEach(m => {
-                        combined.push({
-                            action_type: 'mahjong', amount: null, match_id: m.match_id,
-                            timestamp: new Date(m.event_datetime),
-                            details: {
-                                rank: m.rank,
-                                final_score: m.final_score,
-                                mode: m.mahjong_mode,
-                                tournament_type: m.tournament_type,
-                                match_mode: m.match_mode
-                            },
-                            isMatch: true
-                        });
-                    });
-                }
-
-                if (legacyRes.data) {
-                    legacyRes.data.forEach(m => {
-                        combined.push({
-                            action_type: 'mahjong', amount: null, match_id: 'legacy-' + Math.random(),
-                            timestamp: new Date(m.created_at || m.updated_at || '2024-01-01'),
-                            details: {
-                                rank: null,
-                                final_score: m.score_total,
-                                mode: '【第一回麻雀大会】',
-                                is_legacy: true
-                            },
-                            isMatch: true
-                        });
-                    });
-                }
-
-                combined.sort((a, b) => b.timestamp - a.timestamp);
-
-                if (combined.length === 0) {
-                    listEl.innerHTML = `<div class="text-center text-muted py-3" > 活動ログはまだありません</div> `;
-                    section.style.display = 'block';
-                    paginationEl.style.display = 'none';
-                    return;
-                }
-
-                section.style.display = 'block';
-
-                // ページネーション（マージした後の仮想ページネーション）
-                const totalPages = Math.ceil(combined.length / itemsPerPage);
-                const pageItems = combined.slice((page - 1) * itemsPerPage, page * itemsPerPage);
-
-                const typeNames = {
-                    'mahjong': '🀄 麻雀記録',
-                    'transfer_send': '💸 送金(送)',
-                    'transfer_receive': '🧧 送金(受)',
-                    'badge_transfer': '🎁 バッジ譲渡',
-                    'badge_receive': '📦 バッジ受取',
-                    'badge_sell': '💴 バッジ売却',
-                    'badge_purchase': '🛒 バッジ購入',
-                    'omikuji': '🎋 おみくじ',
-                    'omikuji_chip': '🪙 チップおみくじ',
-                    'royalty_receive': '💎 売上還元',
-                    'gacha_draw': '⛩️ お賽銭'
-                };
-
-                listEl.innerHTML = pageItems.map(log => {
-                    const date = log.timestamp.toLocaleString('ja-JP', {
-                        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
-                    });
-                    const typeName = typeNames[log.action_type] || log.action_type;
-
-                    // 金額表示の構築
-                    let amountStr = '';
-                    if (log.isMatch) {
-                        // 麻雀の場合はスコアを右側に表示
-                        const score = log.details?.final_score || 0;
-                        const scoreFormatted = Number(score) >= 0 ? `+${score}` : `${score}`;
-                        amountStr = `<span class="text-secondary">${scoreFormatted} pts</span>`;
-                    } else {
-                        const isTicketOmikuji = (log.action_type === 'omikuji' || log.action_type === 'omikuji_chip') && log.details?.ticket_reward;
-                        // ガチャでマネー0の場合は祈願符（チケット）使用なので🎫-1表示
-                        const isTicketGacha = log.action_type === 'gacha_draw' && log.amount === 0;
-                        const amountIcon = log.action_type === 'omikuji_chip' ? '🪙' : '💵';
-                        amountStr = isTicketGacha ? '🎫 -1' : (log.amount !== null && (!isTicketOmikuji || log.amount !== 0)) ? `${amountIcon} ${log.amount.toLocaleString()}` : '';
-                    }
-
-                    // 相手の情報を取得（基本は target_user_id。常に最新のプロフィールを参照）
-                    const otherId = log.target_user_id;
-                    const otherProfile = otherId ? allProfiles.find(p => p.discord_user_id === String(otherId)) : null;
-
-                    const otherHtml = otherProfile ? `
-                        <div class="d-inline-flex align-items-center gap-1 mx-1" >
-                            <img src="${otherProfile.avatar_url || 'https://cdn.discordapp.com/embed/avatars/0.png'}"
-                                class="rounded-circle shadow-sm" style="width: 24px; height: 24px; object-fit: cover;">
-                                <span class="fw-bold">${otherProfile.account_name || '誰か'}</span>
-                            </div>` : (otherId ? ` <span class="badge bg-secondary" > ID: ${otherId}</span> ` : '');
-
-                    let detailsStr = '';
-                    if (log.isMatch) {
-                        const rank = log.details?.rank;
-                        const mode = log.details?.mode || ''; // mahjong_mode
-                        const tType = log.details?.tournament_type || '';
-                        const mMode = log.details?.match_mode || '';
-
-                        // 大会種別の表示用ラベル
-                        const tLabel = mMode ? `${mMode} ` : (tType.includes('個人') ? '個人戦' : (tType.includes('団体') ? '団体戦' : tType));
-                        const tPrefix = tLabel ? `<span class="text-muted small me-1" > [${tLabel}]</span> ` : '';
-
-                        // 過去大会（legacy）の場合は順位を非表示
-                        const showRank = !log.details?.is_legacy && rank !== null && rank !== undefined;
-
-                        detailsStr = `
-                        <div class="d-inline-flex align-items-center flex-wrap" >
-                            ${tPrefix}
-                            <span class="fw-bold text-dark me-2">${mode}</span>
-                            ${showRank ? `<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 me-2" style="font-size: 0.8rem;">${rank}位</span>` : ''}
-                        </div>
-                        `;
-                    } else if (log.action_type === 'transfer_send') {
-                        detailsStr = `➡ ${otherHtml} への送金`;
-                    } else if (log.action_type === 'transfer_receive') {
-                        detailsStr = `⬅ ${otherHtml} からの送金`;
-                    } else if (log.action_type === 'badge_transfer') {
-                        detailsStr = `🎁 「${log.details?.badge_name || 'バッジ'}」を ${otherHtml} へ譲渡`;
-                    } else if (log.action_type === 'badge_receive') {
-                        detailsStr = `📦 「${log.details?.badge_name || 'バッジ'}」を ${otherHtml} から受取`;
-                    } else if (log.action_type === 'badge_sell') {
-                        detailsStr = `💴 「${log.details?.badge_name || 'バッジ'}」を売却`;
-                    } else if (log.action_type === 'badge_purchase') {
-                        detailsStr = `🛒 「${log.details?.badge_name || 'バッジ'}」を購入`;
-                    } else if (log.action_type === 'omikuji' || log.action_type === 'omikuji_chip') {
-                        const tr = log.details?.ticket_reward;
-                        const mr = log.details?.mangan_ticket_reward;
-                        const rank = log.details?.rank || '不明';
-                        if (tr || mr) {
-                            const trBadge = tr ? `<span class="badge bg-warning text-dark ms-1" style="font-size: 0.75rem;">🎫 +${tr}枚 祈願符</span>` : '';
-                            const mrBadge = mr ? `<span class="badge bg-warning text-dark ms-1" style="font-size: 0.75rem;">🧧 +${mr}枚 満願符</span>` : '';
-                            detailsStr = `🎋 運勢: <strong>${rank}</strong> ${trBadge}${mrBadge}`;
-                        } else {
-                            detailsStr = `🎋 運勢: <strong>${rank}</strong>`;
-                        }
-                    } else if (log.action_type === 'royalty_receive') {
-                        detailsStr = `💎 「${log.details?.badge_name || 'バッジ'}」の売買還元 ${otherId ? `(by ${otherHtml})` : ''} `;
-                    } else if (log.action_type === 'admin_edit') {
-                        detailsStr = `⚙️ 管理者による${log.amount >= 0 ? '加算' : '減算'} `;
-                    } else if (log.action_type === 'gacha_draw') {
-                        const bId = log.badge_id;
-                        const resultName = log.details?.result_name || log.details?.name || 'アイテム';
-                        const resultType = log.details?.result_type || log.details?.type;
-
-                        if (bId && badgeMap[bId]) {
-                            const badge = badgeMap[bId];
-                            detailsStr = `
-                        <div class="d-inline-flex align-items-center gap-1" >
-                            <img src="${badge.image_url}" style="width: 30px; height: 30px; object-fit: contain;" title="${badge.name}">
-                                <span>${badge.name} を獲得</span>
-                            </div>
-                    `;
-                        } else {
-                            let icon = '🎁';
-                            if (resultType === 'exchange_ticket') icon = '🎫';
-                            else if (resultType === 'stone') icon = '💠';
-
-                            detailsStr = `${icon} ${resultName} を獲得`;
-                        }
-                    }
-
-                    // バッジ関連のログで、detailsにbadge_idがないがlog本体にある場合のアイコン表示
-                    const bId = log.badge_id;
-                    if (['badge_transfer', 'badge_receive', 'badge_sell', 'badge_purchase'].includes(log.action_type) && bId && badgeMap[bId]) {
-                        const badge = badgeMap[bId];
-                        const originalDetails = detailsStr;
-                        detailsStr = `
-                            <div class="d-inline-flex align-items-center gap-1">
-                                <img src="${badge.image_url}" style="width: 24px; height: 24px; object-fit: contain;" title="${badge.name}">
-                                <span>${originalDetails}</span>
-                            </div>
-                        `;
-                    }
-
-                    return `
-                        <div class="activity-item-card" >
-                            <span class="activity-date">${date}</span>
-                            <div class="row align-items-center g-2">
-                                <div class="col">
-                                    <div class="d-flex flex-wrap align-items-center gap-2">
-                                        <span class="activity-type-badge">${typeName}</span>
-                                        <span class="activity-details">${detailsStr}</span>
-                                    </div>
-                                </div>
-                                <div class="col-auto text-end">
-                                    <span class="activity-amount ${log.amount > 0 ? 'text-success' : log.amount < 0 ? 'text-danger' : ''}">${amountStr}</span>
-                                </div>
-                            </div>
-                        </div>
-                        `;
-                }).join('');
-
-
-                // 6. ページネーションUI（改善版）
-                const paginationArea = document.getElementById('activity-pagination-area');
-                if (totalPages > 1) {
-                    // 画面幅に応じてボタン表示数を切り替え (モバイル:3, 中間:4, PC:5+)
-                    const width = window.innerWidth;
-                    const groupSize = width < 576 ? 3 : (width < 992 ? 4 : 5);
-                    const pageGroup = Math.ceil(page / groupSize);
-                    const startPage = (pageGroup - 1) * groupSize + 1;
-                    const endPage = Math.min(startPage + (groupSize - 1), totalPages);
-
-                    let pagHtml = '';
-
-                    // 「最初へ」ボタン
-                    pagHtml += `
-                        <li class="page-item ${page === 1 ? 'disabled' : ''}">
-                            <a class="page-link shadow-sm" href="javascript:void(0)" onclick="loadActivityLogs(1)">«</a>
-                        </li>`;
-
-                    // 「前のグループ」ボタン
-                    if (startPage > 1) {
-                        pagHtml += `
-                        <li class="page-item">
-                            <a class="page-link shadow-sm" href="javascript:void(0)" onclick="loadActivityLogs(${startPage - 1})">‹</a>
-                        </li>`;
-                    }
-
-                    // 現在のグループのページ番号（最大5個）
-                    for (let i = startPage; i <= endPage; i++) {
-                        pagHtml += `
-                        <li class="page-item ${i === page ? 'active' : ''}">
-                            <a class="page-link shadow-sm" href="javascript:void(0)" onclick="loadActivityLogs(${i})">${i}</a>
-                        </li>`;
-                    }
-
-                    // 「次のグループ」ボタン
-                    if (endPage < totalPages) {
-                        pagHtml += `
-                        <li class="page-item">
-                            <a class="page-link shadow-sm" href="javascript:void(0)" onclick="loadActivityLogs(${endPage + 1})">›</a>
-                        </li>`;
-                    }
-
-                    // 「最後へ」ボタン
-                    pagHtml += `
-                        <li class="page-item ${page === totalPages ? 'disabled' : ''}">
-                            <a class="page-link shadow-sm" href="javascript:void(0)" onclick="loadActivityLogs(${totalPages})">»</a>
-                        </li>`;
-
-                    // プルダウンによるページ選択 (モバイルではコンパクトに)
-                    const selectWidth = width < 576 ? '100px' : 'auto';
-                    pagHtml += `
-                        <li class="page-item ms-sm-2">
-                            <select class="form-select form-select-sm shadow-sm" onchange="if(this.value) loadActivityLogs(parseInt(this.value))" style="width: ${selectWidth}; display: inline-block; font-size: 0.75rem;">
-                                <option value="">ページ...</option>`;
-
-                    for (let i = 1; i <= totalPages; i++) {
-                        pagHtml += `<option value="${i}" ${i === page ? 'selected' : ''}>${i}ページ</option>`;
-                    }
-
-                    pagHtml += `
-                            </select>
-                        </li>`;
-
-                    paginationEl.innerHTML = pagHtml;
-                    if (paginationArea) paginationArea.style.display = 'block';
-                } else {
-                    if (paginationArea) paginationArea.style.display = 'none';
-                }
-
-
+                activityItems = [...logItems, ...matchItems, ...legacyItems].sort((a, b) => b.time - a.time);
+                document.getElementById('activity-form').innerHTML = activityFormHtml(matchItems.map(m => m.row));
+                await showActivityPage(1);
             } catch (err) {
+                if (request !== activityRequest) return;
                 console.error('Activity logs error:', err);
-                listEl.innerHTML = '<div class="text-center text-danger py-3">エラーが発生しました</div>';
+                listEl.innerHTML = '<div class="text-center py-4">活動を読み込めませんでした。ページを再読み込みしてください。</div>';
             }
+        }
+
+        /** 直近10戦の調子 */
+        function activityFormHtml(rows) {
+            const recent = rows.slice(0, 10);
+            if (recent.length < 2) return '';
+            const points = recent.reduce((sum, r) => sum + (mahjongPoints(r) || 0), 0);
+            const rank = recent.reduce((sum, r) => sum + Number(r.rank || 0), 0) / recent.length;
+            return `<div class="act-form">
+                <h5>🀄 直近${recent.length}戦</h5>
+                <ol class="act-form-places" aria-label="着順（左が最新）">${recent.map(r => `<li class="place-${Number(r.rank)}">${Number(r.rank)}</li>`).join('')}</ol>
+                <dl>
+                    <div><dt>得点合計</dt><dd class="${activityTone(points)}">${mjSigned(points)}</dd></div>
+                    <div><dt>平均順位</dt><dd>${rank.toFixed(2)}</dd></div>
+                </dl>
+            </div>`;
+        }
+
+        async function showActivityPage(page, scroll = false) {
+            const listEl = document.getElementById('activity-list');
+            const request = activityRequest;
+            const totalPages = Math.max(1, Math.ceil(activityItems.length / ACTIVITY_PER_PAGE));
+            const items = activityItems.slice((page - 1) * ACTIVITY_PER_PAGE, page * ACTIVITY_PER_PAGE);
+            if (items.length === 0) {
+                listEl.innerHTML = '<div class="text-center text-muted py-4">活動ログはまだありません</div>';
+                return;
+            }
+
+            // このページに出る対局だけ、同じ卓の人の記録も取る
+            const missing = items.filter(i => i.kind === 'match' && i.row.match_id && !activityMatches.has(i.row.match_id)).map(i => i.row.match_id);
+            if (missing.length > 0) {
+                const { data, error } = await supabaseClient.from('match_results').select('*').in('match_id', missing);
+                if (request !== activityRequest) return;
+                if (error) console.warn('同卓者の取得エラー:', error); // 取れなくても本人の成績は出す
+                (data || []).forEach(r => {
+                    if (!activityMatches.has(r.match_id)) activityMatches.set(r.match_id, []);
+                    activityMatches.get(r.match_id).push(r);
+                });
+            }
+
+            const render = { match: activityMatchHtml, legacy: activityLegacyHtml, log: activityLogHtml };
+            listEl.innerHTML = `<div class="act-list">${items.map(i => render[i.kind](i)).join('')}</div>`;
+            renderActivityPagination(page, totalPages);
+            if (scroll) window.scrollTo({ top: document.getElementById('activity-section').getBoundingClientRect().top + scrollY - 135, behavior: 'smooth' });
+        }
+
+        const activityTone = (v) => (v > 0 ? 'act-plus' : v < 0 ? 'act-minus' : '');
+        const activityTime = (time) => time.toLocaleString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' });
+        const activityFact = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+
+        function activityMatchHtml({ row, time }) {
+            const rank = Number(row.rank);
+            const points = mahjongPoints(row);
+            const score = Number(row.final_score || 0);
+            const hands = Number(row.hand_count || 0);
+            const perHand = (count) => `${Number(count || 0)}回${hands ? ` <small>${(Number(count || 0) / hands * 100).toFixed(0)}%</small>` : ''}`;
+            const chips = [row.match_mode?.replace('（期間外）', ''), row.mahjong_mode, row.game_type].filter(Boolean);
+            const table = [...(activityMatches.get(row.match_id) || [])].sort((a, b) => a.rank - b.rank);
+
+            const facts = [activityFact('和了', perHand(row.win_count)), activityFact('放銃', perHand(row.deal_in_count))];
+            if (hands) facts.push(activityFact('局数', `${hands}局`));
+            if (row.betting_amount != null) {
+                const amount = Number(row.betting_amount);
+                facts.push(activityFact(row.betting_payment_method === 'チップ' ? 'チップ収支' : 'マネー収支', `<span class="${activityTone(amount)}">${mjSigned(amount)}</span>`));
+            }
+
+            return `<article class="act-match">
+                <header class="act-match-head">
+                    <time>${activityTime(time)}</time>
+                    <span class="act-chip is-cup">${mjEsc((row.tournament_type || '麻雀').replace('麻雀大会', ''))}</span>
+                    ${chips.map(c => `<span class="act-chip">${mjEsc(c)}</span>`).join('')}
+                </header>
+                <div class="act-match-body ${table.length > 1 ? '' : 'is-single'}">
+                    <div class="act-mine">
+                        <div class="act-place place-${rank}"><b>${rank}</b>着</div>
+                        <div>
+                            <div class="act-points ${activityTone(points ?? score)}">${points == null ? mjScore(score) : mjSigned(points)}<small>${points == null ? 'スコア' : '得点'}</small></div>
+                            ${points == null ? '' : `<div class="act-points-sub">スコア ${mjScore(score)} ／ 最終 ${Number(row.raw_points).toLocaleString()}点</div>`}
+                        </div>
+                        <dl class="act-facts">${facts.join('')}</dl>
+                    </div>
+                    ${table.length > 1 ? `<ol class="act-table">${table.map(activityPlayerHtml).join('')}</ol>` : ''}
+                </div>
+            </article>`;
+        }
+
+        /** 対局の結果表の1人分 */
+        function activityPlayerHtml(r) {
+            const profile = allProfiles.find(p => p.discord_user_id === r.discord_user_id);
+            const isMe = r.discord_user_id === targetId;
+            const name = mjEsc(profile?.account_name || r.account_name || '不明');
+            const points = mahjongPoints(r);
+            const score = Number(r.final_score || 0);
+            return `<li class="${isMe ? 'is-me' : ''}">
+                <span class="act-rank place-${Number(r.rank)}">${Number(r.rank)}</span>
+                <img src="${mjEsc(profile?.avatar_url || ACTIVITY_AVATAR)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${ACTIVITY_AVATAR}'">
+                <span class="act-who">${profile && !isMe ? `<a href="index.html?user=${encodeURIComponent(r.discord_user_id)}">${name}</a>` : `<b>${name}</b>`}${r.team_name ? `<small>${mjEsc(r.team_name)}</small>` : ''}</span>
+                <span class="act-score"><b class="${activityTone(points ?? score)}">${points == null ? mjScore(score) : mjSigned(points)}</b>${points == null ? '' : `<small>${Number(r.raw_points).toLocaleString()}点 ／ ${mjScore(score)}</small>`}</span>
+            </li>`;
+        }
+
+        /** 第一回は対局ごとの記録がなく、通算だけが残っている */
+        function activityLegacyHtml({ row }) {
+            const score = Number(row.score_total || 0);
+            const places = [row.rank1_count, row.rank2_count, row.rank3_count, row.rank4_count];
+            return `<article class="act-match">
+                <header class="act-match-head"><time>大会の通算成績</time><span class="act-chip is-cup">第一回</span></header>
+                <div class="act-match-body is-single"><div class="act-mine">
+                    <div class="act-place"><b>${Number(row.matches_played || 0)}</b>試合</div>
+                    <div><div class="act-points ${activityTone(score)}">${mjScore(score)}<small>合計スコア</small></div><div class="act-points-sub">最大スコア ${mjScore(Number(row.score_max || 0))}</div></div>
+                    <dl class="act-facts">${places.map((n, i) => activityFact(`${i + 1}着`, `${Number(n || 0)}回`)).join('')}</dl>
+                </div></div>
+            </article>`;
+        }
+
+        function activityLogHtml({ log, details, time }) {
+            const type = log.action_type;
+            const [icon, label] = ACTIVITY_TYPES[type] || ['📝', type];
+            const amount = Number(log.amount || 0);
+            const badge = log.badge_id ? activityBadges.get(log.badge_id) : null;
+            const badgeName = `「${mjEsc(details.badge_name || badge?.name || 'バッジ')}」`;
+
+            // 相手の名前と画像は、いつも最新のプロフィールから出す
+            const otherId = log.target_user_id ? String(log.target_user_id) : '';
+            const other = otherId ? allProfiles.find(p => p.discord_user_id === otherId) : null;
+            const otherHtml = other
+                ? `<img src="${mjEsc(other.avatar_url || ACTIVITY_AVATAR)}" alt=""><b>${mjEsc(other.account_name || '誰か')}</b>`
+                : otherId ? `ID: ${mjEsc(otherId)}` : '';
+
+            let text = '';
+            if (type === 'transfer_send') text = `${otherHtml} へ送金`;
+            else if (type === 'transfer_receive') text = `${otherHtml} から受け取り`;
+            else if (type === 'badge_transfer') text = `${badgeName}を ${otherHtml} へ譲渡`;
+            else if (type === 'badge_receive') text = `${badgeName}を ${otherHtml} から受取`;
+            else if (type === 'badge_sell') text = `${badgeName}を売却`;
+            else if (type === 'badge_purchase') text = `${badgeName}を購入`;
+            else if (type === 'royalty_receive') text = `${badgeName}の売買還元${otherHtml ? `（${otherHtml}）` : ''}`;
+            else if (type === 'omikuji' || type === 'omikuji_chip') {
+                const rewards = [[details.ticket_reward, '🎫 祈願符'], [details.mangan_ticket_reward, '🧧 満願符']].filter(([n]) => n);
+                text = `運勢 <b>${mjEsc(details.rank || '不明')}</b>${rewards.map(([n, name]) => ` ${name} +${Number(n)}枚`).join('')}`;
+            } else if (type === 'gacha_draw') {
+                const resultType = details.result_type || details.type;
+                const mark = badge ? '' : resultType === 'exchange_ticket' ? '🎫 ' : resultType === 'stone' ? '💠 ' : '🎁 ';
+                text = `${mark}${mjEsc(badge?.name || details.result_name || details.name || 'アイテム')} を獲得`;
+            }
+
+            let amountHtml = '';
+            if (type === 'gacha_draw' && log.amount === 0) amountHtml = '🎫 -1'; // マネー0のガチャは祈願符を使っている
+            else if (log.amount != null && !(details.ticket_reward && amount === 0)) amountHtml = `${type === 'omikuji_chip' ? '🪙' : '💵'} ${mjSigned(amount)}`;
+
+            return `<article class="act-item">
+                <span class="act-icon">${badge ? `<img src="${mjEsc(badge.image_url)}" alt="">` : icon}</span>
+                <div><div class="act-meta">${mjEsc(label)} ・ ${activityTime(time)}</div><div class="act-text">${text}</div></div>
+                <span class="act-amount ${activityTone(amount)}">${amountHtml}</span>
+            </article>`;
+        }
+
+        function renderActivityPagination(page, totalPages) {
+            const area = document.getElementById('activity-pagination-area');
+            area.style.display = totalPages > 1 ? 'block' : 'none';
+            if (totalPages <= 1) return;
+            const count = window.innerWidth < 576 ? 3 : 7;
+            const start = Math.max(1, Math.min(page - Math.floor(count / 2), totalPages - count + 1));
+            const end = Math.min(totalPages, start + count - 1);
+            const link = (to, label, name, state = '') => `<li class="page-item ${state}"><a class="page-link" href="javascript:void(0)" aria-label="${name}" onclick="showActivityPage(${to}, true)">${label}</a></li>`;
+            let html = link(1, '«', '最初のページ', page === 1 ? 'disabled' : '') + link(page - 1, '‹', '前のページ', page === 1 ? 'disabled' : '');
+            for (let i = start; i <= end; i++) html += link(i, i, `${i}ページ`, i === page ? 'active' : '');
+            html += link(page + 1, '›', '次のページ', page === totalPages ? 'disabled' : '') + link(totalPages, '»', '最後のページ', page === totalPages ? 'disabled' : '');
+            document.getElementById('activity-pagination').innerHTML = html;
         }

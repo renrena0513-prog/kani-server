@@ -87,5 +87,5 @@ function renderPokerStats() {
     document.getElementById('poker-stat-pos-rate').textContent = `${posRate.toFixed(1)}%`;
 
     const totalEl = document.getElementById('poker-stat-total');
-    totalEl.style.color = total >= 0 ? '#1e7e34' : '#b31d1d';
+    totalEl.className = total >= 0 ? 'is-plus' : 'is-minus';
 }
