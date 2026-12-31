@@ -132,26 +132,6 @@
             if (modal) modal.classList.remove('active');
         }
 
-        function renderExchangeTickets(tickets) {
-            const container = document.getElementById('exchange-tickets-list');
-            if (!container) return;
-
-            const entries = Object.entries(tickets || {}).filter(([, count]) => (count || 0) > 0);
-            if (entries.length === 0) {
-                container.innerHTML = '';
-                return;
-            }
-
-            container.innerHTML = entries.map(([rarity, count]) => `
-                <div class="col-6 mb-2">
-                    <div class="card shadow-sm border-0 ${getRarityClass(rarity)} p-2 text-center" style="border-radius: 10px;">
-                        <div class="small fw-bold opacity-75">${rarity}引換券</div>
-                        <div class="fw-bold">${count}枚</div>
-                    </div>
-                </div>
-            `).join('');
-        }
-
         /**
          * 装備中バッジにミュータントエフェクトを適用
          */
@@ -190,7 +170,7 @@
             // ユーザー情報の取得（バッジ情報・マネー・チーム情報を含む）
             const { data: profile } = await supabaseClient
                 .from('profiles')
-                .select('account_name, avatar_url, coins, total_assets, gacha_tickets, exchange_tickets, tip, equipped_badge_id, equipped_badge_id_right, team_id, badges!equipped_badge_id(image_url, name), badges_right:badges!equipped_badge_id_right(image_url, name), teams!team_id(team_name, logo_badge:badges!logo_badge_id(image_url))')
+                .select('account_name, avatar_url, coins, total_assets, gacha_tickets, tip, equipped_badge_id, equipped_badge_id_right, team_id, badges!equipped_badge_id(image_url, name), badges_right:badges!equipped_badge_id_right(image_url, name), teams!team_id(team_name, logo_badge:badges!logo_badge_id(image_url))')
                 .eq('discord_user_id', targetId)
                 .maybeSingle();
 
@@ -340,7 +320,7 @@
             const [{ data: profile, error }, { data: pokerProfile }] = await Promise.all([
                 supabaseClient
                     .from('profiles')
-                    .select('discord_user_id, account_name, avatar_url, coins, total_assets, gacha_tickets, exchange_tickets, tip, is_hidden, equipped_badge_id, equipped_badge_id_right, team_id, badges!equipped_badge_id(image_url, name), badges_right:badges!equipped_badge_id_right(image_url, name), teams!team_id(team_name, logo_badge:badges!logo_badge_id(image_url))')
+                    .select('discord_user_id, account_name, avatar_url, coins, total_assets, gacha_tickets, tip, is_hidden, equipped_badge_id, equipped_badge_id_right, team_id, badges!equipped_badge_id(image_url, name), badges_right:badges!equipped_badge_id_right(image_url, name), teams!team_id(team_name, logo_badge:badges!logo_badge_id(image_url))')
                     .eq('discord_user_id', targetId)
                     .maybeSingle(),
                 supabaseClient

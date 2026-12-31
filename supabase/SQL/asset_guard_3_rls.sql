@@ -48,7 +48,6 @@ $$;
 
 -- ログの残らない旧送金関数は、画面から呼べないようにする（member_transfer に置き換え済み）
 revoke all on function public.transfer_coins(integer, text, text) from authenticated;
-revoke all on function public.transfer_exchange_tickets(text, text, text, integer) from authenticated;
 revoke all on function public.transfer_gacha_tickets(text, text, integer) from authenticated;
 revoke all on function public.transfer_mangan_tickets(text, text, integer) from authenticated;
 
@@ -81,7 +80,6 @@ begin
     if tg_op = 'INSERT' then
         if coalesce(new.coins, 0) <> 0 or coalesce(new.total_assets, 0) <> 0
            or coalesce(new.gacha_tickets, 0) <> 0 or new.mangan_tickets <> 0 or new.tip <> 0
-           or coalesce(new.exchange_tickets, '{}'::jsonb) <> '{}'::jsonb
            or coalesce(new.consecutive_omikuji_days, 0) <> 0 or new.consecutive_chip_omikuji_days <> 0
            or coalesce(new.is_hidden, false) or new.team_id is not null then
             raise exception '所持金などは直接設定できません' using errcode = '42501';

@@ -15,7 +15,7 @@ end $$;
 
 -- ===== 送金・譲渡（双方の活動ログも記録する） =====
 create or replace function public.member_transfer(
-    p_kind text, p_from_id text, p_to_id text, p_amount integer, p_rarity text default null
+    p_kind text, p_from_id text, p_to_id text, p_amount integer
 )
 returns jsonb
 language plpgsql
@@ -28,7 +28,7 @@ declare
     v_to_name text;
     v_item text;
 begin
-    v_result := private.transfer_asset(p_kind, p_from_id, p_to_id, p_amount, p_rarity);
+    v_result := private.transfer_asset(p_kind, p_from_id, p_to_id, p_amount);
     if not (v_result ->> 'ok')::boolean then
         return v_result;
     end if;
@@ -41,9 +41,7 @@ begin
             (p_from_id, 'transfer_send', -p_amount, p_to_id, jsonb_build_object('target_name', v_to_name)),
             (p_to_id, 'transfer_receive', p_amount, p_from_id, jsonb_build_object('sender_name', v_from_name));
     else
-        v_item := case p_kind when 'gacha_tickets' then '祈願符'
-                              when 'mangan_tickets' then '満願符'
-                              else p_rarity || '引換券' end || ' x' || p_amount;
+        v_item := case p_kind when 'gacha_tickets' then '祈願符' else '満願符' end || ' x' || p_amount;
         insert into public.activity_logs (user_id, action_type, target_user_id, details) values
             (p_from_id, 'badge_transfer', p_to_id, jsonb_build_object('target_name', v_to_name, 'badge_name', v_item)),
             (p_to_id, 'badge_receive', p_from_id, jsonb_build_object('sender_name', v_from_name, 'badge_name', v_item));
@@ -608,7 +606,7 @@ declare
     f text;
 begin
     foreach f in array array[
-        'member_transfer(text,text,text,integer,text)',
+        'member_transfer(text,text,text,integer)',
         'draw_omikuji(text,text)',
         'record_poker_match(text,text,integer,jsonb,text)',
         'record_poker_cash_game(jsonb,text)',

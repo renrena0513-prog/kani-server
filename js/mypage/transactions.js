@@ -50,8 +50,6 @@
                         executeBadgeTransfer(id, name);
                     }
                 }
-            } else if (currentSelectMode === 'ticket_transfer') {
-                executeTicketTransfer(id, name);
             } else if (currentSelectMode === 'gacha_ticket_transfer') {
                 executeGachaTicketTransfer(id, name);
             } else if (currentSelectMode === 'mangan_ticket_transfer') {
@@ -152,42 +150,6 @@
         }
 
         /**
-         * 引換券の譲渡実行
-         */
-        async function executeTicketTransfer(toUserId, toUserName) {
-            const amountStr = prompt(`「${currentTicketRarity}引換券」を何枚譲渡しますか？ (最大: ${currentTicketMax}枚)`, "1");
-            if (amountStr === null) return; // キャンセル
-            const amount = parseInt(amountStr);
-            if (isNaN(amount) || amount <= 0) return alert('有効な枚数を入力してください');
-            if (amount > currentTicketMax) return alert('所持数以上の枚数は譲渡できません');
-
-            toggleLoading(true);
-            try {
-                const { data, error } = await supabaseClient.rpc('member_transfer', {
-                    p_kind: 'exchange_tickets',
-                    p_from_id: targetId,
-                    p_to_id: toUserId,
-                    p_rarity: currentTicketRarity,
-                    p_amount: amount
-                });
-
-                if (error) throw error;
-                if (!data.ok) throw new Error(data.error);
-
-                alert(`${toUserName} さんに ${currentTicketRarity}引換券 を ${amount}枚 譲渡しました！`);
-
-                // UI更新
-                await openPossessionsModal();
-                await loadActivityLogs();
-            } catch (err) {
-                console.error('引換券譲渡エラー:', err);
-                alert('譲渡に失敗しました: ' + (err.message || '不明なエラー'));
-            } finally {
-                toggleLoading(false);
-            }
-        }
-
-        /**
          * 祈願符の譲渡実行
          */
         async function executeGachaTicketTransfer(toUserId, toUserName) {
@@ -264,7 +226,7 @@
         async function openPossessionsModal() {
             const { data: profile, error } = await supabaseClient
                 .from('profiles')
-                .select('gacha_tickets, mangan_tickets, exchange_tickets')
+                .select('gacha_tickets, mangan_tickets')
                 .eq('discord_user_id', targetId)
                 .maybeSingle();
 
@@ -315,46 +277,8 @@
                 document.getElementById('mangan-ticket-transfer-btn').remove();
             }
 
-            const listEl = document.getElementById('exchange-tickets-list');
-            const exchanges = profile?.exchange_tickets || {};
-
-            if (Object.keys(exchanges).length === 0) {
-                listEl.innerHTML = '<div class="col-12 text-center text-muted py-3">所持している引換券はありません</div>';
-            } else {
-                listEl.innerHTML = Object.entries(exchanges).map(([rarity, count]) => {
-                    if (count <= 0) return '';
-                    const rarityClass = getRarityClass(rarity);
-                    return `
-                        <div class="col-6 mb-3">
-                            <div class="card shadow-sm border-0 ${rarityClass} p-2 text-center position-relative" style="border-radius: 12px; border: 1px solid rgba(0,0,0,0.1) !important;">
-                                <div class="small fw-bold opacity-75 mb-1">${rarity}引換券</div>
-                                <div class="d-flex align-items-center justify-content-center gap-2 mb-2">
-                                    <span style="font-size: 1.2rem;">🎫</span>
-                                    <div class="fs-5 fw-bold">${count}枚</div>
-                                </div>
-                                ${!isViewMode ? `
-                                    <button class="btn btn-sm btn-outline-dark rounded-pill py-0 px-2" style="font-size: 0.65rem;" 
-                                        onclick="initTicketTransfer('${rarity}', ${count})">
-                                        🎁 譲渡
-                                    </button>
-                                ` : ''}
-                            </div>
-                        </div>
-                    `;
-                }).join('');
-            }
-
             const modal = new bootstrap.Modal(document.getElementById('possessionsModal'));
             modal.show();
         }
 
-        let currentTicketRarity = '';
         let currentTicketMax = 0;
-        function initTicketTransfer(rarity, count) {
-            currentTicketRarity = rarity;
-            currentTicketMax = count;
-            // 所持品モーダルを閉じる
-            const modalEl = document.getElementById('possessionsModal');
-            bootstrap.Modal.getInstance(modalEl)?.hide();
-            openUserSelectModal('ticket_transfer');
-        }

@@ -1054,7 +1054,7 @@ function renderUsers() {
             <td data-label="最終更新" title="${user.updated_at ? new Date(user.updated_at).toLocaleString('ja-JP') : ''}">${formatUserUpdatedAt(user.updated_at)}</td>
             <td>
                 <div class="user-actions">
-                    <button type="button" class="btn btn-sm btn-outline-primary" data-action="coins">マネー</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-action="coins">マネー・チップ</button>
                     <button type="button" class="btn btn-sm btn-outline-primary" data-action="items">アイテム</button>
                     <div class="dropdown">
                         <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"
@@ -1080,7 +1080,7 @@ function renderUsers() {
                 prompt('IDをコピーしてください', id);
             }
         });
-        on('[data-action="coins"]', () => openCoinModal(id, user.name, user.coins || 0));
+        on('[data-action="coins"]', () => openCoinModal(id, user.name));
         on('[data-action="items"]', () => openItemsModal(id, user.name));
         on('[data-action="impersonate"]', () => impersonateUser(id, user.name, user.avatar_url || ''));
         on('[data-action="hidden"]', () => toggleUserHidden(id, user.name, !!user.is_hidden));
@@ -1114,39 +1114,14 @@ async function toggleUserHidden(userId, userName, isHidden) {
 async function openItemsModal(userId, userName) {
     document.getElementById('items-edit-user-id').value = userId;
     document.getElementById('items-edit-user-name').textContent = userName;
-    const listEl = document.getElementById('items-exchange-list');
-    listEl.innerHTML = '<div class="text-muted small">読み込み中...</div>';
 
     try {
-        const [{ data: profile, error: pError }, { data: thresholds, error: tError }] = await Promise.all([
-            supabaseClient.from('profiles').select('gacha_tickets, mangan_tickets, exchange_tickets').eq('discord_user_id', userId).maybeSingle(),
-            supabaseClient.from('rarity_thresholds').select('rarity_name, threshold_value').order('threshold_value', { ascending: true })
-        ]);
-        if (pError) throw pError;
-        if (tError) throw tError;
+        const { data: profile, error } = await supabaseClient.from('profiles')
+            .select('gacha_tickets, mangan_tickets').eq('discord_user_id', userId).maybeSingle();
+        if (error) throw error;
 
-        const gacha = profile?.gacha_tickets || 0;
-        const mangan = profile?.mangan_tickets || 0;
-        const exchanges = profile?.exchange_tickets || {};
-
-        document.getElementById('items-gacha').value = gacha;
-        document.getElementById('items-mangan').value = mangan;
-
-        const ordered = (thresholds || []).map(t => t.rarity_name).filter(Boolean);
-        const extras = Object.keys(exchanges || {}).filter(k => !ordered.includes(k)).sort((a, b) => a.localeCompare(b, 'ja'));
-        const allKeys = ordered.concat(extras);
-
-        if (allKeys.length === 0) {
-            listEl.innerHTML = '<div class="text-muted small">引換券がありません</div>';
-        } else {
-            listEl.innerHTML = allKeys.map(r => `
-                <div class="d-flex align-items-center justify-content-between">
-                    <div class="small fw-bold">${escapeHtml(r)}</div>
-                    <input type="number" class="form-control form-control-sm exchange-input" style="width: 90px;"
-                        data-rarity="${escapeHtml(r)}" value="${(exchanges[r] || 0)}" min="0">
-                </div>
-            `).join('');
-        }
+        document.getElementById('items-gacha').value = profile?.gacha_tickets || 0;
+        document.getElementById('items-mangan').value = profile?.mangan_tickets || 0;
 
         new bootstrap.Modal(document.getElementById('itemsModal')).show();
     } catch (err) {
@@ -1159,19 +1134,12 @@ async function saveUserItems() {
     const userId = document.getElementById('items-edit-user-id').value;
     const gacha = parseInt(document.getElementById('items-gacha').value) || 0;
     const mangan = parseInt(document.getElementById('items-mangan').value) || 0;
-    const exchange = {};
-    document.querySelectorAll('#items-exchange-list .exchange-input').forEach(input => {
-        const rarity = input.dataset.rarity;
-        const val = parseInt(input.value) || 0;
-        exchange[rarity] = val;
-    });
 
     toggleLoading(true);
     try {
         const { error } = await supabaseClient.from('profiles').update({
             gacha_tickets: gacha,
-            mangan_tickets: mangan,
-            exchange_tickets: exchange
+            mangan_tickets: mangan
         }).eq('discord_user_id', userId);
         if (error) throw error;
         bootstrap.Modal.getInstance(document.getElementById('itemsModal'))?.hide();
@@ -1195,51 +1163,86 @@ function escapeHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
-function openCoinModal(userId, userName, currentCoins) {
-    document.getElementById('coin-edit-user-id').value = userId;
-    document.getElementById('coin-edit-user-name').textContent = userName;
-    document.getElementById('coin-amount').value = currentCoins;
-    new bootstrap.Modal(document.getElementById('coinModal')).show();
+let coinEditOriginal = null;
+
+async function openCoinModal(userId, userName) {
+    try {
+        const { data, error } = await supabaseClient.from('profiles')
+            .select('coins, total_assets, tip').eq('discord_user_id', userId).single();
+        if (error) throw error;
+
+        coinEditOriginal = data;
+        document.getElementById('coin-edit-user-id').value = userId;
+        document.getElementById('coin-edit-user-name').textContent = userName;
+        document.getElementById('coin-amount').value = data.coins || 0;
+        document.getElementById('tip-amount').value = data.tip || 0;
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('coinModal')).show();
+    } catch (err) {
+        console.error('所持金取得エラー:', err);
+        alert('所持金の取得に失敗しました: ' + err.message);
+    }
 }
 
 async function saveUserCoins() {
     const userId = document.getElementById('coin-edit-user-id').value;
-    const newAmount = parseInt(document.getElementById('coin-amount').value) || 0;
+    const original = coinEditOriginal;
+    const coins = document.getElementById('coin-amount').valueAsNumber;
+    const tip = document.getElementById('tip-amount').valueAsNumber;
+    if (!Number.isInteger(coins) || !Number.isInteger(tip) || tip < 0) {
+        alert('マネーは整数、チップは0以上の整数で入力してください');
+        return;
+    }
+
+    const coinDiff = coins - (original.coins || 0);
+    const tipDiff = tip - (original.tip || 0);
+    const modal = bootstrap.Modal.getInstance(document.getElementById('coinModal'));
+    if (coinDiff === 0 && tipDiff === 0) {
+        modal?.hide();
+        return;
+    }
 
     toggleLoading(true);
     try {
-        // 現在の値を取得
-        const { data: profile, error: fetchError } = await supabaseClient
-            .from('profiles')
-            .select('coins, total_assets')
-            .eq('discord_user_id', userId)
-            .single();
+        const changes = {};
+        if (coinDiff !== 0) {
+            changes.coins = coins;
+            changes.total_assets = (original.total_assets || 0) + coinDiff;
+        }
+        if (tipDiff !== 0) changes.tip = tip;
 
-        if (fetchError) throw fetchError;
-
-        const currentCoins = profile.coins || 0;
-        const currentAssets = profile.total_assets || 0;
-        const difference = newAmount - currentCoins;
-
-        // coins と total_assets を更新
-        const { error } = await supabaseClient.from('profiles').update({
-            coins: newAmount,
-            total_assets: currentAssets + difference
-        }).eq('discord_user_id', userId);
+        // 編集中に送金などで変わっていたら上書きしない
+        let query = supabaseClient.from('profiles').update(changes).eq('discord_user_id', userId);
+        for (const key of Object.keys(changes)) {
+            query = original[key] === null ? query.is(key, null) : query.eq(key, original[key]);
+        }
+        const { data: updated, error } = await query.select('discord_user_id');
         if (error) throw error;
+        if (updated.length === 0) {
+            throw new Error('編集中に所持金が変わったため、保存しませんでした。開き直してからもう一度変更してください');
+        }
 
-        // 内部用活動ログを記録
-        await logActivity(userId, 'admin_edit', {
-            amount: difference,
-            isInternal: true,
-            details: { context: 'admin_coin_adjustment', new_balance: newAmount }
-        });
+        // 内部用活動ログを記録（amount はマネーの増減として集計されるため、チップの増減は details に入れる）
+        if (coinDiff !== 0) {
+            await logActivity(userId, 'admin_edit', {
+                amount: coinDiff,
+                isInternal: true,
+                details: { context: 'admin_coin_adjustment', new_balance: coins }
+            });
+        }
+        if (tipDiff !== 0) {
+            await logActivity(userId, 'admin_edit', {
+                isInternal: true,
+                details: { context: 'admin_tip_adjustment', tip_difference: tipDiff, new_tip: tip }
+            });
+        }
 
-        alert(`マネーを更新しました（差額: ${difference >= 0 ? '+' : ''}${difference}）`);
-        bootstrap.Modal.getInstance(document.getElementById('coinModal'))?.hide();
+        const signed = n => (n > 0 ? '+' : '') + n.toLocaleString();
+        const summary = [coinDiff !== 0 && `マネー ${signed(coinDiff)}`, tipDiff !== 0 && `チップ ${signed(tipDiff)}`];
+        alert(`更新しました（${summary.filter(Boolean).join('、')}）`);
+        modal?.hide();
         fetchUsers();
     } catch (err) {
-        console.error('マネー更新エラー:', err);
+        console.error('所持金更新エラー:', err);
         alert('エラー: ' + err.message);
     } finally {
         toggleLoading(false);
@@ -3110,6 +3113,7 @@ async function fetchActivityLogs(page = 1) {
             if (details?.method) detailParts.push(`方法: ${details.method}`);
             if (details?.buyer) detailParts.push(`購入者: ${details.buyer}`);
             if (details?.is_mutant === true) detailParts.push('変異: あり');
+            if (details?.tip_difference) detailParts.push(`チップ: ${details.tip_difference > 0 ? '+' : ''}${details.tip_difference.toLocaleString()}`);
             if (details?.badge_uuid) detailParts.push(`UUID: ${details.badge_uuid}`);
             if (log.action_type === 'gacha_draw') {
                 const badgeIds = Array.isArray(details?.result_badge_ids) ? details.result_badge_ids : [];

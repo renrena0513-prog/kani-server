@@ -51,7 +51,7 @@ $$;
 -- ===== 送金・譲渡 =====
 -- 元の関数は送り主を確認せず、マイナスの金額で相手から吸い上げることもできた。
 create or replace function private.transfer_asset(
-    p_kind text, p_from_id text, p_to_id text, p_amount integer, p_rarity text default null
+    p_kind text, p_from_id text, p_to_id text, p_amount integer
 )
 returns jsonb
 language plpgsql
@@ -59,7 +59,6 @@ set search_path = ''
 as $$
 declare
     v_from public.profiles%rowtype;
-    v_left integer;
 begin
     if not private.can_act_as(p_from_id) then
         return jsonb_build_object('ok', false, 'error', '本人以外は操作できません');
@@ -103,19 +102,6 @@ begin
         update public.profiles set mangan_tickets = mangan_tickets - p_amount where discord_user_id = p_from_id;
         update public.profiles set mangan_tickets = mangan_tickets + p_amount where discord_user_id = p_to_id;
 
-    elsif p_kind = 'exchange_tickets' then
-        v_left := coalesce((v_from.exchange_tickets ->> p_rarity)::integer, 0) - p_amount;
-        if p_rarity is null or v_left < 0 then
-            return jsonb_build_object('ok', false, 'error', '引換券が不足しています');
-        end if;
-        update public.profiles
-           set exchange_tickets = case when v_left = 0 then exchange_tickets - p_rarity
-                                       else exchange_tickets || jsonb_build_object(p_rarity, v_left) end
-         where discord_user_id = p_from_id;
-        update public.profiles
-           set exchange_tickets = coalesce(exchange_tickets, '{}'::jsonb) || jsonb_build_object(
-                   p_rarity, coalesce((exchange_tickets ->> p_rarity)::integer, 0) + p_amount)
-         where discord_user_id = p_to_id;
     else
         return jsonb_build_object('ok', false, 'error', '種類が不正です');
     end if;
@@ -127,10 +113,6 @@ $$;
 create or replace function public.transfer_coins(p_amount integer, p_from_id text, p_to_id text)
 returns jsonb language sql security definer set search_path = ''
 as $$ select private.transfer_asset('coins', p_from_id, p_to_id, p_amount); $$;
-
-create or replace function public.transfer_exchange_tickets(p_from_id text, p_to_id text, p_rarity text, p_amount integer)
-returns jsonb language sql security definer set search_path = ''
-as $$ select private.transfer_asset('exchange_tickets', p_from_id, p_to_id, p_amount, p_rarity); $$;
 
 create or replace function public.transfer_gacha_tickets(p_from_id text, p_to_id text, p_amount integer)
 returns jsonb language sql security definer set search_path = ''
@@ -151,7 +133,6 @@ begin
     foreach f in array array[
         'draw_gacha_v2(text,text,text,integer)',
         'purchase_badge_v2(text,text)',
-        'purchase_badge_with_ticket(text,uuid,text)',
         'sell_badge_v2(text,uuid)',
         'poker_bet_place(text,uuid,text,jsonb,integer)',
         'poker_bet_cancel_own(text,uuid)',
@@ -186,18 +167,6 @@ begin
     end if;
     perform 1 from public.profiles where discord_user_id = p_user_id for update;
     return private.purchase_badge_v2(p_user_id, p_badge_id);
-end;
-$$;
-
-create or replace function public.purchase_badge_with_ticket(p_user_id text, p_badge_id uuid, p_ticket_rarity text)
-returns jsonb language plpgsql security definer set search_path = public, pg_temp
-as $$
-begin
-    if not private.can_act_as(p_user_id) then
-        return jsonb_build_object('ok', false, 'error', '本人以外は操作できません');
-    end if;
-    perform 1 from public.profiles where discord_user_id = p_user_id for update;
-    return private.purchase_badge_with_ticket(p_user_id, p_badge_id, p_ticket_rarity);
 end;
 $$;
 
