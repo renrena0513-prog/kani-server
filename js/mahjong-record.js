@@ -1613,6 +1613,14 @@ async function submitScores() {
         }
     }
 
+    // 半荘戦で8局以下は、東風戦との選び間違いや局数の入力ミスの可能性が高いので確認する
+    if (gameType === '半荘戦' && hands <= 8) {
+        if (!confirm(`【注意】半荘戦なのに局数が${hands}局になっています。\nゲームタイプ（東風戦・半荘戦）と局数が正しいか確認してください。\n\nこのまま送信しますか？`)) {
+            resetSubmitBtn();
+            return;
+        }
+    }
+
     // Step 2: final_score（スコア）計算
     // 得点 = 持ち点差分（ウマ・オカなし）。raw_points と mahjong_mode から常に算出できるため保存不要。
     // スコア(final_score) = 得点 + ウマ + オカ（チーム戦・個人戦共通）。DBにはスコア単位（例:71.2）で保存する
