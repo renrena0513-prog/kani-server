@@ -19,6 +19,7 @@ const BET_TYPES = {
     wide: { label: 'ワイド', count: 2, desc: '3位以内に入る2チームを当てます。順位は問いません。配当は残りの1チームによって変わるため、オッズは幅で表示します。' },
     trio: { label: '3連複', count: 3, desc: '1位から3位の3チームを当てます。順位は問いません。' },
     trifecta: { label: '3連単', count: 3, ordered: true, desc: '1位から3位を順位通りに当てます。' },
+    finals: { label: '決勝卓進出', count: 4, desc: '決勝卓に進む上位4チームを当てる4連複です。順位は問いません。' },
 };
 
 const state = {
@@ -29,8 +30,8 @@ const state = {
     firstOdds: {}, // 単勝・複勝 → まだ購入のないチームを1口買ったときの予想オッズ [最低, 最高]
     unboughtOdds: {}, // 組み合わせの券種 → Map(まだ購入のない買い目のキー → 1口買ったときの予想オッズ)
     preview: { key: '', odds: null, requestNo: 0 }, // 選択中の買い目を購入した直後の予想オッズ
-    sim: { picks: ['', '', ''], result: null, error: '', requestNo: 0 }, // 収支の試算
-    myBets: [], type: 'win', picks: ['', '', ''], box: false, boxTeams: [], buying: false, wasOpen: false,
+    sim: { picks: ['', '', '', ''], result: null, error: '', requestNo: 0 }, // 収支の試算
+    myBets: [], type: 'win', picks: ['', '', '', ''], box: false, boxTeams: [], buying: false, wasOpen: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -365,7 +366,7 @@ function renderResult() {
     $('result-panel').hidden = event.status !== 'settled';
     if (event.status !== 'settled') return;
     const ranks = event.result_order.map((id, i) =>
-        `<div class="odds-row">${tileHtml('一二三'[i], 'red')}${logoHtml(id)}<span class="odds-name">${esc(teamName(id))}</span></div>`).join('');
+        `<div class="odds-row">${tileHtml('一二三四'[i], 'red')}${logoHtml(id)}<span class="odds-name">${esc(teamName(id))}</span></div>`).join('');
     const rows = event.result_odds.map(o => `<tr>
         <td>${BET_TYPES[o.bet_type].label}</td>
         <td>${o.special ? '的中者なし（全員に返還）' : esc(selectionLabel(o.bet_type, o.selection))}</td>
@@ -376,7 +377,7 @@ function renderResult() {
 
 function renderTypeTabs() {
     $('type-tabs').innerHTML = Object.entries(BET_TYPES).map(([key, t]) =>
-        `<button type="button" class="type-tab" data-type="${key}" aria-pressed="${key === state.type}">${t.label}</button>`).join('');
+        `<button type="button" class="type-tab" data-type="${key}" aria-pressed="${key === state.type}">${t.label.replace('進出', '<wbr>進出')}</button>`).join('');
     $('type-desc').textContent = BET_TYPES[state.type].desc;
 }
 
@@ -428,7 +429,7 @@ function renderPicker() {
     picker.style.display = picker.hidden ? 'none' : '';
     if (picker.hidden) return;
     document.querySelectorAll('[data-mode]').forEach(el => el.setAttribute('aria-pressed', String((el.dataset.mode === 'box') === box)));
-    picker.classList.toggle('two', count === 2 && !box);
+    picker.classList.toggle('two', count % 2 === 0 && !box);
     picker.classList.toggle('box', box);
     if (box) {
         picker.querySelectorAll('.team-select').forEach(el => bootstrap.Dropdown.getInstance(el)?.dispose());
@@ -449,7 +450,7 @@ function renderPicker() {
 function renderSimPicker() {
     // 対象から外れたチームは選択を消す
     state.sim.picks = state.sim.picks.map(id => (state.event.team_ids.includes(id) ? id : ''));
-    fillTeamPicker($('sim-picker'), 'sim', ['1位', '2位', '3位'], state.sim.picks);
+    fillTeamPicker($('sim-picker'), 'sim', ['1位', '2位', '3位', '4位'], state.sim.picks);
 }
 
 /** 選んだ順位での払い戻しをサーバーに問い合わせる（精算と同じ計算。続けて呼ばれたら最後の結果だけを使う） */
@@ -482,7 +483,7 @@ function renderSimResult() {
         return;
     }
     if (error || !result) {
-        box.innerHTML = `<p class="muted mb-0">${esc(error || (picks.every(Boolean) ? '計算中...' : '1位から3位のチームを選んでください。'))}</p>`;
+        box.innerHTML = `<p class="muted mb-0">${esc(error || (picks.every(Boolean) ? '計算中...' : '1位から4位のチームを選んでください。'))}</p>`;
         return;
     }
     const spent = result.reduce((s, b) => s + b.units * UNIT_PRICE, 0);
@@ -680,7 +681,7 @@ async function buy() {
         if (result) {
             showNotice(`${label}購入しました。`, 'success');
             celebrate(60);
-            state.picks = ['', '', ''];
+            state.picks = ['', '', '', ''];
             state.boxTeams = [];
             $('buy-units').value = 1;
         }
@@ -776,7 +777,7 @@ async function renderAdmin() {
             <button type="button" class="btn btn-success" data-admin="teams">対象チームを更新</button>
             <p class="muted mt-3">結果は締切のあとに確定できます。</p>`
         : `<div class="fw-bold mb-2">リーグ戦の最終順位</div>
-            <div class="picker">${[1, 2, 3].map(n => `<div><label for="result-${n}">${n}位</label><select class="form-select" id="result-${n}">${options}</select></div>`).join('')}</div>
+            <div class="picker two">${[1, 2, 3, 4].map(n => `<div><label for="result-${n}">${n}位</label><select class="form-select" id="result-${n}">${options}</select></div>`).join('')}</div>
             <button type="button" class="btn btn-success" data-admin="settle">結果を確定して払い戻す</button>`)
         + ` <button type="button" class="btn btn-outline-danger" data-admin="cancel">中止して全額返金</button>
             <div class="mt-4 fw-bold">全員の購入状況</div><div id="admin-bets" class="table-responsive"></div>`;
@@ -815,8 +816,8 @@ async function handleAdmin(action) {
     } else if (action === 'teams') {
         result = await callRpc('mahjong_bet_update_teams', { p_event_id: state.event.id, p_team_ids: checkedTeamIds() });
     } else if (action === 'settle') {
-        const order = [1, 2, 3].map(n => $(`result-${n}`).value);
-        if (order.some(v => !v) || new Set(order).size !== 3) return showNotice('1位〜3位に別々のチームを選んでください', 'warning');
+        const order = [1, 2, 3, 4].map(n => $(`result-${n}`).value);
+        if (order.some(v => !v) || new Set(order).size !== 4) return showNotice('1位〜4位に別々のチームを選んでください', 'warning');
         if (!confirm(`次の結果で確定し、払い戻しますか？\n${order.map((id, i) => `${i + 1}位: ${teamName(id)}`).join('\n')}\n\n確定後の変更はできません。`)) return;
         result = await callRpc('mahjong_bet_settle', { p_event_id: state.event.id, p_result_order: order });
     } else if (action === 'cancel') {
@@ -838,7 +839,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const type = e.target.closest('[data-type]')?.dataset.type;
         if (!type) return;
         state.type = type;
-        state.picks = ['', '', '']; // ボックスで選んだチームは、券種を変えても残す
+        state.picks = ['', '', '', '']; // ボックスで選んだチームは、券種を変えても残す
         renderTypeTabs();
         renderPicker();
         renderOdds();
@@ -869,7 +870,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const key = e.target.closest('[data-key]')?.dataset.key;
         if (!key) return;
         const ids = key.split(',');
-        state.picks = [0, 1, 2].map(i => ids[i] || '');
+        state.picks = [0, 1, 2, 3].map(i => ids[i] || '');
         state.box = false; // 一覧から選んだら、その1点を買う画面に戻す
         renderPicker();
         renderOdds();

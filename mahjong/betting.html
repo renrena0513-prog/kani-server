@@ -137,9 +137,9 @@
         .status-line.open { color: var(--gold-light); font-size: 1.1rem; text-shadow: 0 0 14px rgba(255, 210, 100, .9); }
 
         /* ===== 券種（牌の形） ===== */
-        .type-tabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; margin-bottom: 20px; }
+        .type-tabs { display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px; margin-bottom: 20px; }
         .type-tab {
-            border: 0; border-radius: 9px; padding: 14px 2px; font-family: var(--font-title); font-weight: 700; font-size: 1rem; color: #1c2b4a;
+            border: 0; border-radius: 9px; padding: 14px 2px; font-family: var(--font-title); font-weight: 700; font-size: 1rem; word-break: keep-all; color: #1c2b4a;
             background: linear-gradient(160deg, #fff, var(--ivory) 55%, #e6dcbd);
             box-shadow: 0 3px 0 #d8cba2, 0 8px 0 #12734a, 0 11px 12px rgba(0, 0, 0, .5); transition: transform .15s;
         }
@@ -349,8 +349,8 @@
 
             <section class="panel" id="sim-panel">
                 <h2>収支を試算する</h2>
-                <p class="muted">1位から3位を仮に決めると、自分の購入分でいくら勝つか、いくら損するかが分かります。的中者がいない券種は「返金」として、1口800マネーで計算します。</p>
-                <div class="picker" id="sim-picker"></div>
+                <p class="muted">1位から4位を仮に決めると、自分の購入分でいくら勝つか、いくら損するかが分かります。的中者がいない券種は「返金」として、1口800マネーで計算します。</p>
+                <div class="picker two" id="sim-picker"></div>
                 <div id="sim-result" aria-live="polite"></div>
                 <p class="muted mt-2 mb-0">今のオッズでの計算です。締切までに購入が増えると、金額は変わります。</p>
             </section>
@@ -360,6 +360,7 @@
             <h2>ルール</h2>
             <ul class="rules">
                 <li>リーグ戦の最終順位を予想します。1口1,000マネーです。</li>
+                <li>決勝卓進出は、リーグ戦の上位4チームの組み合わせを当てる4連複です。</li>
                 <li>ボックスは、選んだチームの全部の組み合わせを同じ口数ずつまとめて買う方法です。組み合わせの数だけマネーがかかります。</li>
                 <li>オッズは購入があるたびに変わり、締切の時点で確定します。</li>
                 <li>配当は0.1倍単位で切り捨て、的中した場合の最低は1.1倍です。</li>

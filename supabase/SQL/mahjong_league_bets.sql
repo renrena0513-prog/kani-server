@@ -26,7 +26,7 @@ create table if not exists public.mahjong_bet_events (
     team_ids      uuid[]      not null,           -- 予想の対象チーム（同名チームがあるのでIDで持つ）
     closes_at     timestamptz not null,           -- この時刻になったら購入できない
     payout_pct    integer     not null default 80 check (payout_pct between 1 and 100),
-    result_order  uuid[],                         -- 確定結果 [1位, 2位, 3位]
+    result_order  uuid[],                         -- 確定結果 [1位, 2位, 3位, 4位]
     result_odds   jsonb,                          -- 確定配当 [{ bet_type, selection, odds, special }]（全員が読めるので口数は入れない）
     created_by    text        not null,
     created_at    timestamptz not null default now(),
@@ -44,7 +44,7 @@ create table if not exists public.mahjong_bets (
     event_id         uuid        not null references public.mahjong_bet_events(id),
     discord_user_id  text        not null,
     bet_type         text        not null,
-    selection        uuid[]      not null,        -- 着順を問わない quinella / wide / trio はID順にそろえて保存
+    selection        uuid[]      not null,        -- 着順を問わない quinella / wide / trio / finals はID順にそろえて保存
     units            integer     not null check (units > 0),
     amount           integer     not null check (amount = units * 1000),
     payout           integer,                     -- null = 未確定、外れは0
@@ -52,7 +52,7 @@ create table if not exists public.mahjong_bets (
 );
 alter table public.mahjong_bets drop constraint if exists mahjong_bets_bet_type_check;
 alter table public.mahjong_bets add constraint mahjong_bets_bet_type_check
-    check (bet_type in ('win', 'place', 'exacta', 'quinella', 'wide', 'trio', 'trifecta'));
+    check (bet_type in ('win', 'place', 'exacta', 'quinella', 'wide', 'trio', 'trifecta', 'finals'));
 -- ボックスでまとめて買った買い目には同じ番号を付け、購入履歴で1件にまとめて表示する
 alter table public.mahjong_bets add column if not exists box_id uuid;
 create index if not exists mahjong_bets_event_idx on public.mahjong_bets (event_id, bet_type);
@@ -78,7 +78,7 @@ create or replace function private.mahjong_bet_selections(p_bet_type text, p_tea
 returns table (selection uuid[]) language sql immutable set search_path = ''
 as $$
     with t as (select x as id from unnest(p_teams) x)
-    select case when p_bet_type in ('quinella', 'wide', 'trio')
+    select case when p_bet_type in ('quinella', 'wide', 'trio', 'finals')
                 then array(select x from unnest(p_teams) x order by x)
                 else array(select x from unnest(p_teams) with ordinality u(x, n) order by n) end
      where not p_box and p_teams is not null
@@ -89,7 +89,10 @@ as $$
     union all
     select array[a.id, b.id, c.id] from t a cross join t b cross join t c
      where p_box and ((p_bet_type = 'trifecta' and a.id <> b.id and b.id <> c.id and a.id <> c.id)
-                      or (p_bet_type = 'trio' and a.id < b.id and b.id < c.id));
+                      or (p_bet_type = 'trio' and a.id < b.id and b.id < c.id))
+    union all
+    select array[a.id, b.id, c.id, d.id] from t a join t b on a.id < b.id join t c on b.id < c.id join t d on c.id < d.id
+     where p_box and p_bet_type = 'finals';
 $$;
 
 -- 購入内容の誤りを返す（問題がなければ null）
@@ -101,7 +104,8 @@ as $$
 declare
     v_need integer := case when p_bet_type in ('win', 'place') then 1
                            when p_bet_type in ('exacta', 'quinella', 'wide') then 2
-                           when p_bet_type in ('trio', 'trifecta') then 3 end;
+                           when p_bet_type in ('trio', 'trifecta') then 3
+                           when p_bet_type = 'finals' then 4 end; -- 決勝卓進出（上位4チーム）
     v_count integer := coalesce(cardinality(p_selection), 0);
 begin
     if p_units is null or p_units < 1 or p_units > 10000 then
@@ -335,10 +339,10 @@ begin
     if clock_timestamp() < v_event.closes_at then
         return jsonb_build_object('ok', false, 'error', '締切前は結果を確定できません');
     end if;
-    if p_result_order is null or cardinality(p_result_order) <> 3
-       or (select count(distinct x) from unnest(p_result_order) x) <> 3
+    if p_result_order is null or cardinality(p_result_order) <> 4
+       or (select count(distinct x) from unnest(p_result_order) x) <> 4
        or not (p_result_order <@ v_event.team_ids) then
-        return jsonb_build_object('ok', false, 'error', '1位〜3位に別々のチームを指定してください');
+        return jsonb_build_object('ok', false, 'error', '1位〜4位に別々のチームを指定してください');
     end if;
 
     -- 送金などとのデッドロックを防ぐため、同じ順番（ID順）で残高をロックする
@@ -348,7 +352,7 @@ begin
 
     update public.mahjong_bets set payout = 0 where event_id = p_event_id;
 
-    foreach v_type in array array['win', 'place', 'exacta', 'quinella', 'wide', 'trio', 'trifecta'] loop
+    foreach v_type in array array['win', 'place', 'exacta', 'quinella', 'wide', 'trio', 'trifecta', 'finals'] loop
         select coalesce(sum(units), 0) into v_total
           from public.mahjong_bets where event_id = p_event_id and bet_type = v_type;
         continue when v_total = 0;
@@ -401,18 +405,19 @@ begin
 end;
 $$;
 
--- 買い目が結果に的中しているか
+-- 買い目が結果（1位〜4位）に的中しているか
 create or replace function private.mahjong_bet_is_hit(p_bet_type text, p_selection uuid[], p_result uuid[])
 returns boolean language sql immutable set search_path = ''
 as $$
     select case p_bet_type
         when 'win'      then p_selection[1] = p_result[1]
-        when 'place'    then p_selection[1] = any(p_result)
+        when 'place'    then p_selection[1] = any(p_result[1:3])
         when 'exacta'   then p_selection = p_result[1:2]
         when 'quinella' then p_selection <@ p_result[1:2]
-        when 'wide'     then p_selection <@ p_result
-        when 'trio'     then p_selection <@ p_result
-        when 'trifecta' then p_selection = p_result
+        when 'wide'     then p_selection <@ p_result[1:3]
+        when 'trio'     then p_selection <@ p_result[1:3]
+        when 'trifecta' then p_selection = p_result[1:3]
+        when 'finals'   then p_selection <@ p_result
         else false end;
 $$;
 
@@ -458,7 +463,7 @@ begin
 end $$;
 
 -- ===== 実行権限（未ログインからは呼べない） =====
--- ===== 収支の試算（1〜3位を仮に決めたときの、本人の購入分の払い戻し。データは変更しない） =====
+-- ===== 収支の試算（1〜4位を仮に決めたときの、本人の購入分の払い戻し。データは変更しない） =====
 -- 計算式は mahjong_bet_settle と必ずそろえること。他の人の口数が分からないよう、本人の分だけを返す。
 create or replace function public.mahjong_bet_simulate(p_event_id uuid, p_discord_user_id text, p_result_order uuid[])
 returns jsonb language plpgsql stable security definer set search_path = ''
@@ -474,10 +479,10 @@ begin
     if not found or v_event.status <> 'open' then
         return jsonb_build_object('ok', false, 'error', 'この予想は確定または中止されています');
     end if;
-    if p_result_order is null or cardinality(p_result_order) <> 3
-       or (select count(distinct x) from unnest(p_result_order) x) <> 3
+    if p_result_order is null or cardinality(p_result_order) <> 4
+       or (select count(distinct x) from unnest(p_result_order) x) <> 4
        or not (p_result_order <@ v_event.team_ids) then
-        return jsonb_build_object('ok', false, 'error', '1位〜3位に別々のチームを指定してください');
+        return jsonb_build_object('ok', false, 'error', '1位〜4位に別々のチームを指定してください');
     end if;
 
     with pool as (
