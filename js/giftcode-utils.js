@@ -10,9 +10,11 @@ function normalizeGiftCode(input) {
     return value;
 }
 
-function formatGiftRewards(coin, kiganfu, manganfu, badgeName, badgeImage) {
+// 祈願符・満願符は廃止済み。過去の受け取り履歴を表示するためだけに残している
+function formatGiftRewards({ coin = 0, chip = 0, kiganfu = 0, manganfu = 0 }, badgeName, badgeImage) {
     const parts = [];
     if (coin > 0) parts.push(`💵${Number(coin).toLocaleString()}`);
+    if (chip > 0) parts.push(`🪙チップ${Number(chip).toLocaleString()}`);
     if (kiganfu > 0) parts.push(`🎟️祈願符${Number(kiganfu).toLocaleString()}枚`);
     if (manganfu > 0) parts.push(`🧧満願符${Number(manganfu).toLocaleString()}枚`);
     if (badgeName) {

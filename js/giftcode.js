@@ -59,10 +59,7 @@
                 return;
             }
 
-            const rewardText = formatGiftRewards(
-                data.coin || 0, data.kiganfu || 0, data.manganfu || 0,
-                data.badge_name || null, data.badge_image || null
-            ) || '報酬';
+            const rewardText = formatGiftRewards(data, data.badge_name, data.badge_image) || '報酬';
             showResultModal(`${rewardText}を受け取りました`, 'text-success');
             inputEl.value = '';
             await loadHistory(discordId);
@@ -76,6 +73,7 @@
         if (code === 'already_redeemed') return 'この報酬は既に受け取り済みです';
         if (code === 'exhausted') return 'このコードは使用回数の上限に達しました';
         if (code === 'not_authenticated') return 'ログインしてください';
+        if (code === 'no_profile') return 'プロフィールが見つかりません。マイページを開いてからもう一度お試しください';
         if (code === 'not_eligible') return 'あなたはこのコードの対象ではありません';
         return 'エラーが発生しました。';
     }
@@ -99,7 +97,7 @@
 
         const { data, error } = await supabaseClient
             .from('gift_code_redemptions')
-            .select('redeemed_at, coin, kiganfu, manganfu, badge_id, gift_codes(code_raw)')
+            .select('redeemed_at, coin, chip, kiganfu, manganfu, badge_id, code_raw')
             .eq('discord_user_id', currentDiscordId)
             .order('redeemed_at', { ascending: false });
 
@@ -127,12 +125,9 @@
 
         historyBody.innerHTML = data.map((row) => {
             const badge = row.badge_id ? badgeMap[row.badge_id] : null;
-            const rewardText = formatGiftRewards(
-                row.coin || 0, row.kiganfu || 0, row.manganfu || 0,
-                badge?.name || null, badge?.image_url || null
-            ) || '-';
+            const rewardText = formatGiftRewards(row, badge?.name, badge?.image_url) || '-';
             const redeemedAt = row.redeemed_at ? new Date(row.redeemed_at).toLocaleString('ja-JP') : '-';
-            const codeRaw = row.gift_codes?.code_raw || '-';
+            const codeRaw = row.code_raw || '-';
             return `
                 <tr>
                     <td>${escapeHtml(codeRaw)}</td>
@@ -280,8 +275,7 @@
 
                 const codeRaw = document.getElementById('gift-add-code').value.trim();
                 const coin = Number(document.getElementById('gift-add-coin').value || 0);
-                const kiganfu = Number(document.getElementById('gift-add-kiganfu').value || 0);
-                const manganfu = Number(document.getElementById('gift-add-manganfu').value || 0);
+                const chip = Number(document.getElementById('gift-add-chip').value || 0);
                 const badgeId = badgeSelect?.value || null;
                 const isActive = document.getElementById('gift-add-active').checked;
                 const remainingRaw = document.getElementById('gift-add-remaining').value.trim();
@@ -298,6 +292,12 @@
                     return;
                 }
 
+                if (coin === 0 && chip === 0 && !badgeId) {
+                    addMessage.textContent = 'マネー・チップ・バッジのいずれかを設定してください';
+                    addMessage.classList.add('text-danger');
+                    return;
+                }
+
                 if (!isPublic && (!allowedUserIds || allowedUserIds.length === 0)) {
                     addMessage.textContent = '対象ユーザーを少なくとも1人選択してください';
                     addMessage.classList.add('text-danger');
@@ -307,21 +307,14 @@
                 const createPayload = {
                     p_code_raw: codeRaw,
                     p_coin: coin,
-                    p_kiganfu: kiganfu,
-                    p_manganfu: manganfu,
+                    p_chip: chip,
                     p_is_active: isActive,
                     p_remaining_uses: remainingUses,
                     p_allowed_user_ids: allowedUserIds,
                     p_badge_id: badgeId || null
                 };
 
-                let { data, error } = await supabaseClient.rpc('admin_create_gift_code', createPayload);
-                // Backend function may not yet support p_badge_id; retry without it.
-                if (error?.code === 'PGRST202' || (error?.message || '').includes('p_badge_id')) {
-                    const fallbackPayload = { ...createPayload };
-                    delete fallbackPayload.p_badge_id;
-                    ({ data, error } = await supabaseClient.rpc('admin_create_gift_code', fallbackPayload));
-                }
+                const { data, error } = await supabaseClient.rpc('admin_create_gift_code', createPayload);
 
                 if (error) {
                     console.error(error);
@@ -364,8 +357,7 @@
                 if (!codeId) return;
 
                 const coin = Number(row.querySelector('.gift-admin-coin')?.value || 0);
-                const kiganfu = Number(row.querySelector('.gift-admin-kiganfu')?.value || 0);
-                const manganfu = Number(row.querySelector('.gift-admin-manganfu')?.value || 0);
+                const chip = Number(row.querySelector('.gift-admin-chip')?.value || 0);
                 const badgeIdVal = row.querySelector('.gift-admin-badge')?.value || null;
                 const isActive = row.querySelector('.gift-admin-active')?.checked ?? false;
                 const remainingRaw = row.querySelector('.gift-admin-remaining')?.value?.trim();
@@ -382,21 +374,14 @@
                     const updatePayload = {
                         p_id: codeId,
                         p_coin: coin,
-                        p_kiganfu: kiganfu,
-                        p_manganfu: manganfu,
+                        p_chip: chip,
                         p_is_active: isActive,
                         p_remaining_uses: remainingUses,
                         p_allowed_user_ids: allowedUserIds,
                         p_badge_id: badgeIdVal || null
                     };
 
-                    let { data, error } = await supabaseClient.rpc('admin_update_gift_code', updatePayload);
-                    // Backend function may not yet support p_badge_id; retry without it.
-                    if (error?.code === 'PGRST202' || (error?.message || '').includes('p_badge_id')) {
-                        const fallbackPayload = { ...updatePayload };
-                        delete fallbackPayload.p_badge_id;
-                        ({ data, error } = await supabaseClient.rpc('admin_update_gift_code', fallbackPayload));
-                    }
+                    const { data, error } = await supabaseClient.rpc('admin_update_gift_code', updatePayload);
 
                     if (error || !data?.ok) {
                         console.error(error || data);
@@ -416,7 +401,7 @@
 
         async function loadGiftCodes() {
             if (!listBody) return;
-            listBody.innerHTML = '<tr><td colspan="11" class="text-center text-muted">読み込み中...</td></tr>';
+            listBody.innerHTML = '<tr><td colspan="10" class="text-center text-muted">読み込み中...</td></tr>';
 
             const [codesRes, allowedRes, profilesRes, badgesRes] = await Promise.all([
                 supabaseClient.from('gift_codes').select('*').order('created_at', { ascending: false }),
@@ -427,13 +412,13 @@
 
             if (codesRes.error) {
                 console.error(codesRes.error);
-                listBody.innerHTML = '<tr><td colspan="11" class="text-center text-danger">取得に失敗しました</td></tr>';
+                listBody.innerHTML = '<tr><td colspan="10" class="text-center text-danger">取得に失敗しました</td></tr>';
                 return;
             }
 
             const data = codesRes.data;
             if (!data || data.length === 0) {
-                listBody.innerHTML = '<tr><td colspan="11" class="text-center text-muted">データがありません</td></tr>';
+                listBody.innerHTML = '<tr><td colspan="10" class="text-center text-muted">データがありません</td></tr>';
                 return;
             }
 
@@ -484,8 +469,7 @@
                         <td class="small">${escapeHtml(row.code_raw || '')}</td>
                         <td class="small text-muted">${escapeHtml(row.code_norm || '')}</td>
                         <td><input type="number" class="form-control form-control-sm gift-admin-coin" value="${row.coin ?? 0}" min="0"></td>
-                        <td><input type="number" class="form-control form-control-sm gift-admin-kiganfu" value="${row.kiganfu ?? 0}" min="0"></td>
-                        <td><input type="number" class="form-control form-control-sm gift-admin-manganfu" value="${row.manganfu ?? 0}" min="0"></td>
+                        <td><input type="number" class="form-control form-control-sm gift-admin-chip" value="${row.chip ?? 0}" min="0"></td>
                         <td><select class="form-select form-select-sm gift-admin-badge">${badgeOptionsHtml(row.badge_id, listBadgeSearchInput?.value || '')}</select></td>
                         <td><input type="number" class="form-control form-control-sm gift-admin-remaining" value="${remainingVal}" min="0" placeholder="∞"></td>
                         <td class="small">${allowedHtml}</td>

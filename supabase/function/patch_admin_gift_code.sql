@@ -1,3 +1,4 @@
+-- 【旧版】祈願符・満願符を配布していた頃の定義。現在の定義は SQL/gift_codes_chip.sql（このファイルは再実行しないこと）
 -- Remove legacy overloads so only the latest signature remains.
 drop function if exists public.admin_create_gift_code(text, integer, integer, integer, boolean);
 drop function if exists public.admin_create_gift_code(text, integer, integer, integer, boolean, integer);

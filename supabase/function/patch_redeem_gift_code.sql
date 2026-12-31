@@ -1,3 +1,4 @@
+-- 【旧版】祈願符・満願符を配布していた頃の定義。現在の定義は SQL/gift_codes_chip.sql（このファイルは再実行しないこと）
 create or replace function public.redeem_gift_code(p_code text)
 returns jsonb
 language plpgsql
