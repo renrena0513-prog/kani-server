@@ -136,7 +136,7 @@
         .status-line.open { color: var(--gold-light); font-size: 1.1rem; text-shadow: 0 0 14px rgba(255, 210, 100, .9); }
 
         /* ===== 券種（牌の形） ===== */
-        .type-tabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 20px; }
+        .type-tabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; margin-bottom: 20px; }
         .type-tab {
             border: 0; border-radius: 9px; padding: 14px 2px; font-family: var(--font-title); font-weight: 700; font-size: 1rem; color: #1c2b4a;
             background: linear-gradient(160deg, #fff, var(--ivory) 55%, #e6dcbd);
@@ -207,9 +207,28 @@
         .picker.two { grid-template-columns: repeat(2, 1fr); }
         .picker label, .picker-label { font-size: .82rem; font-weight: 700; color: var(--gold-light); }
 
+        .mode-tabs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; padding: 4px; margin-bottom: 14px; background: rgba(0, 0, 0, .4); border: 1px solid rgba(226, 182, 87, .5); border-radius: 12px; }
+        .mode-tabs[hidden], .buy-line[hidden] { display: none; }
+        .mode-tabs button { min-height: 44px; padding: 6px; border: 0; border-radius: 9px; background: none; color: var(--text); font-weight: 700; font-size: .92rem; }
+        .mode-tabs button[aria-pressed="true"] { background: linear-gradient(180deg, #fff0b0, var(--gold)); color: #2f1c02; }
+        .picker.box > p { grid-column: 1 / -1; }
+        .box-team {
+            display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 5px 10px; text-align: left; font-weight: 700; font-size: .92rem;
+            color: var(--text); background: rgba(0, 0, 0, .35); border: 2px solid rgba(226, 182, 87, .35); border-radius: 10px;
+        }
+        .box-team span:not(.no-logo) { min-width: 0; overflow-wrap: anywhere; }
+        .box-team[aria-pressed="true"] { color: #222; background: var(--ivory); border-color: var(--gold-light); }
+        .box-team:disabled { opacity: .45; }
+        .box-lines summary { font-size: .8rem; color: var(--gold-light); cursor: pointer; padding: 6px 0; }
+        .box-lines ul { list-style: none; margin: 0; padding: 0; font-size: .82rem; }
+        .box-lines li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; padding: 4px 0; border-top: 1px dotted rgba(226, 182, 87, .3); }
+        .box-lines li span:last-child { white-space: nowrap; }
+
         /* ===== 購入 ===== */
+        .buy-loss { margin: 4px 0 0; padding: 8px 12px; font-size: .86rem; color: #ffd9d9; background: rgba(192, 34, 53, .3); border: 1px solid #e06a78; border-radius: 9px; }
         .buy-box { border-top: 2px dashed rgba(226, 182, 87, .6); margin-top: 18px; padding-top: 18px; }
         .buy-line { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+        .buy-line span { flex-shrink: 0; }
         .buy-line strong { text-align: right; overflow-wrap: anywhere; color: var(--gold-light); }
         .unit-input { display: flex; align-items: center; gap: 10px; margin: 14px 0; flex-wrap: wrap; }
         .unit-input input { width: 100px; text-align: right; }
@@ -231,12 +250,14 @@
         .bet-table th { color: var(--gold-light); }
         .bet-table th, .bet-table td { padding: 8px 6px; border-bottom: 1px solid rgba(226, 182, 87, .3); vertical-align: top; }
         .bet-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .bet-table .bet-type { white-space: nowrap; }
         .hit { color: #ffd76a; font-weight: 700; text-shadow: 0 0 10px rgba(255, 210, 100, .8); }
         .rules { margin: 0; padding-left: 1.2em; font-size: .9rem; line-height: 1.8; }
         .team-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px 14px; margin: 10px 0 14px; }
 
         @media (max-width: 560px) {
-            .type-tabs { grid-template-columns: repeat(3, 1fr); gap: 16px 10px; }
+            .type-tabs { grid-template-columns: repeat(4, 1fr); gap: 16px 8px; }
+            .picker.box { grid-template-columns: repeat(2, 1fr); }
             .picker, .picker.two { grid-template-columns: 1fr; gap: 6px; }
             .panel { padding: 16px 12px; }
             .standing th:nth-child(4), .standing td:nth-child(4) { display: none; } /* 平均順位は着順から分かるので省く */
@@ -290,14 +311,20 @@
                 <h2 id="odds-title">券種を選ぶ</h2>
                 <div class="type-tabs" id="type-tabs"></div>
                 <p class="muted" id="type-desc"></p>
+                <div class="mode-tabs" id="mode-tabs" hidden>
+                    <button type="button" data-mode="single" aria-pressed="true">1点ずつ買う</button>
+                    <button type="button" data-mode="box" aria-pressed="false">ボックス買い</button>
+                </div>
                 <div class="picker" id="picker"></div>
                 <div id="odds-list"></div>
                 <div class="buy-box" id="buy-box">
                     <div class="buy-line"><span>買い目</span><strong id="buy-selection"></strong></div>
-                    <div class="buy-line"><span>現在のオッズ</span><strong id="buy-odds"></strong></div>
+                    <div class="buy-line" id="buy-odds-line"><span>現在のオッズ</span><strong id="buy-odds"></strong></div>
                     <div class="buy-line"><span>購入後の予想オッズ</span><strong id="buy-preview"></strong></div>
+                    <div class="buy-line" id="buy-return-line" hidden><span>1通り的中の払い戻し</span><strong id="buy-return"></strong></div>
+                    <p class="buy-loss" id="buy-loss" hidden>今の賭け金のままだと、当たっても払い戻しが購入額を下回ります。ほかの人の購入が増えると倍率は上がります。</p>
                     <div class="unit-input">
-                        <label for="buy-units">口数</label>
+                        <label for="buy-units" id="buy-units-label">口数</label>
                         <input type="number" class="form-control" id="buy-units" min="1" max="10000" step="1" value="1" inputmode="numeric">
                         <button type="button" class="chip-btn" style="--chip: #1d5fae" data-add="1">+1</button>
                         <button type="button" class="chip-btn" style="--chip: #c02235" data-add="5">+5</button>
@@ -332,6 +359,7 @@
             <h2>ルール</h2>
             <ul class="rules">
                 <li>リーグ戦の最終順位を予想します。1口1,000マネーです。</li>
+                <li>ボックスは、選んだチームの全部の組み合わせを同じ口数ずつまとめて買う方法です。組み合わせの数だけマネーがかかります。</li>
                 <li>オッズは購入があるたびに変わり、締切の時点で確定します。</li>
                 <li>配当は0.1倍単位で切り捨て、的中した場合の最低は1.1倍です。</li>
                 <li>的中者がいない券種は、購入者全員に1口800マネーを返します。</li>

@@ -43,13 +43,18 @@ create table if not exists public.mahjong_bets (
     id               uuid        primary key default gen_random_uuid(),
     event_id         uuid        not null references public.mahjong_bet_events(id),
     discord_user_id  text        not null,
-    bet_type         text        not null check (bet_type in ('win', 'place', 'exacta', 'quinella', 'trio', 'trifecta')),
-    selection        uuid[]      not null,        -- 着順を問わない quinella / trio はID順にそろえて保存
+    bet_type         text        not null,
+    selection        uuid[]      not null,        -- 着順を問わない quinella / wide / trio はID順にそろえて保存
     units            integer     not null check (units > 0),
     amount           integer     not null check (amount = units * 1000),
     payout           integer,                     -- null = 未確定、外れは0
     created_at       timestamptz not null default now()
 );
+alter table public.mahjong_bets drop constraint if exists mahjong_bets_bet_type_check;
+alter table public.mahjong_bets add constraint mahjong_bets_bet_type_check
+    check (bet_type in ('win', 'place', 'exacta', 'quinella', 'wide', 'trio', 'trifecta'));
+-- ボックスでまとめて買った買い目には同じ番号を付け、購入履歴で1件にまとめて表示する
+alter table public.mahjong_bets add column if not exists box_id uuid;
 create index if not exists mahjong_bets_event_idx on public.mahjong_bets (event_id, bet_type);
 create index if not exists mahjong_bets_user_idx on public.mahjong_bets (discord_user_id);
 
@@ -67,87 +72,172 @@ drop policy if exists mahjong_bets_select on public.mahjong_bets;
 create policy mahjong_bets_select on public.mahjong_bets for select to authenticated
     using (discord_user_id = (select public.current_member_id()) or (select public.is_admin()));
 
--- ===== 現在の倍率と人気順（買い目ごとの口数は非公開なので返さない） =====
--- 計算式は mahjong_bet_settle と同じ。複勝だけは一緒に入る2チームで変わるため、最低と最高を返す
-drop function if exists public.mahjong_bet_pools(uuid);
-create or replace function public.mahjong_bet_odds(p_event_id uuid)
-returns jsonb language sql stable security definer set search_path = ''
+-- ===== 買い目の作成と確認 =====
+-- 選んだチームを買い目にする。ボックスなら組み合わせを全部作る（着順を問わない券種はID順にそろえる）
+create or replace function private.mahjong_bet_selections(p_bet_type text, p_teams uuid[], p_box boolean)
+returns table (selection uuid[]) language sql immutable set search_path = ''
+as $$
+    with t as (select x as id from unnest(p_teams) x)
+    select case when p_bet_type in ('quinella', 'wide', 'trio')
+                then array(select x from unnest(p_teams) x order by x)
+                else array(select x from unnest(p_teams) with ordinality u(x, n) order by n) end
+     where not p_box and p_teams is not null
+    union all
+    select array[a.id, b.id] from t a join t b
+        on (p_bet_type = 'exacta' and a.id <> b.id) or (p_bet_type <> 'exacta' and a.id < b.id)
+     where p_box and p_bet_type in ('exacta', 'quinella', 'wide')
+    union all
+    select array[a.id, b.id, c.id] from t a cross join t b cross join t c
+     where p_box and ((p_bet_type = 'trifecta' and a.id <> b.id and b.id <> c.id and a.id <> c.id)
+                      or (p_bet_type = 'trio' and a.id < b.id and b.id < c.id));
+$$;
+
+-- 購入内容の誤りを返す（問題がなければ null）
+create or replace function private.mahjong_bet_input_error(
+    p_event public.mahjong_bet_events, p_bet_type text, p_selection uuid[], p_units integer, p_box boolean
+)
+returns text language plpgsql stable set search_path = ''
+as $$
+declare
+    v_need integer := case when p_bet_type in ('win', 'place') then 1
+                           when p_bet_type in ('exacta', 'quinella', 'wide') then 2
+                           when p_bet_type in ('trio', 'trifecta') then 3 end;
+    v_count integer := coalesce(cardinality(p_selection), 0);
+begin
+    if p_units is null or p_units < 1 or p_units > 10000 then
+        return '口数は1〜10000で指定してください';
+    end if;
+    -- ロック待ちの間に締切を過ぎた分も弾くため、now() ではなく実際の時刻で見る
+    if p_event.id is null or p_event.status <> 'open' or clock_timestamp() >= p_event.closes_at then
+        return '購入の受付は終了しました';
+    end if;
+    if v_need is null or p_box is null or (p_box and v_need = 1) then
+        return '券種が不正です';
+    end if;
+    if p_box and (v_count < v_need or v_count > 6) then
+        return 'ボックスは' || v_need || '〜6チームで選んでください';
+    end if;
+    if (not p_box and v_count <> v_need)
+       or (select count(distinct x) from unnest(p_selection) x) <> v_count
+       or not (p_selection <@ p_event.team_ids) then
+        return 'チームの選択が正しくありません';
+    end if;
+    return null;
+end;
+$$;
+
+-- ===== 倍率の計算（計算式は mahjong_bet_settle と同じ） =====
+-- p_teams を渡すと、その買い目を p_units 口ずつ買い足したものとして計算する（予想オッズ用）
+-- 複勝とワイドは、一緒に当たる買い目で倍率が変わるため、最低と最高を返す
+create or replace function private.mahjong_bet_calc(
+    p_event_id uuid, p_bet_type text default null, p_teams uuid[] default null, p_units integer default 0, p_box boolean default false
+)
+returns table (bet_type text, selection uuid[], added boolean, popularity bigint, min_odds numeric, max_odds numeric)
+language sql stable set search_path = ''
 as $$
     with ev as (
-        select team_ids, payout_pct from public.mahjong_bet_events where id = p_event_id
+        select e.team_ids, e.payout_pct from public.mahjong_bet_events e where e.id = p_event_id
     ), pool as (
-        select bet_type, selection, sum(units)::bigint as units,
-               (sum(sum(units)) over (partition by bet_type))::bigint as total,
-               rank() over (partition by bet_type order by sum(units) desc) as popularity
-          from public.mahjong_bets where event_id = p_event_id
-         group by bet_type, selection
-    ), partners as (
-        -- 一緒に3位以内に入る2チームの口数。人気上位の2チームなら最低、下位の2チームなら最高の倍率になる
-        select p.*, ev.payout_pct, v.is_max, v.x, v.y
+        select r.bet_type, r.selection, bool_or(r.added) as added, sum(r.units)::bigint as units,
+               (sum(sum(r.units)) over (partition by r.bet_type))::bigint as total,
+               rank() over (partition by r.bet_type order by sum(r.units) desc) as popularity
+          from (select b.bet_type, b.selection, b.units, false as added from public.mahjong_bets b
+                 where b.event_id = p_event_id and (p_bet_type is null or b.bet_type = p_bet_type)
+                union all
+                select p_bet_type, s.selection, p_units, true
+                  from private.mahjong_bet_selections(p_bet_type, p_teams, p_box) s) r
+         group by r.bet_type, r.selection
+    ), cases as (
+        -- x と y は、一緒に当たるほかの買い目の口数
+        select p.*, 'both' as side, 0::bigint as x, 0::bigint as y from pool p where p.bet_type not in ('place', 'wide')
+        union all
+        -- 複勝: 人気上位の2チームと一緒なら最低、下位の2チームと一緒なら最高になる
+        select p.*, v.side, v.x, v.y
           from pool p cross join ev
           cross join lateral (
               select array(select coalesce(o.units, 0) from unnest(ev.team_ids) t(id)
                              left join pool o on o.bet_type = 'place' and o.selection[1] = t.id
-                            where p.bet_type = 'place' and t.id <> p.selection[1] order by 1) as a) others
+                            where t.id <> p.selection[1] order by 1) as a) others
           cross join lateral (values
-              (false, coalesce(a[cardinality(a)], 0), coalesce(a[cardinality(a) - 1], 0)),
-              (true, coalesce(a[1], 0), coalesce(a[2], 0))) v(is_max, x, y)
-    ), calc as (
-        select bet_type, selection, popularity, is_max,
-               greatest(11, (k.kinds * units + total - units - x - y) * payout_pct / (10 * k.kinds * units)) / 10.0 as odds
-          from partners cross join lateral (select 1 + (x > 0)::int + (y > 0)::int as kinds) k
+              ('min', coalesce(a[cardinality(a)], 0), coalesce(a[cardinality(a) - 1], 0)),
+              ('max', coalesce(a[1], 0), coalesce(a[2], 0))) v(side, x, y)
+         where p.bet_type = 'place'
+        union all
+        -- ワイド: 3位以内に入る残りの1チームごとに、当たる組み合わせが変わる
+        select p.*, 'both', coalesce(o1.units, 0), coalesce(o2.units, 0)
+          from pool p cross join ev cross join unnest(ev.team_ids) t(id)
+          left join pool o1 on o1.bet_type = 'wide'
+               and o1.selection = array[least(p.selection[1], t.id), greatest(p.selection[1], t.id)]
+          left join pool o2 on o2.bet_type = 'wide'
+               and o2.selection = array[least(p.selection[2], t.id), greatest(p.selection[2], t.id)]
+         where p.bet_type = 'wide' and t.id <> all(p.selection)
+    ), odds as (
+        select c.*, greatest(11, (k.kinds * c.units + c.total - c.units - c.x - c.y) * ev.payout_pct
+                                 / (10 * k.kinds * c.units)) / 10.0 as value
+          from cases c cross join ev cross join lateral (select 1 + (c.x > 0)::int + (c.y > 0)::int as kinds) k
     )
-    select coalesce(jsonb_agg(jsonb_build_object('bet_type', c.bet_type, 'selection', c.selection,
-                                                 'rank', c.popularity, 'min', c.min, 'max', c.max)), '[]'::jsonb)
-      from (select bet_type, selection, popularity,
-                   min(odds) filter (where not is_max) as min, min(odds) filter (where is_max) as max
-              from calc group by bet_type, selection, popularity) c;
+    select o.bet_type, o.selection, o.added, o.popularity,
+           min(o.value) filter (where o.side <> 'max'), max(o.value) filter (where o.side <> 'min')
+      from odds o group by o.bet_type, o.selection, o.added, o.popularity;
 $$;
 
--- ===== 購入 =====
+-- 現在の倍率と人気順（買い目ごとの口数は非公開なので返さない）
+drop function if exists public.mahjong_bet_pools(uuid);
+create or replace function public.mahjong_bet_odds(p_event_id uuid)
+returns jsonb language sql stable security definer set search_path = ''
+as $$
+    select coalesce(jsonb_agg(jsonb_build_object('bet_type', c.bet_type, 'selection', c.selection,
+                                                 'rank', c.popularity, 'min', c.min_odds, 'max', c.max_odds)), '[]'::jsonb)
+      from private.mahjong_bet_calc(p_event_id) c;
+$$;
+
+-- 予想オッズ（この内容で買い足した直後の倍率。ボックスは買い目全体での最低と最高。データは変更しない）
+drop function if exists public.mahjong_bet_preview(uuid, text, uuid[], integer);
+create or replace function public.mahjong_bet_preview(
+    p_event_id uuid, p_bet_type text, p_selection uuid[], p_units integer, p_box boolean default false
+)
+returns jsonb language plpgsql stable security definer set search_path = ''
+as $$
+declare
+    v_event public.mahjong_bet_events%rowtype;
+    v_error text;
+begin
+    select * into v_event from public.mahjong_bet_events where id = p_event_id;
+    v_error := private.mahjong_bet_input_error(v_event, p_bet_type, p_selection, p_units, p_box);
+    if v_error is not null then
+        return jsonb_build_object('ok', false, 'error', v_error);
+    end if;
+    return (select jsonb_build_object('ok', true, 'min', min(c.min_odds), 'max', max(c.max_odds))
+              from private.mahjong_bet_calc(p_event_id, p_bet_type, p_selection, p_units, p_box) c where c.added);
+end;
+$$;
+
+-- ===== 購入（ボックスは全部の組み合わせを p_units 口ずつ、まとめて買う） =====
+drop function if exists public.mahjong_bet_place(text, uuid, text, uuid[], integer);
 create or replace function public.mahjong_bet_place(
-    p_discord_user_id text, p_event_id uuid, p_bet_type text, p_selection uuid[], p_units integer
+    p_discord_user_id text, p_event_id uuid, p_bet_type text, p_selection uuid[], p_units integer, p_box boolean default false
 )
 returns jsonb language plpgsql security definer set search_path = ''
 as $$
 declare
     v_event public.mahjong_bet_events%rowtype;
-    v_selection uuid[] := p_selection;
-    v_need integer;
+    v_error text;
+    v_count integer;     -- 買い目の数
     v_amount integer;
     v_coins integer;
+    v_box_id uuid := case when p_box then gen_random_uuid() end;
 begin
     if not private.can_act_as(p_discord_user_id) then
         return jsonb_build_object('ok', false, 'error', '本人以外は操作できません');
     end if;
-    if p_units is null or p_units < 1 or p_units > 10000 then
-        return jsonb_build_object('ok', false, 'error', '口数は1〜10000で指定してください');
-    end if;
-    v_need := case p_bet_type
-        when 'win' then 1 when 'place' then 1
-        when 'exacta' then 2 when 'quinella' then 2
-        when 'trio' then 3 when 'trifecta' then 3 end;
-    if v_need is null then
-        return jsonb_build_object('ok', false, 'error', '券種が不正です');
-    end if;
-
     select * into v_event from public.mahjong_bet_events where id = p_event_id for update;
-    -- ロック待ちの間に締切を過ぎた分も弾くため、now() ではなく実際の時刻で見る
-    if not found or v_event.status <> 'open' or clock_timestamp() >= v_event.closes_at then
-        return jsonb_build_object('ok', false, 'error', '購入の受付は終了しました');
-    end if;
-    if p_selection is null or cardinality(p_selection) <> v_need
-       or (select count(distinct x) from unnest(p_selection) x) <> v_need
-       or not (p_selection <@ v_event.team_ids) then
-        return jsonb_build_object('ok', false, 'error', 'チームの選択が正しくありません');
-    end if;
-    if p_bet_type in ('quinella', 'trio') then
-        v_selection := array(select x from unnest(p_selection) x order by x);
-    else
-        v_selection := array(select x from unnest(p_selection) with ordinality t(x, n) order by n);
+    v_error := private.mahjong_bet_input_error(v_event, p_bet_type, p_selection, p_units, p_box);
+    if v_error is not null then
+        return jsonb_build_object('ok', false, 'error', v_error);
     end if;
 
-    v_amount := p_units * 1000;
+    select count(*) into v_count from private.mahjong_bet_selections(p_bet_type, p_selection, p_box);
+    v_amount := p_units * 1000 * v_count;
     update public.profiles set coins = coins - v_amount
      where discord_user_id = p_discord_user_id and coins >= v_amount
     returning coins into v_coins;
@@ -155,9 +245,10 @@ begin
         return jsonb_build_object('ok', false, 'error', 'マネーが不足しています');
     end if;
 
-    insert into public.mahjong_bets (event_id, discord_user_id, bet_type, selection, units, amount)
-    values (p_event_id, p_discord_user_id, p_bet_type, v_selection, p_units, v_amount);
-    update public.mahjong_bet_events set total_units = total_units + p_units where id = p_event_id;
+    insert into public.mahjong_bets (event_id, discord_user_id, bet_type, selection, units, amount, box_id)
+    select p_event_id, p_discord_user_id, p_bet_type, s.selection, p_units, p_units * 1000, v_box_id
+      from private.mahjong_bet_selections(p_bet_type, p_selection, p_box) s;
+    update public.mahjong_bet_events set total_units = total_units + p_units * v_count where id = p_event_id;
     return jsonb_build_object('ok', true, 'coins', v_coins);
 end;
 $$;
@@ -228,7 +319,7 @@ declare
     v_type text;
     v_total bigint;      -- 券種の総口数
     v_hit bigint;        -- 的中した口数の合計
-    v_kinds integer;     -- 的中した買い目の数（複勝だけ最大3、ほかは1）
+    v_kinds integer;     -- 的中した買い目の数（複勝とワイドは最大3、ほかは1）
     v_row record;
     v_tenths bigint;     -- 配当の10倍（0.1倍単位の整数で計算し、端数の誤差を避ける）
     v_odds jsonb := '[]'::jsonb;
@@ -257,7 +348,7 @@ begin
 
     update public.mahjong_bets set payout = 0 where event_id = p_event_id;
 
-    foreach v_type in array array['win', 'place', 'exacta', 'quinella', 'trio', 'trifecta'] loop
+    foreach v_type in array array['win', 'place', 'exacta', 'quinella', 'wide', 'trio', 'trifecta'] loop
         select coalesce(sum(units), 0) into v_total
           from public.mahjong_bets where event_id = p_event_id and bet_type = v_type;
         continue when v_total = 0;
@@ -319,6 +410,7 @@ as $$
         when 'place'    then p_selection[1] = any(p_result)
         when 'exacta'   then p_selection = p_result[1:2]
         when 'quinella' then p_selection <@ p_result[1:2]
+        when 'wide'     then p_selection <@ p_result
         when 'trio'     then p_selection <@ p_result
         when 'trifecta' then p_selection = p_result
         else false end;
@@ -414,61 +506,10 @@ begin
 end;
 $$;
 
--- ===== 予想オッズ（この買い目を p_units 口買い足した直後の倍率。データは変更しない） =====
--- 計算式は mahjong_bet_odds と必ずそろえること。口数は返さない。
-create or replace function public.mahjong_bet_preview(p_event_id uuid, p_bet_type text, p_selection uuid[], p_units integer)
-returns jsonb language plpgsql stable security definer set search_path = ''
-as $$
-declare
-    v_event public.mahjong_bet_events%rowtype;
-    v_selection uuid[] := p_selection;
-    v_need integer;
-    v_units bigint;      -- 買い足したあとの、この買い目の口数
-    v_total bigint;      -- 買い足したあとの、券種の総口数
-    v_others bigint[];   -- 複勝: ほかのチームの口数（少ない順）
-    v_min numeric;
-    v_max numeric;
-begin
-    if p_units is null or p_units < 1 or p_units > 10000 then
-        return jsonb_build_object('ok', false, 'error', '口数は1〜10000で指定してください');
-    end if;
-    select * into v_event from public.mahjong_bet_events where id = p_event_id;
-    if not found or v_event.status <> 'open' or now() >= v_event.closes_at then
-        return jsonb_build_object('ok', false, 'error', '購入の受付は終了しました');
-    end if;
-    v_need := case when p_bet_type in ('win', 'place') then 1 when p_bet_type in ('exacta', 'quinella') then 2
-                   when p_bet_type in ('trio', 'trifecta') then 3 end;
-    if v_need is null or p_selection is null or cardinality(p_selection) <> v_need
-       or (select count(distinct x) from unnest(p_selection) x) <> v_need
-       or not (p_selection <@ v_event.team_ids) then
-        return jsonb_build_object('ok', false, 'error', 'チームの選択が正しくありません');
-    end if;
-    if p_bet_type in ('quinella', 'trio') then
-        v_selection := array(select x from unnest(p_selection) x order by x);
-    end if;
-
-    select coalesce(sum(units) filter (where selection = v_selection), 0) + p_units, coalesce(sum(units), 0) + p_units
-      into v_units, v_total
-      from public.mahjong_bets where event_id = p_event_id and bet_type = p_bet_type;
-    if p_bet_type = 'place' then
-        v_others := array(select coalesce(sum(b.units), 0)::bigint from unnest(v_event.team_ids) t(id)
-                            left join public.mahjong_bets b
-                              on b.event_id = p_event_id and b.bet_type = 'place' and b.selection[1] = t.id
-                           where t.id <> v_selection[1] group by t.id order by 1);
-    else
-        v_others := array[0, 0];
-    end if;
-    select min(odds) filter (where not is_max), min(odds) filter (where is_max) into v_min, v_max
-      from (values (false, v_others[cardinality(v_others)], v_others[cardinality(v_others) - 1]),
-                   (true, v_others[1], v_others[2])) v(is_max, x, y)
-      cross join lateral (select 1 + (x > 0)::int + (y > 0)::int as kinds) k
-      cross join lateral (select greatest(11, (k.kinds * v_units + v_total - v_units - x - y) * v_event.payout_pct
-                                              / (10 * k.kinds * v_units)) / 10.0 as odds) c;
-    return jsonb_build_object('ok', true, 'min', v_min, 'max', v_max);
-end;
-$$;
-
 revoke all on function private.mahjong_bet_is_hit(text, uuid[], uuid[]) from public, anon, authenticated;
+revoke all on function private.mahjong_bet_selections(text, uuid[], boolean) from public, anon, authenticated;
+revoke all on function private.mahjong_bet_input_error(public.mahjong_bet_events, text, uuid[], integer, boolean) from public, anon, authenticated;
+revoke all on function private.mahjong_bet_calc(uuid, text, uuid[], integer, boolean) from public, anon, authenticated;
 do $$
 declare
     f regprocedure;
