@@ -165,12 +165,11 @@
 
         /**
          * 対局記録の一覧を作る。
-         * places: 1つ目の絞り込み（着順や種類）の選択肢 [値, 表示名, 記録の判定]、ranked: 順位のある記録か、value: 並び替えと集計に使う数値、tableOf: 同じ卓の全員の記録、chart: 推移グラフに出す数値（なければグラフなし）、card: 1試合分のHTML
+         * places: 1つ目の絞り込み（着順や種類）の選択肢 [値, 表示名, 記録の判定]（なければ着順と結果の絞り込みを出さない）、ranked: 順位のある記録か、headHtml: 見出しの下に足す操作欄、value: 並び替えと集計に使う数値、tableOf: 同じ卓の全員の記録、card: 1試合分のHTML
          */
-        function createMatchHistory({ rootId, name, title, theme, places, placeLabel, ranked = true, unit = '戦', value, valueLabel, format, tableOf, card, chart = null }) {
+        function createMatchHistory({ rootId, name, title, theme, places = null, placeLabel, headHtml = () => '', emptyText = () => '', ranked = true, unit = '戦', value, valueLabel, format, tableOf, card }) {
             const state = { rows: [], page: 1, place: '', result: '', rival: '', sort: 'new' };
             let root = null;
-            let trend = null;
             const part = (key) => root.querySelector(`[data-part="${key}"]`);
             const field = (label, key, options) => `<label class="mh-field">${label}<select class="mp-select" onchange="${name}.set('${key}', this.value)" data-part="${key}">${options.map(([v, text]) => `<option value="${v}">${text}</option>`).join('')}</select></label>`;
 
@@ -178,19 +177,17 @@
                 root = document.getElementById(rootId);
                 root.innerHTML = `<section class="mp-panel ${theme}">
                     <div class="mp-panel-head"><h4 class="mp-heading">${title}</h4><span class="mh-caption" data-part="caption"></span></div>
-                    <div class="mh-filters">
-                        ${field(placeLabel, 'place', [['', 'すべて'], ...places])}
-                        ${field('結果', 'result', [['', 'すべて'], ['plus', 'プラスだけ'], ['minus', 'マイナスだけ']])}
+                    ${headHtml()}
+                    <div class="mh-filters ${places ? '' : 'is-short'}">
+                        ${places ? field(placeLabel, 'place', [['', 'すべて'], ...places]) + field('結果', 'result', [['', 'すべて'], ['plus', 'プラスだけ'], ['minus', 'マイナスだけ']]) : ''}
                         ${field('同卓した人', 'rival', [['', '全員']])}
                         ${field('並び順', 'sort', [['new', '新しい順'], ['old', '古い順'], ['high', `${valueLabel}が高い順`], ['low', `${valueLabel}が低い順`]])}
                         <button type="button" class="mp-action mh-reset" onclick="${name}.reset()">リセット</button>
                     </div>
                     <div data-part="summary"></div>
-                    ${chart ? '<div data-part="trend"></div>' : ''}
                     <div class="act-list" data-part="list"></div>
                     <nav class="mt-4" aria-label="${title}のページ"><ul class="pagination pagination-sm justify-content-center pagination-premium" data-part="pages"></ul></nav>
                 </section>`;
-                if (chart) trend = createTrendChart(part('trend'), chart);
             }
 
             /** 同卓した人の選択肢。よく打つ人から並べる */
@@ -209,7 +206,7 @@
             }
 
             function filtered() {
-                const place = places.find(([v]) => v === state.place)?.[2];
+                const place = places?.find(([v]) => v === state.place)?.[2];
                 return state.rows.filter(row => {
                     if (place && !place(row)) return false;
                     if (state.result === 'plus' && !(value(row) > 0)) return false;
@@ -237,22 +234,21 @@
             function render() {
                 const byTime = filtered().sort((a, b) => new Date(b.event_datetime) - new Date(a.event_datetime));
                 part('summary').innerHTML = summaryHtml(byTime);
-                trend?.setRows(byTime);
                 const rows = state.sort === 'new' ? byTime
                     : state.sort === 'old' ? byTime.reverse()
                         : byTime.sort((a, b) => (state.sort === 'high' ? value(b) - value(a) : value(a) - value(b)));
                 const totalPages = Math.max(1, Math.ceil(rows.length / HISTORY_PER_PAGE));
                 state.page = Math.min(state.page, totalPages);
                 part('list').innerHTML = rows.slice((state.page - 1) * HISTORY_PER_PAGE, state.page * HISTORY_PER_PAGE).map(card).join('')
-                    || '<div class="text-center text-muted py-4">この条件に合う記録はありません</div>';
+                    || `<div class="text-center text-muted py-4">${emptyText() || 'この条件に合う記録はありません'}</div>`;
                 part('pages').innerHTML = historyPaginationHtml(state.page, totalPages, to => `${name}.go(${to})`);
             }
 
             return {
-                /** 上の統計で選んだ条件の対局に入れ替える。1件もなければ一覧ごと隠す */
-                setRows(rows, caption) {
+                /** 上の統計で選んだ条件の対局に入れ替える。visible が false なら一覧ごと隠す */
+                setRows(rows, caption, visible = rows.length > 0) {
                     if (!root) build();
-                    root.hidden = rows.length === 0;
+                    root.hidden = !visible;
                     state.rows = rows;
                     state.page = 1;
                     part('caption').textContent = caption;
@@ -272,7 +268,7 @@
                 },
                 reset() {
                     Object.assign(state, { page: 1, place: '', result: '', rival: '', sort: 'new' });
-                    ['place', 'result', 'rival', 'sort'].forEach(key => { part(key).value = state[key]; });
+                    ['place', 'result', 'rival', 'sort'].forEach(key => { if (part(key)) part(key).value = state[key]; });
                     render();
                 },
                 go(page) {
@@ -310,19 +306,36 @@
         const mahjongTables = new Map(); // match_id → 同じ卓の全員の記録
 
         const mahjongHistory = createMatchHistory({
-            rootId: 'mahjong-history', name: 'mahjongHistory', title: '📋 対局記録', theme: 'is-activity', placeLabel: '着順',
-            places: [1, 2, 3, 4].map(n => [String(n), `${n}着`, row => Number(row.rank) === n]),
+            rootId: 'mahjong-history', name: 'mahjongHistory', title: '📋 対局記録', theme: 'is-activity',
+            headHtml: () => mahjongFiltersHtml(), // 上の統計と同じ操作欄。どちらで変えても両方に効く
+            emptyText: () => (mahjongFilter.season === MAHJONG_LEGACY ? '第一回は1試合ごとの記録が残っていないため、上の統計だけを表示しています' : ''),
             value: row => mahjongPoints(row) ?? 0, valueLabel: '得点', format: v => mjSigned(v),
             tableOf: row => mahjongTables.get(row.match_id) || [],
-            card: mahjongCardHtml,
-            chart: {
-                score: { label: 'スコア', value: row => Number(row.final_score || 0), format: v => mjScore(Math.round(v * 10) / 10) },
-                points: { label: '得点', value: row => mahjongPoints(row) ?? 0, format: v => mjSigned(v) }
-            }
+            card: mahjongCardHtml
         });
 
+        /** 統計の中（合計得点と着順の下）に推移グラフを出す。統計は毎回描き直すので、選んだ試合数と内容が残るように同じグラフを差し込み直す */
+        let mahjongTrend = null;
+        function showMahjongTrend(slot, records) {
+            if (!slot) return;
+            if (!mahjongTrend) {
+                const el = document.createElement('div');
+                mahjongTrend = {
+                    el,
+                    chart: createTrendChart(el, {
+                        score: { label: 'スコア', value: row => Number(row.final_score || 0), format: v => mjScore(Math.round(v * 10) / 10) },
+                        points: { label: '得点', value: row => mahjongPoints(row) ?? 0, format: v => mjSigned(v) }
+                    })
+                };
+            }
+            slot.append(mahjongTrend.el);
+            mahjongTrend.chart.setRows(records
+                .filter(r => r.match_id && r.player_id === myAccountName)
+                .sort((a, b) => new Date(b.event_datetime) - new Date(a.event_datetime)));
+        }
+
         /** 麻雀統計で絞り込んだ記録から、本人の対局を一覧に出す */
-        function showMahjongHistory(records, caption) {
+        function showMahjongHistory(records) {
             if (mahjongTables.size === 0) {
                 allMahjongRecords.forEach(r => {
                     if (!r.match_id) return;
@@ -330,7 +343,8 @@
                     mahjongTables.get(r.match_id).push(r);
                 });
             }
-            mahjongHistory.setRows(records.filter(r => r.match_id && r.player_id === myAccountName), caption);
+            const isMine = r => r.match_id && r.player_id === myAccountName;
+            mahjongHistory.setRows(records.filter(isMine), '', allMahjongRecords.some(isMine)); // 0件でも操作欄は残し、ほかの条件に切り替えられるようにする
         }
 
         function mahjongCardHtml(row) {

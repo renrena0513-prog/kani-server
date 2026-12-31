@@ -6,21 +6,16 @@
 
         const MAHJONG_SEASONS = [
             [MAHJONG_MAIN, '第三回'], ['第二回麻雀大会', '第二回'], [MAHJONG_LEGACY, '第一回'],
-            [MAHJONG_OUTSIDE, '期間外'], ['all', '全シーズン']
+            [MAHJONG_OUTSIDE, '期間外']
         ];
         const MAHJONG_MODES = {
             season: [['team', 'チーム戦'], ['individual_yonma', '個人戦（四麻）'], ['individual_sanma', '個人戦（三麻）']],
-            outside: [['individual_yonma', '四麻'], ['individual_sanma', '三麻']],
-            all: [
-                ['all_everything', 'すべて'], ['all_in', 'すべて期間内'], ['all_out', 'すべて期間外'],
-                ['yonma_all', '四麻すべて'], ['yonma_in', '四麻期間内'], ['yonma_out', '四麻期間外'],
-                ['sanma_all', '三麻すべて'], ['sanma_in', '三麻期間内'], ['sanma_out', '三麻期間外']
-            ]
+            outside: [['individual_yonma', '四麻'], ['individual_sanma', '三麻']]
         };
 
         let allMahjongRecords = [];
         let myAccountName = ''; // 表示中のプレイヤーの Discord ID
-        const mahjongFilter = { season: 'all', mode: 'all_everything', length: 'all' };
+        const mahjongFilter = { season: MAHJONG_MAIN, mode: 'individual_yonma', length: 'all' };
 
         const mjEsc = (v) => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
         const mjSigned = (v, digits = 0) => {
@@ -104,10 +99,12 @@
                     ...(legacy || []).map(r => tag(r, MAHJONG_LEGACY))
                 ];
 
-                // 開催中の大会に出ていればその成績を、まだなら全シーズンの成績を最初に見せる
-                const played = allMahjongRecords.some(r => r.tournament_type === MAHJONG_MAIN && r.player_id === myAccountName);
-                mahjongFilter.season = played ? MAHJONG_MAIN : 'all';
-                mahjongFilter.mode = played ? 'individual_yonma' : 'all_everything';
+                // 記録がある一番新しい大会を最初に見せる。その大会で三麻しか打っていなければ三麻にする
+                const mine = allMahjongRecords.filter(r => r.player_id === myAccountName);
+                mahjongFilter.season = MAHJONG_SEASONS.find(([season]) => mine.some(r => r.tournament_type === season))?.[0] || MAHJONG_MAIN;
+                const played = mine.filter(r => r.tournament_type === mahjongFilter.season);
+                mahjongFilter.mode = played.length > 0 && !played.some(isYonmaRecord) ? 'individual_sanma' : 'individual_yonma';
+                document.getElementById('mj-filters').innerHTML = mahjongFiltersHtml();
                 displayMahjongStats();
             } catch (err) {
                 console.error('麻雀統計取得エラー:', err);
@@ -117,42 +114,35 @@
 
         /** 選んだ大会で使える形式。第一回と第三回に三麻はない */
         function mahjongModeOptions(season) {
-            if (season === 'all') return MAHJONG_MODES.all;
             if (season === MAHJONG_OUTSIDE) return MAHJONG_MODES.outside;
             return [MAHJONG_MAIN, MAHJONG_LEGACY].includes(season) ? MAHJONG_MODES.season.slice(0, 2) : MAHJONG_MODES.season;
         }
 
-        function setMahjongSeason(season) {
-            const { mode } = mahjongFilter;
-            mahjongFilter.season = season;
-            mahjongFilter.length = 'all';
-            if (!mahjongModeOptions(season).some(([id]) => id === mode)) {
-                const wanted = season === 'all' ? 'all_everything' : mode.includes('sanma') ? 'individual_sanma' : 'individual_yonma';
-                mahjongFilter.mode = mahjongModeOptions(season).some(([id]) => id === wanted) ? wanted : 'individual_yonma';
+        /**
+         * 大会・形式・長さを変える。同じ操作欄が統計と対局記録の両方にあり、どちらで変えても両方に効く。
+         * 対局記録の側で変えたときは、上の統計の高さが変わっても見ている場所がずれないようにする
+         */
+        function setMahjongFilter(key, value, el) {
+            const history = el.closest('#mahjong-history');
+            const before = history?.getBoundingClientRect().top;
+            mahjongFilter[key] = value;
+            if (key === 'season') {
+                mahjongFilter.length = 'all';
+                const modes = mahjongModeOptions(value);
+                if (!modes.some(([id]) => id === mahjongFilter.mode)) mahjongFilter.mode = 'individual_yonma';
             }
             displayMahjongStats();
-        }
-
-        function setMahjongMode(mode) {
-            mahjongFilter.mode = mode;
-            displayMahjongStats();
-        }
-
-        function setMahjongLength(length) {
-            mahjongFilter.length = length;
-            displayMahjongStats();
+            if (history) window.scrollBy({ top: history.getBoundingClientRect().top - before, behavior: 'instant' });
         }
 
         /** 大会と形式で絞り込む（長さはここでは見ない） */
         function filterMahjongRecords() {
             const { season, mode } = mahjongFilter;
             return allMahjongRecords.filter(r => {
-                if (season !== 'all' && r.tournament_type !== season) return false;
+                if (r.tournament_type !== season) return false;
                 if (mode === 'team') return !!r.team_name && (isLegacyRecord(r) || r.match_mode === 'チーム戦');
                 if (mode.includes('yonma') && !isYonmaRecord(r)) return false;
                 if (mode.includes('sanma') && !isSanmaRecord(r)) return false;
-                if (mode.endsWith('_in')) return r.tournament_type !== MAHJONG_OUTSIDE;
-                if (mode.endsWith('_out')) return r.tournament_type === MAHJONG_OUTSIDE;
                 return true;
             });
         }
@@ -163,32 +153,41 @@
             // 対局の長さは第三回から記録しているので、記録がある範囲だけで選べるようにする
             const hasLength = records.some(r => r.game_type);
             if (!hasLength) mahjongFilter.length = 'all';
-            renderMahjongFilters(hasLength);
             if (mahjongFilter.length !== 'all') records = records.filter(r => r.game_type === mahjongFilter.length);
 
-            const label = (list, id) => list.find(([value]) => value === id)?.[1] || '';
-            showMahjongHistory(records, [label(MAHJONG_SEASONS, mahjongFilter.season), label(mahjongModeOptions(mahjongFilter.season), mahjongFilter.mode),
-                mahjongFilter.length === 'all' ? '' : mahjongFilter.length].filter(Boolean).join(' ・ '));
+            showMahjongHistory(records);
+            renderMahjongFilters(hasLength);
 
             const players = calculateMahjongStats(records);
             const me = players.find(p => p.id === myAccountName);
             const body = document.getElementById('mj-body');
             body.innerHTML = me ? mahjongBodyHtml(me, players, records) : '<div class="mj-empty"><span class="mj-empty-tile">🀫</span>この条件の対局記録はありません</div>';
+            showMahjongTrend(document.getElementById('mj-trend'), records);
+        }
+
+        /** 大会・形式・長さの操作欄。中身は renderMahjongFilters が両方まとめて更新する */
+        function mahjongFiltersHtml() {
+            return `<div class="mj-seasons" role="group" aria-label="大会">${MAHJONG_SEASONS.map(([value, label]) => `<button type="button" class="mj-pill" data-season="${value}" onclick="setMahjongFilter('season', '${value}', this)">${label}</button>`).join('')}</div>
+                <div class="mj-fields">
+                    <label class="mj-field">形式<select data-mj="mode" onchange="setMahjongFilter('mode', this.value, this)"></select></label>
+                    <label class="mj-field" data-mj="length-field" hidden>長さ<select data-mj="length" onchange="setMahjongFilter('length', this.value, this)"></select></label>
+                    <p class="mj-note" data-mj="length-note" hidden>半荘戦と東風戦の区別は、記録がある対局だけを集計しています。</p>
+                </div>`;
         }
 
         function renderMahjongFilters(hasLength) {
             const { season, mode, length } = mahjongFilter;
-            const pill = (fn, value, label, active) => `<button type="button" class="mj-pill" aria-pressed="${active}" onclick="${fn}('${value}')">${label}</button>`;
+            const each = (selector, fn) => document.querySelectorAll(`#tab-mahjong ${selector}`).forEach(fn);
             const options = (list, selected) => list.map(([value, label]) => `<option value="${value}" ${value === selected ? 'selected' : ''}>${label}</option>`).join('');
-            document.getElementById('mj-seasons').innerHTML = MAHJONG_SEASONS.map(([value, label]) => pill('setMahjongSeason', value, label, value === season)).join('');
-            document.getElementById('mj-mode').innerHTML = options(mahjongModeOptions(season), mode);
-            document.getElementById('mj-length').innerHTML = options([['all', 'すべて'], ['半荘戦', '半荘戦'], ['東風戦', '東風戦']], length);
-            document.getElementById('mj-length-field').hidden = !hasLength;
-            document.getElementById('mj-length-note').hidden = length === 'all' || season === MAHJONG_MAIN;
+            each('[data-season]', el => el.setAttribute('aria-pressed', el.dataset.season === season));
+            each('[data-mj="mode"]', el => { el.innerHTML = options(mahjongModeOptions(season), mode); });
+            each('[data-mj="length"]', el => { el.innerHTML = options([['all', 'すべて'], ['半荘戦', '半荘戦'], ['東風戦', '東風戦']], length); });
+            each('[data-mj="length-field"]', el => { el.hidden = !hasLength; });
+            each('[data-mj="length-note"]', el => { el.hidden = length === 'all' || season === MAHJONG_MAIN; });
         }
 
         /** 率や平均の順位に必要な試合数 */
-        const mahjongMinGames = () => (mahjongFilter.season === 'all' ? 100 : 10);
+        const mahjongMinGames = () => 10;
 
         /** 順位。同じ値なら同じ順位にする */
         function mahjongRank(key, me, players) {
@@ -247,6 +246,7 @@
                     </div>
                     <div class="mj-places" role="group" aria-label="着順の内訳">${bars}</div>
                 </div>
+                <div id="mj-trend"></div>
                 ${hasPoints ? group('得点とスコア', 4, ['avgPoints', 'maxPoints', 'avgScore', 'maxScore']) : group('スコア', 2, ['avgScore', 'maxScore'])}
                 ${group('着順', 3, ['avgRank', 'topRate', 'avoidRate'])}
                 ${group('打ち筋', 3, ['winRate', 'dealRate', 'skill'])}
