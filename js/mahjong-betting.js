@@ -23,6 +23,8 @@ const state = {
     event: null, teams: [], teamMap: {}, memberCounts: {}, members: [],
     standings: {}, // チームID → { rank, points, games, members }
     odds: {}, // 券種 → Map(買い目のキー → { rank, min, max })
+    firstOdds: {}, // 単勝・複勝 → まだ購入のないチームを1口買ったときの予想オッズ [最低, 最高]
+    preview: { key: '', odds: null, requestNo: 0 }, // 選択中の買い目を購入した直後の予想オッズ
     sim: { picks: ['', '', ''], result: null, error: '', requestNo: 0 }, // 収支の試算
     myBets: [], type: 'win', picks: ['', '', ''], buying: false, wasOpen: false,
 };
@@ -62,6 +64,50 @@ function getOdds(type, selection) {
 function oddsText(odds) {
     if (!odds) return '---';
     return odds[0] === odds[1] ? `${odds[0].toFixed(1)}倍` : `${odds[0].toFixed(1)}〜${odds[1].toFixed(1)}倍`;
+}
+
+/** 買い足した直後の予想オッズをサーバーに問い合わせる。計算できなければ null */
+async function fetchPreview(type, selection, units) {
+    const { data, error } = await supabaseClient.rpc('mahjong_bet_preview', {
+        p_event_id: state.event.id, p_bet_type: type, p_selection: selection, p_units: units,
+    });
+    if (error || !data?.ok) {
+        console.error('予想オッズの取得エラー:', error || data);
+        return null;
+    }
+    return [data.min, data.max];
+}
+
+/** 購入のないチームはどれも同じ予想オッズになるので、券種ごとに1チームだけ問い合わせる */
+async function loadFirstOdds() {
+    const entries = isOpen() ? await Promise.all(['win', 'place'].map(async type => {
+        const unbought = state.event.team_ids.find(id => !state.odds[type]?.has(id));
+        return [type, unbought ? await fetchPreview(type, [unbought], 1) : null];
+    })) : [];
+    state.firstOdds = Object.fromEntries(entries);
+}
+
+/** 選択中の買い目と口数での予想オッズを更新する（続けて変わったら最後の結果だけを使う） */
+async function updatePreview() {
+    const preview = state.preview;
+    const requestNo = ++preview.requestNo;
+    const selection = currentSelection();
+    const units = getUnits();
+    const key = selection && units && isOpen() ? `${state.type}:${selection.join()}:${units}` : '';
+    if (key !== preview.key) Object.assign(preview, { key, odds: null, loading: !!key });
+    renderPreview();
+    if (!key) return;
+    const type = state.type;
+    await new Promise(resolve => setTimeout(resolve, 200)); // 口数の入力中に何度も問い合わせない
+    if (requestNo !== preview.requestNo) return;
+    const odds = await fetchPreview(type, selection, units);
+    if (requestNo !== preview.requestNo) return;
+    Object.assign(preview, { odds, loading: false });
+    renderPreview();
+}
+
+function renderPreview() {
+    $('buy-preview').textContent = state.preview.loading ? '計算中...' : oddsText(state.preview.odds);
 }
 
 // ===== 演出 =====
@@ -147,6 +193,7 @@ async function loadBetData() {
         (state.odds[o.bet_type] ||= new Map()).set(o.selection.join(), o);
     });
     state.myBets = myBets;
+    await loadFirstOdds();
 }
 
 async function loadTeams() {
@@ -402,13 +449,15 @@ function renderOdds() {
     const rows = entries.map(([key, rank]) => {
         const ids = key.split(',');
         // 前回の表示からオッズが動いた買い目を光らせる
-        const text = oddsText(getOdds(type, ids));
+        const current = getOdds(type, ids);
+        const first = !current && open && state.firstOdds[type]; // 購入がなければ、1口買ったときの予想を出す
+        const text = oddsText(current || first);
         const oddsKey = `${type}:${key}`;
         const changed = shownOdds.has(oddsKey) && shownOdds.get(oddsKey) !== text;
         shownOdds.set(oddsKey, text);
         const inner = `<span class="odds-rank ${rank <= 3 ? `r${rank}` : ''}">${rank ?? '-'}</span>${single ? logoHtml(ids[0]) : ''}
             <span class="odds-name">${esc(selectionLabel(type, ids))}${single ? standingNote(standings.get(ids[0])) : ''}</span>
-            <span class="odds-value ${changed ? 'changed' : ''}">${text}</span>`;
+            <span class="odds-value ${changed ? 'changed' : ''} ${first ? 'first' : ''}">${first ? '<small>1口買うと</small>' : ''}${text}</span>`;
         return open
             ? `<button type="button" class="odds-row" data-key="${key}" aria-pressed="${key === selectedKey}">${inner}</button>`
             : `<div class="odds-row">${inner}</div>`;
@@ -416,6 +465,7 @@ function renderOdds() {
     $('odds-list').innerHTML = (single ? '' : '<p class="muted mb-2">人気順（上位20件）</p>')
         + (rows || '<p class="muted">まだ購入がありません。</p>');
     renderBuyBox();
+    updatePreview();
 }
 
 function getUnits() {
@@ -664,12 +714,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderPicker();
         renderOdds();
     });
-    $('buy-units').addEventListener('input', renderBuyBox);
+    $('buy-units').addEventListener('input', () => { renderBuyBox(); updatePreview(); });
     $('buy-box').addEventListener('click', (e) => {
         const add = Number(e.target.dataset.add);
         if (!add) return;
         $('buy-units').value = Math.min(10000, (getUnits() || 0) + add);
         renderBuyBox();
+        updatePreview();
     });
     $('buy-button').addEventListener('click', buy);
     $('admin-body').addEventListener('click', async (e) => {

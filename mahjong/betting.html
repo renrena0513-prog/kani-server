@@ -160,6 +160,8 @@
         .odds-rank.r3 { background: linear-gradient(135deg, #ffd9b3, #bd7438); }
         .odds-name { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
         .odds-value { font-weight: 700; font-size: 1.15rem; color: #ffd76a; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .odds-value.first { opacity: .8; text-align: right; }
+        .odds-value.first small { display: block; font-size: .7rem; font-weight: 500; color: var(--text-sub); }
         .odds-value.changed { animation: oddsFlash 1.2s ease-out; }
         .odds-name small { display: block; font-weight: 500; font-size: .76rem; color: var(--text-sub); }
         .plus { color: #8fd0ff; }
@@ -290,6 +292,7 @@
                 <div class="buy-box" id="buy-box">
                     <div class="buy-line"><span>買い目</span><strong id="buy-selection"></strong></div>
                     <div class="buy-line"><span>現在のオッズ</span><strong id="buy-odds"></strong></div>
+                    <div class="buy-line"><span>購入後の予想オッズ</span><strong id="buy-preview"></strong></div>
                     <div class="unit-input">
                         <label for="buy-units">口数</label>
                         <input type="number" class="form-control" id="buy-units" min="1" max="10000" step="1" value="1" inputmode="numeric">
@@ -298,7 +301,7 @@
                         <button type="button" class="chip-btn" style="--chip: #1b1b22" data-add="10">+10</button>
                     </div>
                     <button type="button" class="btn btn-buy" id="buy-button"></button>
-                    <p class="muted mt-2 mb-0">購入後の取り消しはできません。オッズは締切まで変わり、払い戻しは締切時点のオッズで計算します。</p>
+                    <p class="muted mt-2 mb-0">予想オッズは、入力した口数を今購入した場合の倍率です。購入後の取り消しはできません。オッズは締切まで変わり、払い戻しは締切時点のオッズで計算します。</p>
                 </div>
             </section>
 
