@@ -2474,6 +2474,8 @@ async function handleCSVImport(event) {
     reader.readAsText(file);
 }
 
+let pendingRandomRequests = {}; // key: 申請ID
+
 async function fetchTeamRequests() {
     const kickList = document.getElementById('kick-requests-list');
     const dissList = document.getElementById('dissolution-requests-list');
@@ -2497,6 +2499,8 @@ async function fetchTeamRequests() {
     if (badge) { badge.textContent = count; badge.style.display = count > 0 ? 'inline' : 'none'; }
 
     // ランダム参加リクエスト
+    pendingRandomRequests = {};
+    (randoms || []).forEach(r => { pendingRandomRequests[r.id] = r; });
     if (randomList) {
         if (!randoms || randoms.length === 0) {
             randomList.innerHTML = '<p class="text-muted">リクエストはありません</p>';
@@ -2538,8 +2542,12 @@ async function fetchTeamRequests() {
                                 ${teamOptions}
                             </select>
                             <button class="btn btn-success btn-sm"
-                                    onclick="assignRandomJoin('${req.id}', '${req.discord_user_id}', ${JSON.stringify(name)})">
+                                    onclick="assignRandomJoin('${req.id}')">
                                 ✓ チームに加入させる
+                            </button>
+                            <button class="btn btn-primary btn-sm"
+                                    onclick="createTeamForRandomJoin('${req.id}', this)">
+                                👑 リーダーにしてチーム作成
                             </button>
                             <button class="btn btn-outline-danger btn-sm"
                                     onclick="cancelRandomJoin('${req.id}')">
@@ -2623,7 +2631,75 @@ async function rejectRequest(id) {
     fetchTeamRequests();
 }
 
-async function assignRandomJoin(requestId, discordId, name) {
+// 申請者をリーダーにして新しいチームを作成する
+async function createTeamForRandomJoin(requestId, btn) {
+    const req = pendingRandomRequests[requestId];
+    if (!req) return;
+    const name = req.account_name || '名称未設定';
+
+    const input = prompt(`${name} をリーダーにしてチームを作成します。\nチーム名を入力してください（30文字まで。あとからリーダーが変更できます）`, `${name}チーム`.slice(0, 30));
+    if (input === null) return;
+    const teamName = input.trim();
+    if (!teamName) { alert('チーム名を入力してください'); return; }
+    if (teamName.length > 30) { alert('チーム名は30文字以内にしてください'); return; }
+
+    if (btn) btn.disabled = true;
+    try {
+        // 一覧を開いたあとに、取り消しや他チームへの加入が済んでいないか確認
+        const { data: current, error: reqError } = await supabaseClient
+            .from('random_join_requests').select('status').eq('id', requestId).maybeSingle();
+        if (reqError) throw reqError;
+        if (current?.status !== 'pending') {
+            alert('この申請はすでに処理されています');
+            fetchTeamRequests();
+            return;
+        }
+
+        const { data: newTeam, error: teamError } = await supabaseClient
+            .from('teams')
+            .insert({ team_name: teamName, creator_discord_id: req.discord_user_id })
+            .select('id')
+            .single();
+        if (teamError) throw teamError;
+
+        // 未所属のときだけ加入させる。できなければ作ったチームを取り消す
+        const { data: joined, error: joinError } = await supabaseClient
+            .from('profiles')
+            .update({ team_id: newTeam.id })
+            .eq('discord_user_id', req.discord_user_id)
+            .is('team_id', null)
+            .select('discord_user_id');
+        if (joinError || !joined || joined.length === 0) {
+            await supabaseClient.from('teams').delete().eq('id', newTeam.id);
+            if (joinError) throw joinError;
+            alert(`${name} はすでに別のチームに所属しているため、作成できませんでした`);
+            return;
+        }
+
+        const { error: statusError } = await supabaseClient
+            .from('random_join_requests')
+            .update({ status: 'assigned', assigned_team_id: newTeam.id })
+            .eq('id', requestId);
+        if (statusError) {
+            console.error('申請の更新エラー:', statusError);
+            alert('チームは作成しましたが、申請を処理済みにできませんでした。「キャンセル」で申請を消してください。');
+        } else {
+            alert(`「${teamName}」を作成し、${name} をリーダーにしました`);
+        }
+        fetchTeamRequests();
+    } catch (err) {
+        console.error('チーム作成エラー:', err);
+        alert('チーム作成に失敗しました: ' + err.message);
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function assignRandomJoin(requestId) {
+    const req = pendingRandomRequests[requestId];
+    if (!req) return;
+    const discordId = req.discord_user_id;
+    const name = req.account_name || '名称未設定';
     const sel = document.getElementById(`admin-assign-team-${requestId}`);
     const teamId = sel?.value;
     if (!teamId) { alert('チームを選択してください'); return; }
