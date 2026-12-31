@@ -14,7 +14,7 @@ async function loadPokerStats() {
         const [{ data, error }, { data: profileData }] = await Promise.all([
             supabaseClient
                 .from('poker_results')
-                .select('final_score, rank, player_count, match_mode, tournament_type')
+                .select('match_id, event_datetime, team_name, rebuy_count, final_score, rank, player_count, match_mode, tournament_type')
                 .eq('discord_user_id', targetDiscordId),
             supabaseClient
                 .from('profiles')
@@ -45,6 +45,7 @@ async function loadPokerStats() {
 
         document.getElementById('poker-stats-loading').style.display = 'none';
         renderPokerStats();
+        if (document.getElementById('tab-poker').classList.contains('active')) loadPokerTables();
     } catch (err) {
         console.error('ポーカー統計取得エラー:', err);
         document.getElementById('poker-stats-loading').style.display = 'none';
@@ -60,6 +61,8 @@ function renderPokerStats() {
     if (tournament !== 'all') {
         records = records.filter(r => r.tournament_type === tournament);
     }
+
+    pokerHistory.setRows(records, tournament === 'all' ? '全シーズン' : tournament);
 
     const content = document.getElementById('poker-stats-content');
     const noMsg = document.getElementById('poker-no-stats-msg');

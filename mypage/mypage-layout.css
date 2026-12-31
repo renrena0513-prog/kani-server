@@ -152,6 +152,43 @@ body { background: radial-gradient(90% 70% at 15% 0%, #4d3f85 0%, transparent 70
 .act-facts dd { margin: 0; font-size: 1rem; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .act-facts small { font-size: .72rem; font-weight: 500; color: #cfe0d5; }
 
+/* 対局記録の絞り込み */
+.mh-caption { font-size: .88rem; color: var(--mp-sub); }
+.mh-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 10px; align-items: end; margin-bottom: 14px; }
+.mh-field { display: grid; gap: 4px; margin: 0; font-size: .8rem; font-weight: 700; color: var(--mp-sub); }
+.mh-field .mp-select { width: 100%; min-width: 0; }
+.mh-field .mp-select:disabled { opacity: .55; }
+.mh-reset { width: auto; padding-inline: 18px; }
+.mh-recent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-left: auto; font-size: .8rem; color: var(--mp-sub); }
+/* 直近の推移（折れ線グラフ） */
+.mh-trend { position: relative; margin-bottom: 14px; padding: 14px 16px 10px; border-radius: 14px; background: #131a2c; border: 1px solid var(--mp-line); }
+.mh-trend-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.mh-trend-head h5 { margin: 0 auto 0 0; font-size: .95rem; font-weight: 700; color: var(--mp-gold); }
+.mh-seg { display: flex; padding: 3px; border-radius: 10px; background: rgba(255, 255, 255, .09); }
+.mh-seg button { min-height: 36px; padding: 4px 13px; border: 0; border-radius: 8px; background: transparent; color: var(--mp-sub); font-size: .85rem; font-weight: 700; white-space: nowrap; }
+.mh-seg button:hover { color: #fff; }
+.mh-seg button[aria-pressed="true"] { background: var(--mp-gold); color: #2b2008; }
+.mh-trend-sum { margin: 10px 0 4px; font-size: .88rem; color: var(--mp-sub); }
+.mh-trend-sum b { color: var(--mp-text); font-variant-numeric: tabular-nums; }
+.mh-trend-sum small { margin-left: 12px; }
+.mh-plot { height: 230px; border-radius: 8px; cursor: crosshair; touch-action: pan-y; }
+.mh-plot:focus-visible, .mh-seg button:focus-visible { outline: 2px solid var(--mp-gold); outline-offset: 2px; }
+.mh-plot svg { display: block; }
+.mh-plot text { fill: var(--mp-sub); font-size: 12px; font-variant-numeric: tabular-nums; }
+.mh-plot line { stroke: rgba(255, 255, 255, .1); }
+.mh-plot line.is-zero { stroke: rgba(255, 255, 255, .42); }
+.mh-plot polyline { fill: none; stroke: var(--mp-gold); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.mh-plot circle { fill: var(--mp-gold); stroke: #131a2c; stroke-width: 2; }
+.mh-plot .mh-cursor line { stroke: rgba(255, 255, 255, .5); }
+.mh-tip { position: absolute; z-index: 3; padding: 8px 11px; border-radius: 10px; background: #f6f1ff; color: #221a3a; font-size: .84rem; line-height: 1.5; white-space: nowrap; pointer-events: none; box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
+.mh-tip time { font-size: .76rem; color: #5b5276; }
+.mh-tip .act-plus { color: #0b7a45; }
+.mh-tip .act-minus { color: #c0283c; }
+.act-match.is-poker { background: linear-gradient(150deg, #173f74, #0a1f3b 70%); }
+.mh-details summary { min-height: 42px; padding: 9px 14px; border-radius: 10px; background: rgba(0, 0, 0, .25); font-size: .9rem; font-weight: 700; cursor: pointer; }
+.mh-details summary:hover { background: rgba(255, 255, 255, .12); }
+.mh-details .act-table { margin-top: 8px; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
+
 .act-table { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .act-table li { display: grid; grid-template-columns: 28px 32px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 46px; padding: 5px 12px 5px 8px; border-radius: 10px; background: rgba(0, 0, 0, .18); }
 .act-table li.is-me { background: rgba(255, 217, 120, .16); box-shadow: inset 0 0 0 1px var(--mp-gold); }
@@ -212,6 +249,12 @@ body { background: radial-gradient(90% 70% at 15% 0%, #4d3f85 0%, transparent 70
     .act-match-head time { width: 100%; }
     .act-match-body { grid-template-columns: minmax(0, 1fr); padding: 14px 12px; }
     .act-form { gap: 10px 16px; padding: 12px; }
+    .mh-filters { grid-template-columns: 1fr 1fr; }
+    .mh-reset { grid-column: 1 / -1; width: 100%; }
+    .mh-recent { margin-left: 0; }
+    .mh-trend { padding: 12px 10px 8px; }
+    .mh-trend-head h5 { width: 100%; }
+    .mh-seg button { padding: 4px 10px; min-height: 40px; }
     .act-form-places { gap: 4px; }
     .act-form-places li { width: 26px; height: 26px; }
 }

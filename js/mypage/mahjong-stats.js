@@ -166,6 +166,10 @@
             renderMahjongFilters(hasLength);
             if (mahjongFilter.length !== 'all') records = records.filter(r => r.game_type === mahjongFilter.length);
 
+            const label = (list, id) => list.find(([value]) => value === id)?.[1] || '';
+            showMahjongHistory(records, [label(MAHJONG_SEASONS, mahjongFilter.season), label(mahjongModeOptions(mahjongFilter.season), mahjongFilter.mode),
+                mahjongFilter.length === 'all' ? '' : mahjongFilter.length].filter(Boolean).join(' ・ '));
+
             const players = calculateMahjongStats(records);
             const me = players.find(p => p.id === myAccountName);
             const body = document.getElementById('mj-body');
