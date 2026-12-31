@@ -862,20 +862,11 @@
 
             <!-- チーム戦績セクション -->
             <div class="content-card mt-4">
-                <h3 class="section-title">📊 チーム戦績</h3>
+                <h3 class="section-title">📊 チーム戦績（第三回麻雀大会）</h3>
 
                 <!-- チーム統計 -->
                 <h4 class="mb-3">🧮 チーム統計</h4>
                 <div class="team-log-filters mb-3">
-                    <div class="mahjong-filter-group">
-                        <label class="filter-label-mini">🏆 大会</label>
-                        <select id="team-stats-tournament-filter" class="mahjong-filter-select">
-                            <option value="第三回麻雀大会" selected>第三回</option>
-                            <option value="第二回麻雀大会">第二回</option>
-                            <option value="第一回麻雀大会">第一回</option>
-                            <option value="all">全大会</option>
-                        </select>
-                    </div>
                     <div class="mahjong-filter-group">
                         <label class="filter-label-mini">👤 メンバー</label>
                         <div class="custom-dropdown-container">
@@ -895,7 +886,6 @@
                         <select id="team-stats-mode-filter" class="mahjong-filter-select">
                             <option value="all">すべて</option>
                             <option value="四麻">四麻</option>
-                            <option value="三麻">三麻</option>
                         </select>
                     </div>
                     <div class="mahjong-filter-group" id="length-filter-group">
@@ -1330,6 +1320,7 @@
             });
         }
         let teamStatsRecords = [];
+        const TEAM_STATS_TOURNAMENT = '第三回麻雀大会'; // チーム戦績はこの大会の記録だけを表示する
         let selectedNewLeader = null;
         let effectiveDiscordId = null;
         let myPendingRequest = null; // 承認待ちの参加申請 { kind: 'team' | 'random', id, teamName }
@@ -1933,6 +1924,7 @@
                 .select('*')
                 .in('discord_user_id', memberIds)
                 .eq('match_mode', 'チーム戦')
+                .eq('tournament_type', TEAM_STATS_TOURNAMENT)
                 .order('event_datetime', { ascending: false });
 
             console.log('Team stats query result:', results, error);
@@ -1949,8 +1941,8 @@
             applyTeamStatsFilter();
             await renderTeamRanks();
 
-            // メンバー別に得点を集計（第三回デフォルト）
-            renderMemberScores(results, '第三回麻雀大会');
+            // メンバー別に得点を集計
+            renderMemberScores(results, TEAM_STATS_TOURNAMENT);
         }
 
         async function renderMemberScores(results, tournamentFilter) {
@@ -2178,6 +2170,7 @@
                     .from('match_results')
                     .select('*')
                     .eq('match_mode', 'チーム戦')
+                    .eq('tournament_type', TEAM_STATS_TOURNAMENT)
                     .not('team_name', 'is', null);
                 if (error) throw error;
 
@@ -2265,11 +2258,6 @@
                 lengthSelect.dataset.bound = 'true';
                 lengthSelect.addEventListener('change', () => applyTeamStatsFilter());
             }
-            const tournamentSelect = document.getElementById('team-stats-tournament-filter');
-            if (tournamentSelect && !tournamentSelect.dataset.bound) {
-                tournamentSelect.dataset.bound = 'true';
-                tournamentSelect.addEventListener('change', () => applyTeamStatsFilter());
-            }
         }
 
         function getCurrentTeamFilters() {
@@ -2279,9 +2267,7 @@
             const mode = modeSelect ? modeSelect.value : 'all';
             const lengthSelect = document.getElementById('team-stats-length-filter');
             const lengthMode = lengthSelect ? lengthSelect.value : 'all';
-            const tournamentSelect = document.getElementById('team-stats-tournament-filter');
-            const tournament = tournamentSelect ? tournamentSelect.value : '第三回麻雀大会';
-            return { memberId, mode, lengthMode, tournament };
+            return { memberId, mode, lengthMode, tournament: TEAM_STATS_TOURNAMENT };
         }
 
         function applyTeamStatsFilter() {
@@ -2299,12 +2285,6 @@
             if (lengthMode && lengthMode !== 'all') {
                 target = target.filter(r => (r.game_type || '') === lengthMode);
             }
-            // 第三回は三麻なし → 試合形式フィルターの三麻オプションを制御
-            const modeSelect = document.getElementById('team-stats-mode-filter');
-            const sanmaOpt = modeSelect?.querySelector('option[value="三麻"]');
-            if (sanmaOpt) sanmaOpt.style.display = (tournament === '第三回麻雀大会') ? 'none' : '';
-            if (tournament === '第三回麻雀大会' && modeSelect?.value === '三麻') modeSelect.value = 'all';
-
             const stats = calculateTeamAggregate(target);
             renderTeamStats(stats);
 
@@ -2314,7 +2294,6 @@
             teamLogPage = 1;
             applyTeamLogFilters(memberId, mode, lengthMode, tournament);
 
-            // メンバー得点ランキングも大会フィルターに連動
             if (teamStatsRecords.length > 0) {
                 renderMemberScores(teamStatsRecords, tournament);
             }
@@ -2424,7 +2403,7 @@
             const targetMember = memberId ?? current.memberId ?? 'all';
             const targetMode = mode ?? current.mode ?? 'all';
             const targetLengthMode = lengthMode ?? current.lengthMode ?? 'all';
-            const targetTournament = tournament ?? current.tournament ?? '第三回麻雀大会';
+            const targetTournament = tournament ?? current.tournament;
             let filtered = teamLogMatches.slice();
             if (targetTournament && targetTournament !== 'all') {
                 filtered = filtered.filter(m => m.players.some(p => (p.tournament_type || '') === targetTournament));
