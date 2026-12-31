@@ -62,7 +62,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 async function checkAdminStatus() {
     const { data: { user } } = await supabaseClient.auth.getUser();
     if (user) {
-        isAdmin = ADMIN_DISCORD_IDS.includes(user.user_metadata.provider_id);
+        isAdmin = await isCurrentUserAdmin();
     }
 }
 
@@ -980,7 +980,7 @@ async function sendDiscordNotification(matchData, playerCount, bonusReceivers = 
     const MEDALS = ['🥇', '🥈', '🥉'];
     const rankFields = sorted.map(p => {
         const medal = MEDALS[p.rank - 1] || `**${p.rank}位**`;
-        const nameDisplay = p.discord_user_id ? `<@${p.discord_user_id}>` : `**${p.account_name}**`;
+        const nameDisplay = discordMention(p.discord_user_id) || `**${p.account_name}**`;
         const teamInfo = p.team_name ? `\n🏅 ${p.team_name}` : '';
         const scoreStr = (p.final_score > 0 ? '+' : '') + p.final_score;
         const reward = (coinTable[p.rank] || 0).toLocaleString();
@@ -992,9 +992,7 @@ async function sendDiscordNotification(matchData, playerCount, bonusReceivers = 
         };
     });
 
-    const reporterMention = first.submitted_by_discord_user_id
-        ? `<@${first.submitted_by_discord_user_id}>`
-        : '不明';
+    const reporterMention = await getReporterLabel(first.submitted_by_discord_user_id);
 
     const fields = [...rankFields];
     if (bonusReceivers.length > 0) {
@@ -1017,7 +1015,7 @@ async function sendDiscordNotification(matchData, playerCount, bonusReceivers = 
     try {
         const { error } = await supabaseClient.functions.invoke('notify-discord', {
             body: {
-                content: matchData.filter(p => p.discord_user_id).map(p => `<@${p.discord_user_id}>`).join(' '),
+                content: matchData.map(p => discordMention(p.discord_user_id)).filter(Boolean).join(' '),
                 embeds: [embed]
             }
         });
@@ -1126,7 +1124,7 @@ async function sendCashDiscordNotification(matchData, submittedBy) {
 
     const sorted = [...matchData].sort((a, b) => b.chip_delta - a.chip_delta);
     const fields = sorted.map(p => {
-        const nameDisplay = p.discord_user_id ? `<@${p.discord_user_id}>` : `**${p.account_name}**`;
+        const nameDisplay = discordMention(p.discord_user_id) || `**${p.account_name}**`;
         const deltaStr = (p.chip_delta > 0 ? '+' : '') + p.chip_delta.toLocaleString();
         const icon = p.chip_delta > 0 ? '📈' : p.chip_delta < 0 ? '📉' : '➖';
         return {
@@ -1136,7 +1134,7 @@ async function sendCashDiscordNotification(matchData, submittedBy) {
         };
     });
 
-    const reporterMention = submittedBy ? `<@${submittedBy}>` : '不明';
+    const reporterMention = await getReporterLabel(submittedBy);
     fields.push({ name: '✍️ 記録者', value: reporterMention, inline: false });
 
     const embed = {
@@ -1150,7 +1148,7 @@ async function sendCashDiscordNotification(matchData, submittedBy) {
     try {
         const { error } = await supabaseClient.functions.invoke('notify-discord', {
             body: {
-                content: matchData.filter(p => p.discord_user_id).map(p => `<@${p.discord_user_id}>`).join(' '),
+                content: matchData.map(p => discordMention(p.discord_user_id)).filter(Boolean).join(' '),
                 embeds: [embed]
             }
         });

@@ -357,8 +357,7 @@ async function updateAdminNavBadge() {
     try {
         const { data: { user } } = await supabaseClient.auth.getUser();
         if (!user) return;
-        const discordId = user.user_metadata?.provider_id;
-        if (typeof ADMIN_DISCORD_IDS === 'undefined' || !ADMIN_DISCORD_IDS.includes(discordId)) return;
+        if (!await isCurrentUserAdmin()) return;
 
         const { data: pending, count } = await supabaseClient
             .from('team_join_requests')
@@ -379,8 +378,7 @@ async function applyAdminNav() {
     try {
         const { data: { user } } = await supabaseClient.auth.getUser();
         if (!user) return;
-        const discordId = user.user_metadata.provider_id;
-        if (typeof ADMIN_DISCORD_IDS !== 'undefined' && ADMIN_DISCORD_IDS.includes(discordId)) {
+        if (await isCurrentUserAdmin()) {
             document.querySelectorAll('.admin-only').forEach(el => el.style.display = '');
         }
     } catch(e) { console.warn('applyAdminNav:', e); }
@@ -430,8 +428,7 @@ async function applyPageSettingsToNav() {
 
         const { data: { user } } = await supabaseClient.auth.getUser();
         if (!user) return;
-        const discordId = user.user_metadata?.provider_id;
-        const isAdmin = typeof ADMIN_DISCORD_IDS !== 'undefined' && ADMIN_DISCORD_IDS.includes(discordId);
+        const isAdmin = await isCurrentUserAdmin();
 
         const { data } = await supabaseClient.from('page_settings').select('path, is_active');
         if (!data) return;

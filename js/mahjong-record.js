@@ -113,11 +113,10 @@ async function autoFillSelf() {
 async function checkAdminStatus() {
     const { data: { user } } = await supabaseClient.auth.getUser();
     if (user) {
-        // 管理者チェックは実ユーザー（ログイン中の管理者）で行うべきなので、そのまま provider_id を使う。
+        // 管理者チェックは実ユーザー（ログイン中の管理者）で行うべきなので、ログイン中の本人で判定する。
         // ただし、なりすまし中のユーザーが管理者かどうかでUIが変わるのを防ぐため、
         // ログインユーザーが管理者なら常に isAdmin = true にする。
-        const discordId = user.user_metadata.provider_id;
-        isAdmin = ADMIN_DISCORD_IDS.includes(discordId);
+        isAdmin = await isCurrentUserAdmin();
     }
 }
 
@@ -1905,7 +1904,7 @@ async function sendDiscordNotification(matchData, yakumanMap = {}) {
         const scorePart = `（${scorePt > 0 ? '+' : ''}${scorePt.toFixed(1)}）`;
 
         // ユーザーIDがある場合はメンション形式にする
-        const nameDisplay = p.discord_user_id ? `<@${p.discord_user_id}>` : p.account_name;
+        const nameDisplay = discordMention(p.discord_user_id) || p.account_name;
 
         const yakumanList = yakumanMap[p.discord_user_id] || [];
         const yakumanText = yakumanList.length > 0
@@ -1934,7 +1933,7 @@ async function sendDiscordNotification(matchData, yakumanMap = {}) {
     }).join('\n');
 
     // 記録者の表示（メンション）
-    const reporterMention = first.submitted_by_discord_user_id ? `<@${first.submitted_by_discord_user_id}>` : '不明';
+    const reporterMention = await getReporterLabel(first.submitted_by_discord_user_id);
 
     const fields = [
         {
@@ -1972,7 +1971,7 @@ async function sendDiscordNotification(matchData, yakumanMap = {}) {
             body: {
                 target: 'mahjong',
                 // 通知を飛ばすために本文にプレイヤー全員のメンションを入れる（表示はEmbedが主役）
-                content: matchData.filter(p => p.discord_user_id).map(p => `<@${p.discord_user_id}>`).join(' '),
+                content: matchData.map(p => discordMention(p.discord_user_id)).filter(Boolean).join(' '),
                 embeds: [embed]
             }
         });

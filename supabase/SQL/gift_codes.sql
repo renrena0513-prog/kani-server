@@ -53,15 +53,7 @@ BEGIN
 END;
 $$;
 
-create or replace function public.is_admin()
-returns boolean
-language sql
-stable
-as $$
-    select (auth.jwt() -> 'user_metadata' ->> 'provider_id') = any(
-        array['666909228300107797', '1184908452959621233']
-    );
-$$;
+-- public.is_admin() は auth_security.sql で定義している（先に実行しておくこと）
 
 create or replace function public.redeem_gift_code(p_code text)
 returns jsonb

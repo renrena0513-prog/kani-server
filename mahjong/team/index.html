@@ -1356,8 +1356,7 @@
                 : currentUser.user_metadata.provider_id;
 
             // サーバー管理者チェック
-            const myDiscordId = currentUser.user_metadata.provider_id;
-            isServerAdmin = typeof ADMIN_DISCORD_IDS !== 'undefined' && ADMIN_DISCORD_IDS.includes(myDiscordId);
+            isServerAdmin = await isCurrentUserAdmin();
 
             // 対象ユーザーのプロフィール取得
             const { data: profile } = await supabaseClient

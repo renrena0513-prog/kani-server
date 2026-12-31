@@ -123,7 +123,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 async function checkAdminStatus() {
     const { data: { user } } = await supabaseClient.auth.getUser();
     if (user) {
-        isAdmin = ADMIN_DISCORD_IDS.includes(user.user_metadata.provider_id);
+        isAdmin = await isCurrentUserAdmin();
     }
 }
 

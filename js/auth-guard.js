@@ -18,15 +18,7 @@
     const user = session?.user;
 
     // 2. 管理者判定
-    let isAdmin = false;
-    if (user) {
-        // supabase-config.js の ADMIN_DISCORD_IDS を参照、または user_metadata から判定
-        // ここでは supabase-config.js が読み込まれている前提
-        const discordId = user.user_metadata.provider_id;
-        if (typeof ADMIN_DISCORD_IDS !== 'undefined' && ADMIN_DISCORD_IDS.includes(discordId)) {
-            isAdmin = true;
-        }
-    }
+    const isAdmin = user ? await isCurrentUserAdmin() : false;
 
     // 2.5. 非表示ユーザーは全ページブロック
     if (user) {

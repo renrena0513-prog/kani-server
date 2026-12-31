@@ -8,7 +8,7 @@
 
     const user = await getCurrentUser();
     const discordId = user?.user_metadata?.provider_id || null;
-    const isAdmin = !!(discordId && typeof ADMIN_DISCORD_IDS !== 'undefined' && ADMIN_DISCORD_IDS.includes(discordId));
+    const isAdmin = user ? await isCurrentUserAdmin() : false;
 
     if (adminSection) {
         adminSection.style.display = isAdmin ? 'block' : 'none';

@@ -3,7 +3,7 @@
 
     const user = await getCurrentUser();
     const discordId = user?.user_metadata?.provider_id || null;
-    const isAdmin = !!(discordId && typeof ADMIN_DISCORD_IDS !== 'undefined' && ADMIN_DISCORD_IDS.includes(discordId));
+    const isAdmin = user ? await isCurrentUserAdmin() : false;
 
     const exchangeGrid = document.getElementById('exchange-grid');
     const adminSection = document.getElementById('exchange-admin-section');

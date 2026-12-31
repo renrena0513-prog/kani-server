@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <meta name="referrer" content="no-referrer">
+    <title>参加登録 - かに鯖</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        .join-container {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 440px;
+            width: 100%;
+        }
+
+        @media (max-width: 480px) {
+            .join-container {
+                padding: 28px 22px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <main class="join-container">
+        <div class="text-center">
+            <div style="font-size: 3rem;">🦀</div>
+            <h1 class="h3 fw-bold">かに鯖に参加</h1>
+            <p class="text-muted" id="status" role="status">招待リンクを確認しています...</p>
+        </div>
+
+        <form id="join-form" hidden>
+            <div class="mb-3">
+                <label class="form-label" for="display-name">表示名</label>
+                <input class="form-control" id="display-name" maxlength="20" autocomplete="nickname" required>
+                <div class="form-text">ランキングや対戦記録に表示されます。</div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="login-id">ログインID</label>
+                <input class="form-control" id="login-id" pattern="[A-Za-z0-9_]{3,20}" maxlength="20"
+                    title="半角英数字と _ の3〜20文字" autocomplete="username" autocapitalize="none" spellcheck="false"
+                    required>
+                <div class="form-text">半角英数字と _ の3〜20文字。次回のログインで使います。</div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="password">パスワード</label>
+                <input class="form-control" id="password" type="password" minlength="8" maxlength="72"
+                    autocomplete="new-password" required>
+                <div class="form-text">8文字以上。</div>
+            </div>
+            <div class="mb-4">
+                <label class="form-label" for="password-confirm">パスワード（確認）</label>
+                <input class="form-control" id="password-confirm" type="password" maxlength="72"
+                    autocomplete="new-password" required>
+            </div>
+            <button class="btn btn-primary w-100 py-2" type="submit" id="join-btn">参加する</button>
+        </form>
+
+        <div class="alert alert-danger mt-3 mb-0" id="error" role="alert" hidden></div>
+        <p class="text-center mt-4 mb-0"><a href="../login/index.html" id="login-link">登録済みの方・Discordでログインする方</a></p>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        // supabase-js がURLの # 以降を読む前に招待コードを取り出す
+        // （# 以降はサーバーに送られないので、アクセスログに残らない）
+        const inviteCode = window.location.hash.slice(1);
+    </script>
+    <script src="../js/supabase-config.js"></script>
+    <script>
+        const form = document.getElementById('join-form');
+        const statusText = document.getElementById('status');
+        const errorBox = document.getElementById('error');
+        const joinBtn = document.getElementById('join-btn');
+
+        function showError(message) {
+            errorBox.textContent = message;
+            errorBox.hidden = !message;
+        }
+
+        async function callGuestAuth(body) {
+            const { data, error } = await supabaseClient.functions.invoke('guest-auth', { body });
+            if (error) {
+                console.error('guest-auth error:', error);
+                throw new Error('通信に失敗しました。時間をおいて試してください。');
+            }
+            if (data.error) throw new Error(data.error);
+            return data;
+        }
+
+        async function init() {
+            const { data: { session } } = await supabaseClient.auth.getSession();
+            if (session) {
+                statusText.textContent = 'すでにログインしています。';
+                const link = document.getElementById('login-link');
+                link.href = '../index.html';
+                link.textContent = 'ホームへ';
+                return;
+            }
+            if (!inviteCode) {
+                statusText.textContent = '参加には、運営から届いた招待リンクが必要です。';
+                return;
+            }
+            try {
+                const { label } = await callGuestAuth({ action: 'check', code: inviteCode });
+                statusText.textContent = label || 'ログインに使う情報を決めてください。';
+                form.hidden = false;
+            } catch (err) {
+                statusText.textContent = '';
+                showError(err.message);
+            }
+        }
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            showError('');
+            const loginId = document.getElementById('login-id').value;
+            const password = document.getElementById('password').value;
+            if (password !== document.getElementById('password-confirm').value) {
+                showError('確認用のパスワードが一致しません。');
+                return;
+            }
+
+            joinBtn.disabled = true;
+            joinBtn.textContent = '登録中...';
+            try {
+                await callGuestAuth({
+                    action: 'register',
+                    code: inviteCode,
+                    displayName: document.getElementById('display-name').value,
+                    loginId,
+                    password
+                });
+            } catch (err) {
+                showError(err.message);
+                joinBtn.disabled = false;
+                joinBtn.textContent = '参加する';
+                return;
+            }
+
+            try {
+                await loginWithPassword(loginId, password);
+                window.location.replace('../index.html');
+            } catch (err) {
+                // 登録は済んでいるので、再登録ではなくログインへ案内する
+                form.hidden = true;
+                statusText.textContent = '登録は完了しました。下のリンクからログインしてください。';
+                showError(err.message);
+            }
+        });
+
+        init();
+    </script>
+</body>
+
+</html>

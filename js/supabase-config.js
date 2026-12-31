@@ -2,16 +2,30 @@
 const SUPABASE_URL = 'https://hbkacwpvnyqzsdzqphmy.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhia2Fjd3B2bnlxenNkenFwaG15Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njc1MTU4MzQsImV4cCI6MjA4MzA5MTgzNH0.lQs77d4F3H7oBTe9jl2BnqU0pqPLYClTIm-cKkozQkE';
 
-// ===== 管理者設定 =====
-const ADMIN_DISCORD_IDS = [
-    '666909228300107797', // nameless
-    '1184908452959621233',
-];
-
 // Discord通知はSupabase Edge Function「notify-discord」経由で送信する（Webhook URLはサーバー側の環境変数で管理）
 
 // Supabase クライアント初期化
 const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// ===== 管理者判定 =====
+
+// ログイン中の本人が管理者かどうか。管理者リストはDBの admins テーブルで管理する。
+// 結果はページを開いている間だけ使い回す（ログイン・ログアウト時は必ず再読み込みされる）。
+let _adminCheck = null;
+function isCurrentUserAdmin() {
+    if (!_adminCheck) {
+        _adminCheck = (async () => {
+            const { data, error } = await supabaseClient.rpc('is_admin');
+            if (error) {
+                console.error('管理者判定エラー:', error);
+                _adminCheck = null;
+                return false;
+            }
+            return data === true;
+        })();
+    }
+    return _adminCheck;
+}
 
 // ===== なりすまし機能 =====
 
@@ -78,6 +92,37 @@ async function loginWithDiscord() {
     if (error) {
         console.error('ログインエラー:', error.message);
     }
+}
+
+// ===== Discordを使わない人（ゲスト）のログイン =====
+// アカウント作成は join/index.html と Edge Function「guest-auth」で行う。
+// Supabaseのパスワード認証はメール形式が必要なので、ログインIDを実在しないドメインのメールに変換する。
+const GUEST_EMAIL_DOMAIN = 'guest.kani.invalid';
+
+async function loginWithPassword(loginId, password) {
+    const email = `${loginId.trim().toLowerCase()}@${GUEST_EMAIL_DOMAIN}`;
+    const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+    if (!error) return;
+    if (error.code === 'invalid_credentials') throw new Error('ログインIDかパスワードが違います。');
+    if (error.status === 429) throw new Error('試行回数が多すぎます。時間をおいて試してください。');
+    throw new Error('ログインに失敗しました。時間をおいて試してください。');
+}
+
+// ===== Discord通知のメンション =====
+
+// Discordの会員ならメンション文字列、ゲストなら空文字
+function discordMention(userId) {
+    return /^\d+$/.test(userId || '') ? `<@${userId}>` : '';
+}
+
+// 記録者の表示。ゲストはメンションできないので名前を引く
+async function getReporterLabel(userId) {
+    if (!userId) return '不明';
+    const mention = discordMention(userId);
+    if (mention) return mention;
+    const { data } = await supabaseClient
+        .from('profiles').select('account_name').eq('discord_user_id', userId).maybeSingle();
+    return data?.account_name || '不明';
 }
 
 // ログアウト
@@ -178,7 +223,7 @@ async function displayUserInfo() {
 
         // 管理者関連の表示制御（なりすまし中も管理者なら表示）
         const adminElements = document.querySelectorAll('.admin-only');
-        if (ADMIN_DISCORD_IDS.includes(discordId)) {
+        if (await isCurrentUserAdmin()) {
             if (adminButton) adminButton.style.display = 'block';
             adminElements.forEach(el => el.style.setProperty('display', 'block', 'important'));
         } else {
