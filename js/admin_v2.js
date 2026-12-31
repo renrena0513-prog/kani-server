@@ -958,88 +958,143 @@ async function sendDiscordEditLog(title, tournament, mode, matchId, summary) {
     }
 }
 
+let adminUsers = [];
+
 async function fetchUsers() {
     const listBody = document.getElementById('users-list-body');
     if (!listBody) return;
-
-    listBody.innerHTML = '<tr><td colspan="6" class="text-center">読み込み中...</td></tr>';
+    if (adminUsers.length === 0) {
+        listBody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">読み込み中...</td></tr>';
+    }
 
     try {
-        const { data: users, error } = await supabaseClient.from('profiles').select('*').order('account_name');
-        if (error) throw error;
+        const [profiles, pokerProfiles] = await Promise.all([
+            supabaseClient.from('profiles').select('*, teams!team_id(team_name)'),
+            supabaseClient.from('poker_profiles').select('discord_user_id, poker_teams!team_id(team_name)')
+        ]);
+        if (profiles.error) throw profiles.error;
+        if (pokerProfiles.error) console.warn('ポーカーチーム取得エラー:', pokerProfiles.error);
 
-        const filteredUsers = users || [];
-
-        if (!filteredUsers || filteredUsers.length === 0) {
-            listBody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">ユーザーがいません</td></tr>';
-            return;
-        }
-
-        listBody.innerHTML = '';
-        filteredUsers.forEach(user => {
-            const tr = document.createElement('tr');
-            const name = user.account_name || '名前なし';
-            const discordId = user.discord_user_id || '';
-            const coins = user.coins || 0;
-            const teamName = user.team_name || '-';
-            const avatarUrl = user.avatar_url || '';
-            const updatedAt = user.updated_at ? new Date(user.updated_at).toLocaleString('ja-JP') : '-';
-
-            tr.innerHTML = `
-                <td data-label="アバター">
-                    <img src="${escapeHtml(avatarUrl)}" class="rounded-circle border" style="width: 32px; height: 32px;" onerror="this.style.display='none'">
-                </td>
-                <td class="fw-bold" data-label="Discord名 / ニックネーム">${escapeHtml(name)}</td>
-                <td data-label="Discord ID">${escapeHtml(discordId)}</td>
-                <td data-label="最終更新">${escapeHtml(updatedAt)}</td>
-                <td data-label="所持金"><span class="badge bg-light text-dark border">💵 ${coins.toLocaleString()}</span></td>
-                <td data-label="操作">
-                    <div class="d-flex gap-1 flex-wrap">
-                        <button class="btn btn-sm btn-outline-warning btn-coin" data-id="${escapeHtml(discordId)}" data-name="${escapeHtml(name)}" data-coins="${coins}">マネー</button>
-                        <button class="btn btn-sm btn-outline-primary btn-items" data-id="${escapeHtml(discordId)}" data-name="${escapeHtml(name)}">アイテム</button>
-                        <button class="btn btn-sm btn-outline-secondary btn-impersonate" data-id="${escapeHtml(discordId)}" data-name="${escapeHtml(name)}" data-avatar="${escapeHtml(avatarUrl)}">なりすまし</button>
-                        <button class="btn btn-sm ${user.is_hidden ? 'btn-success' : 'btn-outline-danger'} btn-toggle-hidden" data-id="${escapeHtml(discordId)}" data-name="${escapeHtml(name)}" data-hidden="${user.is_hidden ? '1' : '0'}">
-                            ${user.is_hidden ? '表示に戻す' : '非表示'}
-                        </button>
-                    </div>
-                </td>
-            `;
-            listBody.appendChild(tr);
-        });
-
-        // イベントリスナーを追加
-        listBody.querySelectorAll('.btn-coin').forEach(btn => {
-            btn.addEventListener('click', function () {
-                openCoinModal(this.dataset.id, this.dataset.name, parseInt(this.dataset.coins) || 0);
-            });
-        });
-        listBody.querySelectorAll('.btn-items').forEach(btn => {
-            btn.addEventListener('click', function () {
-                openItemsModal(this.dataset.id, this.dataset.name);
-            });
-        });
-        listBody.querySelectorAll('.btn-impersonate').forEach(btn => {
-            btn.addEventListener('click', function () {
-                impersonateUser(this.dataset.id, this.dataset.name, this.dataset.avatar);
-            });
-        });
-        listBody.querySelectorAll('.btn-toggle-hidden').forEach(btn => {
-            btn.addEventListener('click', function () {
-                toggleUserHidden(this.dataset.id, this.dataset.name, this.dataset.hidden === '1');
-            });
-        });
-
+        const pokerTeams = {};
+        (pokerProfiles.data || []).forEach(p => { pokerTeams[p.discord_user_id] = p.poker_teams?.team_name; });
+        adminUsers = (profiles.data || []).map(p => ({
+            ...p,
+            name: p.account_name || '名前なし',
+            isGuest: p.discord_user_id.startsWith('guest_'),
+            mahjongTeam: p.teams?.team_name || '',
+            pokerTeam: pokerTeams[p.discord_user_id] || ''
+        }));
+        renderUsers();
     } catch (err) {
         console.error('ユーザー取得エラー:', err);
-        listBody.innerHTML = `<tr><td colspan="4" class="text-center text-danger">エラー: ${err.message}</td></tr>`;
+        listBody.innerHTML = `<tr><td colspan="6" class="text-center text-danger">エラー: ${escapeHtml(err.message)}</td></tr>`;
     }
+}
+
+function formatUserUpdatedAt(value) {
+    if (!value) return '-';
+    const days = Math.floor((getJSTMidnight() - new Date(value)) / 86400000) + 1;
+    if (days <= 0) return '今日';
+    if (days === 1) return '昨日';
+    if (days < 30) return `${days}日前`;
+    return new Date(value).toLocaleDateString('ja-JP');
+}
+
+function renderUsers() {
+    const normalize = value => value.normalize('NFKC').toLowerCase();
+    const query = normalize(document.getElementById('user-search').value.trim());
+    const filter = document.getElementById('user-filter').value;
+    const sort = document.getElementById('user-sort').value;
+
+    const byName = (a, b) => a.name.localeCompare(b.name, 'ja');
+    const sorters = {
+        name: byName,
+        coins: (a, b) => (b.coins || 0) - (a.coins || 0) || byName(a, b),
+        tip: (a, b) => (b.tip || 0) - (a.tip || 0) || byName(a, b),
+        updated: (a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0)
+    };
+    const inFilter = adminUsers.filter(u => filter === 'hidden'
+        ? u.is_hidden
+        : !u.is_hidden && (filter === 'visible' || u.isGuest === (filter === 'guest')));
+    const users = inFilter
+        .filter(u => normalize([u.name, u.discord_user_id, u.mahjongTeam, u.pokerTeam].join('\n')).includes(query))
+        .sort(sorters[sort]);
+
+    const hiddenCount = adminUsers.filter(u => u.is_hidden).length;
+    document.getElementById('user-count').textContent =
+        (query ? `${inFilter.length}人中 ${users.length}人` : `${users.length}人`)
+        + (filter !== 'hidden' && hiddenCount ? `（ほかに非表示 ${hiddenCount}人）` : '');
+
+    const listBody = document.getElementById('users-list-body');
+    if (users.length === 0) {
+        listBody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">該当するユーザーはいません</td></tr>';
+        return;
+    }
+
+    listBody.replaceChildren(...users.map(user => {
+        const id = user.discord_user_id;
+        const teams = [user.mahjongTeam && `🀄 ${user.mahjongTeam}`, user.pokerTeam && `🃏 ${user.pokerTeam}`].filter(Boolean);
+        const tr = document.createElement('tr');
+        tr.classList.toggle('is-hidden-user', !!user.is_hidden);
+        tr.innerHTML = `
+            <td>
+                <div class="user-cell">
+                    <img src="${escapeHtml(user.avatar_url || '')}" alt="" loading="lazy" onerror="this.onerror=null;this.src='https://cdn.discordapp.com/embed/avatars/0.png'">
+                    <div>
+                        <a href="../mypage/index.html?user=${encodeURIComponent(id)}">${escapeHtml(user.name)}</a>
+                        ${user.isGuest ? '<span class="badge text-bg-info ms-1">招待リンク</span>' : ''}
+                        ${user.is_hidden ? '<span class="badge text-bg-secondary ms-1">非表示</span>' : ''}
+                        <div><button type="button" class="user-id" title="IDをコピー">${escapeHtml(user.isGuest ? `${id.slice(0, 14)}…` : id)}</button></div>
+                    </div>
+                </div>
+            </td>
+            <td data-label="チーム">${teams.map(t => `<div>${escapeHtml(t)}</div>`).join('') || '<span class="text-muted">なし</span>'}</td>
+            <td class="text-end" data-label="所持金">${(user.coins || 0).toLocaleString()}</td>
+            <td class="text-end" data-label="チップ">${(user.tip || 0).toLocaleString()}</td>
+            <td data-label="最終更新" title="${user.updated_at ? new Date(user.updated_at).toLocaleString('ja-JP') : ''}">${formatUserUpdatedAt(user.updated_at)}</td>
+            <td>
+                <div class="user-actions">
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-action="coins">マネー</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-action="items">アイテム</button>
+                    <div class="dropdown">
+                        <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"
+                            data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false">その他</button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><button type="button" class="dropdown-item" data-action="impersonate">なりすまし</button></li>
+                            <li><button type="button" class="dropdown-item ${user.is_hidden ? '' : 'text-danger'}" data-action="hidden">${user.is_hidden ? '表示に戻す' : '非表示にする'}</button></li>
+                        </ul>
+                    </div>
+                </div>
+            </td>
+        `;
+
+        const on = (selector, handler) => tr.querySelector(selector).addEventListener('click', handler);
+        on('.user-id', async e => {
+            const btn = e.currentTarget;
+            const label = btn.textContent;
+            try {
+                await navigator.clipboard.writeText(id);
+                btn.textContent = 'コピーしました';
+                setTimeout(() => { btn.textContent = label; }, 1200);
+            } catch (err) {
+                prompt('IDをコピーしてください', id);
+            }
+        });
+        on('[data-action="coins"]', () => openCoinModal(id, user.name, user.coins || 0));
+        on('[data-action="items"]', () => openItemsModal(id, user.name));
+        on('[data-action="impersonate"]', () => impersonateUser(id, user.name, user.avatar_url || ''));
+        on('[data-action="hidden"]', () => toggleUserHidden(id, user.name, !!user.is_hidden));
+        return tr;
+    }));
 }
 
 async function toggleUserHidden(userId, userName, isHidden) {
     if (!userId) return;
     const nextHidden = !isHidden;
-    const actionLabel = nextHidden ? '非表示にする' : '表示に戻す';
-    if (!confirm(`${userName} を${actionLabel}しますか？`)) return;
+    const question = nextHidden
+        ? `${userName} を非表示にしますか？\n一覧やランキングに出なくなり、本人もサイトを使えなくなります。`
+        : `${userName} を表示に戻しますか？`;
+    if (!confirm(question)) return;
     toggleLoading(true);
     try {
         const { error } = await supabaseClient

@@ -108,6 +108,148 @@
             margin-bottom: 20px;
         }
 
+        /* ユーザー一覧 */
+        .user-toolbar {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 11rem 12rem;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        .user-toolbar .form-control,
+        .user-toolbar .form-select {
+            padding-left: 14px;
+        }
+
+        .user-table th,
+        .user-table td {
+            padding: 10px 12px;
+            white-space: nowrap;
+        }
+
+        .user-table td {
+            font-variant-numeric: tabular-nums;
+        }
+
+        .user-table td:nth-child(2) {
+            font-size: 0.875rem;
+        }
+
+        .user-table td:first-child {
+            white-space: normal;
+        }
+
+        .user-cell {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .user-cell img {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            object-fit: cover;
+            background: #e9ecef;
+            flex-shrink: 0;
+        }
+
+        .user-cell a {
+            color: inherit;
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+        .user-cell a:hover {
+            text-decoration: underline;
+        }
+
+        .user-id {
+            border: 0;
+            padding: 0;
+            background: none;
+            color: #6c757d;
+            font-size: 0.75rem;
+        }
+
+        .user-id:hover {
+            text-decoration: underline;
+        }
+
+        .user-actions {
+            display: flex;
+            gap: 6px;
+        }
+
+        .user-actions .btn {
+            padding: 5px 10px;
+            border-width: 1px;
+            font-size: 0.8125rem;
+        }
+
+        .user-table .is-hidden-user .user-cell {
+            opacity: 0.6;
+        }
+
+        @media (max-width: 1199px) {
+            .user-toolbar {
+                grid-template-columns: 1fr 1fr;
+            }
+
+            .user-toolbar input {
+                grid-column: 1 / -1;
+            }
+
+            .user-table thead {
+                display: none;
+            }
+
+            .user-table,
+            .user-table tbody {
+                display: block;
+            }
+
+            .user-table tr {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 6px 12px;
+                padding: 14px;
+                margin-bottom: 10px;
+                background: #fff;
+                border: 1px solid #dee2e6;
+                border-radius: 12px;
+            }
+
+            .user-table td {
+                border: 0;
+                padding: 0;
+                background: none;
+                box-shadow: none;
+                white-space: normal;
+                text-align: left !important;
+            }
+
+            .user-table td:first-child,
+            .user-table td:last-child {
+                grid-column: 1 / -1;
+            }
+
+            .user-table td[data-label]::before {
+                content: attr(data-label);
+                display: block;
+                color: #6c757d;
+                font-size: 0.75rem;
+            }
+
+            .user-actions .btn {
+                min-height: 40px;
+            }
+
+            .user-actions > .btn {
+                flex: 1;
+            }
+        }
+
         th.sortable {
             cursor: pointer;
             position: relative;
@@ -322,7 +464,6 @@
             }
 
             #logs-pane .section-toolbar .d-flex.gap-2,
-            #users-pane .section-toolbar .d-flex.gap-2,
             #records-pane .section-toolbar .d-flex.gap-2 {
                 width: 100%;
                 flex-wrap: wrap;
@@ -362,22 +503,16 @@
                 gap: 6px;
             }
 
-            #users-pane .table-responsive,
             #logs-pane .table-responsive,
             #records-pane .table-responsive {
                 overflow-x: hidden;
             }
 
-            #users-pane table thead,
             #logs-pane table thead,
             #records-pane table thead {
                 display: none;
             }
 
-            #users-pane table,
-            #users-pane tbody,
-            #users-pane tr,
-            #users-pane td,
             #logs-pane table,
             #logs-pane tbody,
             #logs-pane tr,
@@ -390,7 +525,6 @@
                 width: 100%;
             }
 
-            #users-pane tbody tr,
             #logs-pane tbody tr,
             #records-pane tbody tr {
                 background: #fff;
@@ -400,14 +534,12 @@
                 box-shadow: 0 6px 16px rgba(0,0,0,0.08);
             }
 
-            #users-pane td,
             #logs-pane td,
             #records-pane td {
                 border: none;
                 padding: 6px 0;
             }
 
-            #users-pane td::before,
             #logs-pane td::before,
             #records-pane td::before {
                 content: attr(data-label);
@@ -852,27 +984,37 @@
 
                         <!-- ユーザー一覧タブ -->
                         <div class="tab-pane fade" id="users-pane" role="tabpanel" tabindex="0">
-                            <h2 class="mb-4" style="font-family: var(--font-title); color: var(--deep-gray);">👥
-                                Discord連携ユーザー一覧</h2>
-                            <div class="table-responsive">
-                                <table class="table table-hover align-middle">
-                                    <thead class="table-light">
-                                        <tr>
-                                            <th>アバター</th>
-                                            <th>Discord名 / ニックネーム</th>
-                                            <th>Discord ID</th>
-                                            <th>最終更新</th>
-                                            <th>所持金</th>
-                                            <th>操作</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="users-list-body">
-                                        <tr>
-                                            <td colspan="6" class="text-center text-muted py-4">読み込み中...</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
+                            <h2 class="mb-3" style="font-family: var(--font-title); color: var(--deep-gray);">👥 ユーザー一覧</h2>
+                            <div class="user-toolbar">
+                                <input type="search" class="form-control" id="user-search" placeholder="名前・チーム・IDで検索"
+                                    aria-label="ユーザーを検索" oninput="renderUsers()">
+                                <select class="form-select" id="user-filter" aria-label="絞り込み" onchange="renderUsers()">
+                                    <option value="visible">全員</option>
+                                    <option value="discord">Discord</option>
+                                    <option value="guest">招待リンク</option>
+                                    <option value="hidden">非表示</option>
+                                </select>
+                                <select class="form-select" id="user-sort" aria-label="並べ替え" onchange="renderUsers()">
+                                    <option value="name">名前順</option>
+                                    <option value="coins">所持金が多い順</option>
+                                    <option value="tip">チップが多い順</option>
+                                    <option value="updated">最近更新された順</option>
+                                </select>
                             </div>
+                            <p class="text-muted small mb-2" id="user-count" role="status"></p>
+                            <table class="table table-hover align-middle user-table">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>ユーザー</th>
+                                        <th>チーム</th>
+                                        <th class="text-end">所持金</th>
+                                        <th class="text-end">チップ</th>
+                                        <th>最終更新</th>
+                                        <th>操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="users-list-body"></tbody>
+                            </table>
                         </div>
 
                         <!-- チーム管理申請タブ -->
@@ -1914,7 +2056,7 @@
         <script src="../js/badge-utils.js"></script>
         <script src="../js/navigation.js"></script>
         <!-- 管理ロジック -->
-        <script src="../js/admin_v2.js?v=20261231_01"></script>
+        <script src="../js/admin_v2.js?v=20261231_02"></script>
         <script src="../js/admin-pages.js"></script>
         <script src="../js/admin-poker.js"></script>
         <script src="../js/admin-guests.js"></script>
