@@ -27,6 +27,7 @@ const state = {
     standings: {}, // チームID → { rank, points, games, members }
     odds: {}, // 券種 → Map(買い目のキー → { rank, min, max })
     firstOdds: {}, // 単勝・複勝 → まだ購入のないチームを1口買ったときの予想オッズ [最低, 最高]
+    unboughtOdds: {}, // 組み合わせの券種 → Map(まだ購入のない買い目のキー → 1口買ったときの予想オッズ)
     preview: { key: '', odds: null, requestNo: 0 }, // 選択中の買い目を購入した直後の予想オッズ
     sim: { picks: ['', '', ''], result: null, error: '', requestNo: 0 }, // 収支の試算
     myBets: [], type: 'win', picks: ['', '', ''], box: false, boxTeams: [], buying: false, wasOpen: false,
@@ -90,6 +91,41 @@ async function loadFirstOdds() {
     state.firstOdds = Object.fromEntries(entries);
 }
 
+const shuffledKeys = {}; // 券種 → 全部の買い目を混ぜた並び
+
+/** まだ購入のない買い目。倍率はどれも同じになるので、開くたびに違う組み合わせが出るよう順番を混ぜておく */
+function unboughtKeys(type) {
+    const teams = [...state.event.team_ids].sort();
+    const id = teams.join();
+    if (shuffledKeys[type]?.id !== id) {
+        const { count, ordered } = BET_TYPES[type];
+        let combos = [[]];
+        for (let i = 0; i < count; i++) {
+            combos = combos.flatMap(c => teams.filter(t => (ordered ? !c.includes(t) : !c.length || t > c.at(-1))).map(t => [...c, t]));
+        }
+        for (let i = combos.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [combos[i], combos[j]] = [combos[j], combos[i]];
+        }
+        shuffledKeys[type] = { id, keys: combos.map(c => c.join()) };
+    }
+    return shuffledKeys[type].keys.filter(key => !state.odds[type]?.has(key));
+}
+
+/** 高倍率の一覧に出す、購入のない買い目の予想オッズを取る（新しく取れたら true）。ワイドだけは買い目ごとに幅が違うので1件ずつ問い合わせる */
+async function loadUnboughtOdds(type) {
+    if (BET_TYPES[type].count === 1 || !isOpen() || !state.odds[type] || state.unboughtOdds[type]) return false;
+    const cache = state.unboughtOdds;
+    const keys = unboughtKeys(type).slice(0, TOP_COUNT);
+    cache[type] = new Map();
+    const asked = await Promise.all((type === 'wide' ? keys : keys.slice(0, 1)).map(key => fetchPreview(type, key.split(','), 1)));
+    keys.forEach((key, i) => {
+        const odds = type === 'wide' ? asked[i] : asked[0];
+        if (odds) cache[type].set(key, odds);
+    });
+    return cache === state.unboughtOdds; // 待っている間に倍率が動いていたら、この結果は使わない
+}
+
 /** 選択中の買い目と口数での予想オッズを更新する（続けて変わったら最後の結果だけを使う） */
 async function updatePreview() {
     const preview = state.preview;
@@ -126,6 +162,7 @@ function renderPreview() {
 // ===== 演出 =====
 
 const shownOdds = new Map(); // 画面に出した最後のオッズ（変化を光らせるため）
+const flashUntil = new Map(); // オッズを光らせ終える時刻（すぐ描き直しても、両方の一覧に出ていても光らせる）
 const TILES = [['東'], ['南'], ['西'], ['北'], ['', 'white'], ['發', 'green'], ['中', 'red'], ['一'], ['九'], ['萬', 'red']];
 const rand = (min, max) => min + Math.random() * (max - min);
 const tileHtml = (char, color = '', style = '') => `<span class="tile ${color}" style="${style}">${char}</span>`;
@@ -206,7 +243,8 @@ async function loadBetData() {
         (state.odds[o.bet_type] ||= new Map()).set(o.selection.join(), o);
     });
     state.myBets = myBets;
-    await loadFirstOdds();
+    state.unboughtOdds = {}; // 倍率が動いたので取り直す
+    await Promise.all([loadFirstOdds(), loadUnboughtOdds(state.type)]);
 }
 
 async function loadTeams() {
@@ -495,22 +533,26 @@ function renderOdds() {
     const byRank = (a, b) => (a[1] ?? Infinity) - (b[1] ?? Infinity) || 0;
     const bought = [...odds].map(([key, o]) => [key, o.rank, o.max]).sort((a, b) => a[0].localeCompare(b[0])); // 同じ順位の並びを固定する
     const popular = single ? state.event.team_ids.map(id => [id, odds.get(id)?.rank]).sort(byRank) : [...bought].sort(byRank).slice(0, TOP_COUNT);
-    const highest = single ? [] : bought.map(([key, , max]) => [key, 1 + bought.filter(b => b[2] > max).length]).sort(byRank).slice(0, TOP_COUNT);
+    // 高倍率は、必ず一番高くなる未購入の買い目から出す。足りないときと締切後は、購入のある買い目を倍率の高い順に出す
+    loadUnboughtOdds(type).then(loaded => { if (loaded && type === state.type) renderOdds(); });
+    const unbought = single ? null : state.unboughtOdds[type];
+    const unboughtCount = unbought?.size ? unboughtKeys(type).length : 0;
+    const highest = single ? [] : [...(unbought?.keys() || [])].map(key => [key])
+        .concat(bought.map(([key, , max]) => [key, 1 + unboughtCount + bought.filter(b => b[2] > max).length]).sort(byRank)).slice(0, TOP_COUNT);
     const order = currentOrder();
     const selectedKey = order && !order.box ? normalize(type, order.teams).join() : null;
     const open = isOpen();
 
     const standings = single ? new Map(rankedTeams().map(t => [t.id, t])) : null;
-    const flashed = new Set(); // 両方の一覧に出る買い目は、どちらも光らせる
     const rowHtml = ([key, rank]) => {
         const ids = key.split(',');
         // 前回の表示からオッズが動いた買い目を光らせる
         const current = getOdds(type, ids);
-        const first = !current && open && state.firstOdds[type]; // 購入がなければ、1口買ったときの予想を出す
+        const first = !current && open && (single ? state.firstOdds[type] : unbought?.get(key)); // 購入がなければ、1口買ったときの予想を出す
         const text = oddsText(current || first);
         const oddsKey = `${type}:${key}`;
-        if (shownOdds.has(oddsKey) && shownOdds.get(oddsKey) !== text) flashed.add(oddsKey);
-        const changed = flashed.has(oddsKey);
+        if (shownOdds.has(oddsKey) && shownOdds.get(oddsKey) !== text) flashUntil.set(oddsKey, Date.now() + 1200);
+        const changed = flashUntil.get(oddsKey) > Date.now();
         shownOdds.set(oddsKey, text);
         const inner = `<span class="odds-rank ${rank <= 3 ? `r${rank}` : ''}">${rank ?? '-'}</span>${single ? logoHtml(ids[0]) : ''}
             <span class="odds-name">${esc(selectionLabel(type, ids))}${single ? standingNote(standings.get(ids[0])) : ''}</span>
@@ -519,9 +561,10 @@ function renderOdds() {
             ? `<button type="button" class="odds-row" data-key="${key}" aria-pressed="${key === selectedKey}">${inner}</button>`
             : `<div class="odds-row">${inner}</div>`;
     };
-    const listHtml = (title, entries) => `<h3 class="odds-heading">${title}<small>上位${TOP_COUNT}</small></h3>${entries.map(rowHtml).join('')}`;
+    const listHtml = (title, note, entries) => `<h3 class="odds-heading">${title}<small>${note}</small></h3>${entries.map(rowHtml).join('')}`;
     $('odds-list').innerHTML = single ? popular.map(rowHtml).join('')
-        : bought.length ? listHtml('人気', popular) + listHtml('高倍率', highest)
+        : bought.length ? listHtml('人気', `上位${TOP_COUNT}`, popular)
+            + listHtml('高倍率', unboughtCount >= TOP_COUNT ? 'まだ誰も買っていない買い目' : `上位${TOP_COUNT}`, highest)
             : '<p class="muted">まだ購入がありません。</p>';
     renderBuyBox();
     updatePreview();
