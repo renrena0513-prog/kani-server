@@ -6,6 +6,7 @@ const UNIT_PRICE = 1000;
 const REFRESH_MS = 60000; // 通常はリアルタイム通知で更新する。これは通知が届かなかったときの保険
 const DEFAULT_TITLE = '第三回麻雀大会 リーグ戦予想';
 const DEFAULT_CLOSES_AT = '2027-01-15T23:59'; // 日本時間。この時刻になると自動で締め切る
+const TOURNAMENT = '第三回麻雀大会'; // 成績を集計する大会
 const THIRD_TEAMS_FROM = new Date('2026-12-01T00:00:00+09:00'); // これ以降に作られたチームが第三回の参加チーム
 
 const BET_TYPES = {
@@ -19,7 +20,8 @@ const BET_TYPES = {
 
 const state = {
     userId: null, isAdmin: false, coins: 0,
-    event: null, teams: [], teamMap: {}, memberCounts: {},
+    event: null, teams: [], teamMap: {}, memberCounts: {}, members: [],
+    standings: {}, // チームID → { rank, points, games, members }
     odds: {}, // 券種 → Map(買い目のキー → { rank, min, max })
     myBets: [], type: 'win', picks: ['', '', ''], buying: false, wasOpen: false,
 };
@@ -36,7 +38,7 @@ const selectionLabel = (type, ids) => ids.map(teamName).join(BET_TYPES[type].ord
 
 function logoHtml(id) {
     const url = state.teamMap[id]?.logo_badge?.image_url;
-    return url ? `<img class="team-logo" src="${esc(url)}" alt="">` : '';
+    return url ? `<img class="team-logo" src="${esc(url)}" alt="">` : '<span class="team-logo no-logo" aria-hidden="true">🏅</span>';
 }
 
 /** 締切は「1月16日 0:00」だと誤解されやすいので、0時ちょうどは前日の24:00と表示する */
@@ -151,12 +153,41 @@ async function loadTeams() {
         fetchAll(() => supabaseClient.from('teams')
             .select('id, team_name, created_at, logo_badge:badges!logo_badge_id(image_url)').order('created_at').order('id')),
         fetchAll(() => supabaseClient.from('profiles')
-            .select('discord_user_id, team_id').not('team_id', 'is', null).order('discord_user_id')),
+            .select('discord_user_id, team_id, account_name, is_hidden').not('team_id', 'is', null).order('discord_user_id')),
     ]);
     state.teams = teams;
     state.teamMap = Object.fromEntries(teams.map(t => [t.id, t]));
+    state.members = members;
     state.memberCounts = {};
     members.forEach(m => { state.memberCounts[m.team_id] = (state.memberCounts[m.team_id] || 0) + 1; });
+}
+
+/** 第三回チーム戦の成績を集計する。得点は麻雀大会ランキングの「合計得点」と同じ計算（点数 − 持ち点の合計） */
+async function loadStandings() {
+    const records = await fetchAll(() => supabaseClient.from('match_results')
+        .select('id, team_id, discord_user_id, account_name, mahjong_mode, raw_points, rank')
+        .eq('tournament_type', TOURNAMENT).eq('match_mode', 'チーム戦').not('team_id', 'is', null).order('id'));
+
+    const newStat = (name) => ({ name, points: 0, games: 0, ranks: [0, 0, 0, 0] });
+    const teams = {};
+    const teamOf = (id) => (teams[id] ||= { ...newStat(), members: {} });
+    state.teams.forEach(t => teamOf(t.id));
+    // まだ対局していないメンバーも一覧に出す
+    state.members.filter(m => !m.is_hidden).forEach(m => {
+        teamOf(m.team_id).members[m.discord_user_id] = newStat(m.account_name);
+    });
+    records.forEach(r => {
+        const team = teamOf(r.team_id);
+        const memberKey = r.discord_user_id || `name:${r.account_name}`;
+        const member = (team.members[memberKey] ||= newStat(r.account_name));
+        const points = r.raw_points == null ? 0 : Number(r.raw_points) - (r.mahjong_mode === '三麻' ? 35000 : 25000);
+        [team, member].forEach(s => {
+            s.points += points;
+            s.games += 1;
+            if (r.rank >= 1 && r.rank <= 4) s.ranks[r.rank - 1] += 1;
+        });
+    });
+    state.standings = teams;
 }
 
 // ===== 表示 =====
@@ -191,6 +222,39 @@ function render() {
     renderMyBets();
 }
 
+const signed = (n) => `${n > 0 ? '+' : ''}${money(n)}`;
+const pointsClass = (n) => (n < 0 ? 'minus' : 'plus');
+
+/** 対象チームを合計得点の高い順に並べ、順位を付ける（対局のないチームは順位なし） */
+function rankedTeams() {
+    const list = state.event.team_ids.map(id => ({ id, ...(state.standings[id] || { points: 0, games: 0, ranks: [0, 0, 0, 0], members: {} }) }));
+    list.sort((a, b) => (b.games > 0) - (a.games > 0) || b.points - a.points);
+    list.forEach(t => { t.rank = t.games ? 1 + list.filter(o => o.games && o.points > t.points).length : null; });
+    return list;
+}
+
+function averageRank(s) {
+    const total = s.ranks.reduce((a, b) => a + b, 0);
+    return total ? (s.ranks.reduce((sum, n, i) => sum + n * (i + 1), 0) / total).toFixed(2) : '-';
+}
+
+function renderStandings() {
+    if (!state.event) return;
+    const opened = new Set([...document.querySelectorAll('.standing[open]')].map(el => el.dataset.team));
+    $('standings').innerHTML = rankedTeams().map(t => {
+        const members = Object.values(t.members).sort((a, b) => (b.games > 0) - (a.games > 0) || b.points - a.points);
+        const rows = members.map(m => `<tr><td>${esc(m.name || '名称未設定')}</td>
+            <td class="num ${m.games ? pointsClass(m.points) : ''}">${m.games ? signed(m.points) : '-'}</td>
+            <td class="num">${m.games}</td><td class="num">${averageRank(m)}</td><td class="num">${m.games ? m.ranks.join('-') : '-'}</td></tr>`).join('');
+        return `<details class="standing" data-team="${t.id}" ${opened.has(t.id) ? 'open' : ''}>
+            <summary><span class="odds-rank ${t.rank <= 3 && t.rank ? `r${t.rank}` : ''}">${t.rank ?? '-'}</span>${logoHtml(t.id)}
+                <span class="odds-name">${esc(teamName(t.id))}<small>${t.games}戦</small></span>
+                <span class="standing-points ${t.games ? pointsClass(t.points) : ''}">${t.games ? signed(t.points) : '記録なし'}</span></summary>
+            <div class="table-responsive"><table class="bet-table"><thead><tr><th>メンバー</th><th class="num">得点</th><th class="num">対局</th><th class="num">平均順位</th><th class="num">1-2-3-4着</th></tr></thead>
+                <tbody>${rows || '<tr><td colspan="5">メンバーがいません</td></tr>'}</tbody></table></div></details>`;
+    }).join('');
+}
+
 function renderResult() {
     const event = state.event;
     $('result-panel').hidden = event.status !== 'settled';
@@ -211,26 +275,37 @@ function renderTypeTabs() {
     $('type-desc').textContent = BET_TYPES[state.type].desc;
 }
 
+/** 標準のselectは画像を出せないので、Bootstrapのドロップダウンでアイコン付きの選択欄を作る */
 function renderPicker() {
     const { count, ordered } = BET_TYPES[state.type];
     const picker = $('picker');
+    picker.querySelectorAll('.team-select').forEach(el => bootstrap.Dropdown.getInstance(el)?.dispose());
     picker.hidden = count === 1 || !isOpen();
     picker.style.display = picker.hidden ? 'none' : '';
     if (picker.hidden) return;
     picker.classList.toggle('two', count === 2);
     picker.innerHTML = Array.from({ length: count }, (_, i) => {
+        const picked = state.picks[i];
         const options = state.event.team_ids.map(id => {
-            const usedElsewhere = state.picks.some((p, j) => j < count && j !== i && p === id);
-            return `<option value="${id}" ${state.picks[i] === id ? 'selected' : ''} ${usedElsewhere ? 'disabled' : ''}>${esc(teamName(id))}</option>`;
+            const usedElsewhere = state.picks.some((p, k) => k < count && k !== i && p === id);
+            return `<li><button type="button" class="dropdown-item ${picked === id ? 'active' : ''}" data-slot="${i}" data-team="${id}"
+                ${picked === id ? 'aria-current="true"' : ''} ${usedElsewhere ? 'disabled' : ''}>${logoHtml(id)}<span>${esc(teamName(id))}</span></button></li>`;
         }).join('');
-        return `<div><label for="pick-${i}">${ordered ? `${i + 1}位` : `${i + 1}チーム目`}</label>
-            <select class="form-select" id="pick-${i}" data-slot="${i}"><option value="">選択してください</option>${options}</select></div>`;
+        const clear = picked ? `<li><button type="button" class="dropdown-item" data-slot="${i}" data-team="">選択を解除</button></li>` : '';
+        return `<div class="dropdown"><span class="picker-label" id="pick-label-${i}">${ordered ? `${i + 1}位` : `${i + 1}チーム目`}</span>
+            <button type="button" class="team-select" id="pick-${i}" data-bs-toggle="dropdown" aria-expanded="false" aria-labelledby="pick-label-${i} pick-${i}">
+                ${picked ? `${logoHtml(picked)}<span>${esc(teamName(picked))}</span>` : '<span class="placeholder-text">選択してください</span>'}</button>
+            <ul class="dropdown-menu team-menu">${clear}${options}</ul></div>`;
     }).join('');
 }
 
 function currentSelection() {
     const picks = state.picks.slice(0, BET_TYPES[state.type].count);
     return picks.every(Boolean) ? picks : null;
+}
+
+function standingNote(t) {
+    return t?.games ? `<small>現在${t.rank}位 <span class="${pointsClass(t.points)}">${signed(t.points)}</span></small>` : '<small>記録なし</small>';
 }
 
 function renderOdds() {
@@ -244,6 +319,7 @@ function renderOdds() {
     const selectedKey = selection && normalize(type, selection).join();
     const open = isOpen();
 
+    const standings = single ? new Map(rankedTeams().map(t => [t.id, t])) : null;
     const rows = entries.map(([key, rank]) => {
         const ids = key.split(',');
         // 前回の表示からオッズが動いた買い目を光らせる
@@ -252,7 +328,7 @@ function renderOdds() {
         const changed = shownOdds.has(oddsKey) && shownOdds.get(oddsKey) !== text;
         shownOdds.set(oddsKey, text);
         const inner = `<span class="odds-rank ${rank <= 3 ? `r${rank}` : ''}">${rank ?? '-'}</span>${single ? logoHtml(ids[0]) : ''}
-            <span class="odds-name">${esc(selectionLabel(type, ids))}</span>
+            <span class="odds-name">${esc(selectionLabel(type, ids))}${single ? standingNote(standings.get(ids[0])) : ''}</span>
             <span class="odds-value ${changed ? 'changed' : ''}">${text}</span>`;
         return open
             ? `<button type="button" class="odds-row" data-key="${key}" aria-pressed="${key === selectedKey}">${inner}</button>`
@@ -341,6 +417,17 @@ async function buy() {
     }
 }
 
+/** 成績を取り直す。失敗しても購入はできるようにする */
+async function refreshStandings() {
+    try {
+        await loadStandings();
+        renderStandings();
+    } catch (err) {
+        console.error('成績の取得エラー:', err);
+        $('standings').innerHTML = '<p class="muted mb-0">成績を取得できませんでした。</p>';
+    }
+}
+
 /** 最新の状態に更新する。更新中にまた呼ばれたら、終わったあとにもう一度取り直す（古い結果で上書きしない） */
 let refreshing = null;
 let refreshAgain = false;
@@ -355,6 +442,7 @@ function refresh() {
                 render();
                 if (before !== `${state.event?.id}:${state.event?.status}`) {
                     celebrateWin();
+                    renderStandings();
                     await renderAdmin();
                 } else if ($('admin-bets')) {
                     await renderAdminBets();
@@ -465,6 +553,7 @@ async function handleAdmin(action) {
     if (!result) return;
     showNotice({ open: '受付を開始しました。', teams: '対象チームを更新しました。', settle: '結果を確定し、払い戻しました。', cancel: '中止し、全額を返金しました。' }[action], 'success');
     await refresh();
+    renderStandings(); // 対象チームが変わったときのため
     await renderAdmin();
 }
 
@@ -481,9 +570,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderPicker();
         renderOdds();
     });
-    $('picker').addEventListener('change', (e) => {
-        const slot = Number(e.target.dataset.slot);
-        state.picks[slot] = e.target.value;
+    $('picker').addEventListener('click', (e) => {
+        const item = e.target.closest('[data-team]');
+        if (!item) return;
+        const slot = Number(item.dataset.slot);
+        state.picks[slot] = item.dataset.team;
         renderPicker();
         $(`pick-${slot}`).focus();
         renderOdds();
@@ -517,6 +608,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!state.userId) return; // 未ログインは auth-guard.js がログイン画面へ移動させる
         state.isAdmin = await isCurrentUserAdmin();
         await Promise.all([loadTeams(), loadBetData()]);
+        await refreshStandings();
         render();
         celebrateWin();
         await renderAdmin();
@@ -528,7 +620,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     subscribeUpdates();
     setInterval(() => { if (isOpen() && !document.hidden) refresh(); }, REFRESH_MS);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStandings().then(refresh); });
     // 締切になったら、その場で受付終了の表示に切り替える
     setInterval(async () => {
         if (!state.wasOpen || isOpen()) return;

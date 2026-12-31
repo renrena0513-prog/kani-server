@@ -161,10 +161,39 @@
         .odds-name { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
         .odds-value { font-weight: 700; font-size: 1.15rem; color: #ffd76a; white-space: nowrap; font-variant-numeric: tabular-nums; }
         .odds-value.changed { animation: oddsFlash 1.2s ease-out; }
+        .odds-name small { display: block; font-weight: 500; font-size: .76rem; color: var(--text-sub); }
+        .plus { color: #8fd0ff; }
+        .minus { color: #ff9d9d; }
+
+        /* ===== 成績 ===== */
+        .standing { background: linear-gradient(90deg, rgba(0, 0, 0, .42), rgba(0, 0, 0, .22)); border: 1px solid rgba(226, 182, 87, .35); border-radius: 10px; margin-bottom: 7px; }
+        .standing[open] { border-color: var(--gold-light); }
+        .standing summary { display: flex; align-items: center; gap: 10px; padding: 9px 12px; cursor: pointer; list-style: none; }
+        .standing summary::-webkit-details-marker { display: none; }
+        .standing summary::after { content: '▼'; font-size: .7rem; color: var(--gold); transition: transform .2s; }
+        .standing[open] summary::after { transform: rotate(180deg); }
+        .standing-points { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .standing .table-responsive { padding: 0 12px 10px; }
+        .standing .bet-table { font-size: .85rem; }
+        .standing th { white-space: nowrap; }
+        .standing th:first-child, .standing td:first-child { min-width: 6em; }
         .team-logo { width: 34px; height: 34px; object-fit: contain; flex-shrink: 0; }
+        .no-logo { display: inline-flex; align-items: center; justify-content: center; font-size: 1.3rem; }
+        .team-select {
+            display: flex; align-items: center; gap: 8px; width: 100%; min-height: 50px; padding: 6px 12px; text-align: left; font-weight: 700;
+            color: #222; background: var(--ivory); border: 2px solid var(--gold); border-radius: 10px;
+        }
+        .team-select::after { content: '▼'; margin-left: auto; font-size: .7rem; color: #8a6a1f; }
+        .team-select span:not(.no-logo), .team-menu span:not(.no-logo) { min-width: 0; overflow-wrap: anywhere; }
+        .team-select .placeholder-text { color: #6b6456; font-weight: 500; }
+        .team-menu { width: 100%; max-height: 320px; overflow-y: auto; padding: 4px; background: var(--ivory); border: 2px solid var(--gold); border-radius: 10px; }
+        .team-menu .dropdown-item { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 5px 8px; color: #222; font-weight: 700; white-space: normal; border-radius: 7px; }
+        .team-menu .dropdown-item:hover, .team-menu .dropdown-item:focus { background: #f1dfae; }
+        .team-menu .dropdown-item.active { background: #e2b657; }
+        .team-menu .dropdown-item:disabled { opacity: .4; }
         .picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
         .picker.two { grid-template-columns: repeat(2, 1fr); }
-        .picker label { font-size: .82rem; font-weight: 700; color: var(--gold-light); }
+        .picker label, .picker-label { font-size: .82rem; font-weight: 700; color: var(--gold-light); }
 
         /* ===== 購入 ===== */
         .buy-box { border-top: 2px dashed rgba(226, 182, 87, .6); margin-top: 18px; padding-top: 18px; }
@@ -198,6 +227,7 @@
             .type-tabs { grid-template-columns: repeat(3, 1fr); gap: 16px 10px; }
             .picker, .picker.two { grid-template-columns: 1fr; gap: 6px; }
             .panel { padding: 16px 12px; }
+            .standing th:nth-child(4), .standing td:nth-child(4) { display: none; } /* 平均順位は着順から分かるので省く */
             .marquee { padding: 24px 14px 22px; }
             .marquee-tiles { font-size: 1.05rem; gap: 5px; }
             .unit-input input { width: 74px; }
@@ -262,6 +292,12 @@
                     <button type="button" class="btn btn-buy" id="buy-button"></button>
                     <p class="muted mt-2 mb-0">購入後の取り消しはできません。オッズは締切まで変わり、払い戻しは締切時点のオッズで計算します。</p>
                 </div>
+            </section>
+
+            <section class="panel">
+                <h2>現在の成績</h2>
+                <p class="muted">第三回麻雀大会チーム戦の合計得点です。チームを押すと、メンバーごとの成績が見られます。</p>
+                <div id="standings"></div>
             </section>
 
             <section class="panel">
