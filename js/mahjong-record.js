@@ -21,6 +21,14 @@ const RANK_REWARD_TABLE = {
         '東風戦': { 1: 250, 2: 150, 3: 50 }
     }
 };
+
+/** 順位ごとのウマ（スコア単位）。三麻: 0-20 / 四麻東風戦: 5-15 / 四麻半荘戦: 10-30 */
+function getUma(mode, gameType) {
+    if (mode === '三麻') return { label: '0-20', byRank: { 1: 20, 2: 0, 3: -20 } };
+    if (gameType === '東風戦') return { label: '5-15', byRank: { 1: 15, 2: 5, 3: -5, 4: -15 } };
+    return { label: '10-30', byRank: { 1: 30, 2: 10, 3: -10, 4: -30 } };
+}
+
 const YAKUMAN_TYPES = [
     '天和',
     '地和',
@@ -231,13 +239,19 @@ function updateRuleDisplay() {
     if (dispDist) dispDist.textContent = `標準 (${distPoints.toLocaleString()}点)`;
 
     document.getElementById('disp-return-points').textContent = returnPoints.toLocaleString() + '点';
-    document.getElementById('disp-uma').textContent = (mode === '三麻' ? '0-20' : '10-30');
+    document.getElementById('disp-uma').textContent = getUma(mode, document.getElementById('form-game-type')?.value).label;
     document.getElementById('disp-oka').textContent = '+' + (oka / 1000).toFixed(1);
 
     const formulaEl = document.getElementById('disp-score-formula');
     if (formulaEl) {
         formulaEl.textContent = `最終スコア = (得点 − ${returnPoints.toLocaleString()}) ÷ 1,000 + ウマ ± オカ`;
     }
+}
+
+/** ゲームタイプでウマが変わるので、ルール表示と賭け収支を更新する */
+function changeGameType() {
+    updateRuleDisplay();
+    updateBettingMoney();
 }
 
 // ===== 賭け麻雀設定 =====
@@ -386,14 +400,12 @@ function computeBettingResults() {
         p.showRankDiff = yakitoriBettingOn && p.hasScore && p.officialRank !== null && p.officialRank !== p.moneyRank;
     });
 
-    const umaPointsMap = isSanma
-        ? { 1: 20000, 2: 0, 3: -20000 }
-        : { 1: 30000, 2: 10000, 3: -10000, 4: -30000 };
+    const uma = getUma(mode, document.getElementById('form-game-type')?.value).byRank;
 
     let poolBonus = okaTotal;
     players.forEach(p => {
         const baseScore = p.adjustedPoints - returnPoints;
-        const umaPoints = umaPointsMap[p.moneyRank] || 0;
+        const umaPoints = (uma[p.moneyRank] || 0) * 1000;
         p.moneyScore = baseScore + umaPoints;
     });
     if (poolBonus > 0) {
@@ -1641,10 +1653,7 @@ async function submitScores() {
         const baseScore = tempData[i].raw_points - returnPoints;
 
         // ウマを加算してスコアとする（チーム戦・個人戦共通）
-        const umaPointsMap = isSanma
-            ? { 1: 20000, 2: 0, 3: -20000 }
-            : { 1: 30000, 2: 10000, 3: -10000, 4: -30000 };
-        const umaPoints = umaPointsMap[currentRank] || 0;
+        const umaPoints = (getUma(mode, gameType).byRank[currentRank] || 0) * 1000;
 
         tempData[i].final_score = baseScore + umaPoints;
         console.log(`プレイヤー ${i + 1}: ${tempData[i].account_name}, 点数: ${tempData[i].raw_points}, 順位: ${currentRank}, スコア: ${tempData[i].final_score}`);
@@ -1882,7 +1891,7 @@ async function sendDiscordNotification(matchData, yakumanMap = {}) {
     const isSanma = mode === '三麻';
     const distPoints = (isSanma ? 35000 : 25000);
     const returnPoints = (isSanma ? 40000 : 30000);
-    const umaDisplay = (isSanma ? '0-20' : '10-30');
+    const umaDisplay = getUma(mode, first.game_type).label;
 
     // 賭けルール（レート・祝儀単価）は保存済みデータから取得（全員共通のはず）
     const bettingRuleRow = matchData.find(p => p.betting_rate !== null && p.betting_rate !== undefined);

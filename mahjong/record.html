@@ -645,7 +645,7 @@
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">ゲームタイプ</label>
-                    <select id="form-game-type" class="form-select">
+                    <select id="form-game-type" class="form-select" onchange="changeGameType()">
                         <option value="" selected>選択してください</option>
                         <option value="東風戦">東風戦</option>
                         <option value="半荘戦">半荘戦</option>
@@ -820,7 +820,7 @@
     <!-- 【一時的】アンケートモーダル（撤去時は下1行を削除） -->
     <script src="../js/survey-modal.js"></script>
     <script src="../js/navigation.js"></script>
-    <script src="../js/mahjong-record.js"></script>
+    <script src="../js/mahjong-record.js?v=20261231_01"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             initAccordionNav('../');

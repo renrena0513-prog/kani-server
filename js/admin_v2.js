@@ -153,6 +153,7 @@ function openRecordModal() {
         card.querySelector('.player-betting-method').value = '';
         delete card.dataset.originalBettingAmount;
         delete card.dataset.originalBettingMethod;
+        card.bettingDetail = null;
     });
 
     recordModal.show();
@@ -461,7 +462,8 @@ async function editMatch(matchId) {
         document.getElementById('tournament_type').value = first.tournament_type || '';
         document.getElementById('mahjong_mode').value = first.mahjong_mode || '四麻';
         document.getElementById('match_mode').value = first.match_mode || '東風戦';
-        document.getElementById('dist_points').value = first.raw_points || 25000;
+        document.getElementById('game_type').value = first.game_type || '';
+        document.getElementById('dist_points').value = first.mahjong_mode === '三麻' ? 35000 : 25000;
         document.getElementById('opt_tobi').checked = !!first.opt_tobi;
         document.getElementById('opt_yakitori').checked = !!first.opt_yakitori;
         document.getElementById('hand_count').value = first.hand_count || '';
@@ -504,6 +506,12 @@ async function editMatch(matchId) {
                 card.querySelector('.player-betting-method').value = r.betting_payment_method || '';
                 card.dataset.originalBettingAmount = hasBetting ? r.betting_amount : 0;
                 card.dataset.originalBettingMethod = r.betting_payment_method || '';
+                // 編集欄のない賭け情報は、保存時に消えないよう引き継ぐ
+                card.bettingDetail = {
+                    chip_count: r.chip_count,
+                    betting_rate: r.betting_rate,
+                    betting_chip_price: r.betting_chip_price
+                };
 
                 updateDiscordDisplay(card);
             }
@@ -621,7 +629,7 @@ function updateDiscordDisplay(card) {
  */
 function setupAutoCalculation() {
     const inputs = [
-        '#dist_points', '#opt_tobi', '#opt_yakitori', '#mahjong_mode',
+        '#dist_points', '#opt_tobi', '#opt_yakitori', '#mahjong_mode', '#game_type',
         '.player-raw-points', '.player-win-count', '.player-deal-in-count'
     ];
 
@@ -653,6 +661,7 @@ function setupAutoCalculation() {
 function calculateLiveScore() {
     const mode = document.getElementById('mahjong_mode').value;
     const isSanma = mode === '三麻';
+    const isTonpu = document.getElementById('game_type').value === '東風戦';
     const distPoints = parseInt(document.getElementById('dist_points').value || 25000);
     const returnPoints = isSanma ? 40000 : 30000;
     const numPlayers = isSanma ? 3 : 4;
@@ -686,7 +695,8 @@ function calculateLiveScore() {
         if (isSanma) {
             uma = { 1: 20, 2: 0, 3: -20 }[p.rank] || 0;
         } else {
-            uma = { 1: 30, 2: 10, 3: -10, 4: -30 }[p.rank] || 0;
+            // 東風戦は5-15、半荘戦（ゲームタイプ未設定の過去記録を含む）は10-30
+            uma = (isTonpu ? { 1: 15, 2: 5, 3: -5, 4: -15 } : { 1: 30, 2: 10, 3: -10, 4: -30 })[p.rank] || 0;
         }
 
         let penalty = 0;
@@ -737,6 +747,7 @@ async function saveRecord() {
     const mahjongMode = document.getElementById('mahjong_mode').value;
     const isSanma = mahjongMode === '三麻';
     const matchMode = document.getElementById('match_mode').value;
+    const gameType = document.getElementById('game_type').value || null;
     const handCount = parseInt(document.getElementById('hand_count').value) || 0;
 
     const playerRows = Array.from(document.querySelectorAll('.player-edit-card')).filter(c => c.style.display !== 'none');
@@ -808,6 +819,7 @@ async function saveRecord() {
                 tournament_type: tournamentType,
                 mahjong_mode: mahjongMode,
                 match_mode: matchMode,
+                game_type: gameType,
                 account_name: accountName,
                 team_id: teamId,
                 team_name: teamName,
@@ -820,7 +832,10 @@ async function saveRecord() {
                 discord_user_id: discordId,
                 submitted_by_discord_user_id: adminDiscordId, // 操作者のIDをセット
                 betting_amount: bettingAmount,
-                betting_payment_method: bettingAmount !== null ? bettingMethod : null
+                betting_payment_method: bettingAmount !== null ? bettingMethod : null,
+                chip_count: bettingAmount !== null ? (card.bettingDetail?.chip_count ?? null) : null,
+                betting_rate: bettingAmount !== null ? (card.bettingDetail?.betting_rate ?? null) : null,
+                betting_chip_price: bettingAmount !== null ? (card.bettingDetail?.betting_chip_price ?? null) : null
             });
 
             // 資産同期
