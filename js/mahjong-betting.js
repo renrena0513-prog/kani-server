@@ -126,13 +126,13 @@ function renderPreview() {
 // ===== 演出 =====
 
 const shownOdds = new Map(); // 画面に出した最後のオッズ（変化を光らせるため）
-const TILES = [['東'], ['南'], ['西'], ['北'], ['發', 'green'], ['中', 'red'], ['一'], ['九'], ['萬', 'red']];
+const TILES = [['東'], ['南'], ['西'], ['北'], ['', 'white'], ['發', 'green'], ['中', 'red'], ['一'], ['九'], ['萬', 'red']];
 const rand = (min, max) => min + Math.random() * (max - min);
 const tileHtml = (char, color = '', style = '') => `<span class="tile ${color}" style="${style}">${char}</span>`;
 
 function setupDecorations() {
     document.querySelectorAll('.bulbs').forEach(el => { el.innerHTML = '<i></i>'.repeat(24); });
-    $('marquee-tiles').innerHTML = TILES.slice(0, 6)
+    $('marquee-tiles').innerHTML = TILES.slice(0, 7)
         .map(([char, color], i) => tileHtml(char, color, `animation-delay:${i * 0.15}s`)).join('');
     const falling = Array.from({ length: 14 }, (_, i) => {
         const [char, color] = TILES[i % TILES.length];

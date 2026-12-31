@@ -54,6 +54,7 @@
         }
         .tile.red { color: var(--red); }
         .tile.green { color: #0e7a48; }
+        .tile.white::before { content: ''; width: 66%; height: 72%; border: .09em solid #2f5fa8; border-radius: .1em; } /* 白は枠だけの牌 */
 
         /* ===== 背景の演出 ===== */
         #casino-bg, #casino-fg, #confetti { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
