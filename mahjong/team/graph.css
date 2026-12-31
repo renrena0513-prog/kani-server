@@ -1,0 +1,98 @@
+/* チーム戦グラフ。パネルや切り替えボタンなどの共通の見た目は mypage/mypage-layout.css にある */
+:root { --font-title: 'Noto Serif JP', serif; --font-body: 'M PLUS Rounded 1c', sans-serif; --tg-surface: #101b1d; }
+body { font-family: var(--font-body); min-height: 100vh; }
+.page-header { font-family: var(--font-title); }
+
+.tg { --mp-a: #1f6b4b; --mp-b: #124432; --mp-c: #0a2a20; }
+.tg-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 14px; }
+.tg-admin { display: flex; gap: 6px; margin-left: auto; }
+.tg-admin .mp-action { width: auto; min-height: 42px; padding-inline: 14px; }
+
+/* 首位・2位・3位と試合数 */
+.tg-top { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.tg-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 12px; min-width: 0; padding: 12px 14px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 14px; background: rgba(0, 0, 0, .28); }
+.tg-card img, .tg-card .tg-noimg { grid-row: span 3; width: 48px; height: 48px; }
+.tg-card small { font-size: .78rem; color: var(--mp-sub); }
+.tg-card strong { overflow: hidden; font-size: .98rem; white-space: nowrap; text-overflow: ellipsis; }
+.tg-card b, .tg-card strong { font-weight: 800; }
+.tg-card b { font-size: 1.3rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.tg-card.is-1 { border-color: var(--mp-gold); background: linear-gradient(120deg, rgba(230, 195, 106, .32), rgba(0, 0, 0, .28) 70%); }
+.tg-card.is-count { grid-template-columns: minmax(0, 1fr); }
+.tg img { object-fit: contain; border-radius: 8px; }
+.tg img.is-player { object-fit: cover; border-radius: 50%; }
+.tg-noimg { display: grid; place-items: center; border-radius: 8px; background: rgba(255, 255, 255, .14); font-weight: 700; }
+
+.tg-body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.tg-chart { position: relative; padding: 14px 8px 8px; border: 1px solid var(--mp-line); border-radius: 16px; background: var(--tg-surface); }
+.tg-note { margin: 0 8px 6px; font-size: .84rem; color: var(--mp-sub); }
+.tg-plot { height: clamp(340px, 62vh, 620px); border-radius: 8px; cursor: crosshair; touch-action: pan-y; }
+.tg-plot:focus-visible { outline: 2px solid var(--mp-gold); }
+.tg-plot svg { display: block; overflow: visible; }
+.tg-plot text { fill: var(--mp-sub); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tg-plot .is-grid { stroke: rgba(255, 255, 255, .09); }
+.tg-plot .is-zero { stroke: rgba(255, 255, 255, .45); }
+.tg-plot path { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.tg-plot path.is-dim { stroke: rgba(255, 255, 255, .18); stroke-width: 1.2; }
+.tg-plot path.is-strong { stroke-width: 4; }
+.tg-plot .tg-leader { stroke-width: 1; opacity: .7; }
+.tg-plot .tg-cursor { stroke: rgba(255, 255, 255, .55); }
+.tg-plot circle { stroke: var(--tg-surface); stroke-width: 2; }
+
+.tg-tip { position: absolute; z-index: 3; min-width: 190px; max-width: 270px; padding: 9px 12px; border-radius: 12px; background: #f6f1ff; color: #221a3a; font-size: .84rem; pointer-events: none; box-shadow: 0 8px 22px rgba(0, 0, 0, .5); }
+.tg-tip time { display: block; margin-bottom: 4px; font-size: .76rem; color: #5b5276; }
+.tg-tip div { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 7px; line-height: 1.65; }
+.tg-tip span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tg-tip i, .tg-swatch { display: block; width: 14px; height: 0; border-top: 3px solid; }
+.tg-tip b { font-variant-numeric: tabular-nums; }
+.tg-tip .is-plus { color: #0b7a45; }
+.tg-tip .is-minus { color: #c0283c; }
+
+/* 順位表。押すと注目の線になる */
+.tg-rank { display: grid; gap: 8px; }
+.tg-rank-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; }
+.tg-rank-head h2 { margin: 0; font-family: var(--font-title); font-size: 1.05rem; font-weight: 700; color: #fff6dc; text-transform: none; }
+.tg-rank-head .mp-action { width: auto; min-height: 38px; padding: 6px 14px; }
+.tg-rank ol { display: grid; gap: 5px; margin: 0; padding: 0 2px 0 0; list-style: none; max-height: clamp(340px, 62vh, 620px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .3) transparent; }
+.tg-row { display: grid; grid-template-columns: 26px 14px 32px minmax(0, 1fr) auto; align-items: center; gap: 9px; width: 100%; min-height: 46px; padding: 4px 11px 4px 8px; border: 1px solid transparent; border-radius: 12px; background: rgba(0, 0, 0, .28); color: var(--mp-text); text-align: left; transition: background .15s; }
+.tg-row:hover { background: rgba(255, 255, 255, .13); }
+.tg-row[aria-pressed="true"] { border-color: var(--mp-gold); background: rgba(230, 195, 106, .18); }
+.tg-row.is-dim .tg-swatch { border-color: rgba(255, 255, 255, .22) !important; }
+.tg-row img, .tg-row .tg-noimg { width: 32px; height: 32px; }
+.tg-no { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: #40544c; font-size: .84rem; font-weight: 800; }
+.tg-no.is-1 { background: linear-gradient(#ffe9a8, #d6aa45); color: #2b2008; }
+.tg-no.is-2 { background: linear-gradient(#f4f6fb, #b4bccb); color: #20242e; }
+.tg-no.is-3 { background: linear-gradient(#eeb58a, #b9733f); color: #2a1406; }
+.tg-name { min-width: 0; }
+.tg-name b, .tg-name small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.35; }
+.tg-name b { font-size: .92rem; }
+.tg-name small { font-size: .76rem; color: var(--mp-sub); }
+.tg-val { font-size: 1.02rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.tg .is-plus { color: #7fe0a8; }
+.tg .is-minus { color: #ffaaa3; }
+.tg-tip .is-plus.is-plus { color: #0b7a45; }
+.tg-tip .is-minus.is-minus { color: #c0283c; }
+.tg-empty { padding: 60px 16px; text-align: center; color: var(--mp-sub); }
+.tg-loading .mp-skeleton { height: 420px; }
+
+@media (max-width: 1099px) {
+    .tg-body { grid-template-columns: minmax(0, 1fr); }
+    .tg-rank ol { grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); max-height: none; }
+    .tg-top { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 767px) {
+    .tg { padding-inline: 0; }
+    .tg .mp-top { padding-inline: 12px; }
+    .tg .mp-panel { padding: 16px 10px; border-radius: 0; border-width: 1px 0; }
+    .tg-controls { gap: 8px; }
+    .tg-controls .mp-select { flex: 1 1 100%; }
+    .tg-admin { width: 100%; margin: 0; }
+    .tg-admin .mp-action { flex: 1; padding-inline: 4px; }
+    .tg-top { gap: 7px; }
+    .tg-card { gap: 0 9px; padding: 9px 10px; }
+    .tg-card img, .tg-card .tg-noimg { width: 36px; height: 36px; }
+    .tg-card strong { font-size: .86rem; }
+    .tg-card b { font-size: 1.1rem; }
+    .tg-chart { padding-inline: 4px; }
+    .tg-plot, .tg-rank ol { height: auto; }
+    .tg-plot { height: 360px; }
+}
