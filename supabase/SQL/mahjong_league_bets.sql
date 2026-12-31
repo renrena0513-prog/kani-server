@@ -366,6 +366,54 @@ begin
 end $$;
 
 -- ===== 実行権限（未ログインからは呼べない） =====
+-- ===== 収支の試算（1〜3位を仮に決めたときの、本人の購入分の払い戻し。データは変更しない） =====
+-- 計算式は mahjong_bet_settle と必ずそろえること。他の人の口数が分からないよう、本人の分だけを返す。
+create or replace function public.mahjong_bet_simulate(p_event_id uuid, p_discord_user_id text, p_result_order uuid[])
+returns jsonb language plpgsql stable security definer set search_path = ''
+as $$
+declare
+    v_event public.mahjong_bet_events%rowtype;
+    v_rows jsonb;
+begin
+    if not private.can_act_as(p_discord_user_id) then
+        return jsonb_build_object('ok', false, 'error', '本人以外は確認できません');
+    end if;
+    select * into v_event from public.mahjong_bet_events where id = p_event_id;
+    if not found or v_event.status <> 'open' then
+        return jsonb_build_object('ok', false, 'error', 'この予想は確定または中止されています');
+    end if;
+    if p_result_order is null or cardinality(p_result_order) <> 3
+       or (select count(distinct x) from unnest(p_result_order) x) <> 3
+       or not (p_result_order <@ v_event.team_ids) then
+        return jsonb_build_object('ok', false, 'error', '1位〜3位に別々のチームを指定してください');
+    end if;
+
+    with pool as (
+        select bet_type, selection, sum(units)::bigint as units,
+               private.mahjong_bet_is_hit(bet_type, selection, p_result_order) as hit
+          from public.mahjong_bets where event_id = p_event_id group by bet_type, selection
+    ), totals as (
+        select bet_type, sum(units)::bigint as total, coalesce(sum(units) filter (where hit), 0)::bigint as hit_units,
+               count(*) filter (where hit) as kinds
+          from pool group by bet_type
+    ), mine as (
+        select bet_type, selection, sum(units)::bigint as units
+          from public.mahjong_bets where event_id = p_event_id and discord_user_id = p_discord_user_id
+         group by bet_type, selection
+    )
+    select coalesce(jsonb_agg(jsonb_build_object('bet_type', m.bet_type, 'selection', m.selection, 'units', m.units,
+               'outcome', case when t.hit_units = 0 then 'refund' when p.hit then 'hit' else 'miss' end,
+               'payout', case
+                   when t.hit_units = 0 then m.units * 10 * v_event.payout_pct
+                   when p.hit then m.units * 100 * greatest(11,
+                       (t.kinds * p.units + t.total - t.hit_units) * v_event.payout_pct / (10 * t.kinds * p.units))
+                   else 0 end)), '[]'::jsonb)
+      into v_rows
+      from mine m join pool p using (bet_type, selection) join totals t on t.bet_type = m.bet_type;
+    return jsonb_build_object('ok', true, 'bets', v_rows);
+end;
+$$;
+
 revoke all on function private.mahjong_bet_is_hit(text, uuid[], uuid[]) from public, anon, authenticated;
 do $$
 declare
@@ -374,7 +422,8 @@ begin
     for f in select oid::regprocedure from pg_proc
               where pronamespace = 'public'::regnamespace
                 and proname in ('mahjong_bet_odds', 'mahjong_bet_place', 'mahjong_bet_open_event',
-                                'mahjong_bet_update_teams', 'mahjong_bet_settle', 'mahjong_bet_cancel_event')
+                                'mahjong_bet_update_teams', 'mahjong_bet_settle', 'mahjong_bet_cancel_event',
+                                'mahjong_bet_simulate')
     loop
         execute format('revoke all on function %s from public, anon', f);
         execute format('grant execute on function %s to authenticated, service_role', f);

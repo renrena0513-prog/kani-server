@@ -23,6 +23,7 @@ const state = {
     event: null, teams: [], teamMap: {}, memberCounts: {}, members: [],
     standings: {}, // チームID → { rank, points, games, members }
     odds: {}, // 券種 → Map(買い目のキー → { rank, min, max })
+    sim: { picks: ['', '', ''], result: null, error: '', requestNo: 0 }, // 収支の試算
     myBets: [], type: 'win', picks: ['', '', ''], buying: false, wasOpen: false,
 };
 
@@ -220,6 +221,11 @@ function render() {
     if (!open || !document.activeElement?.closest('#picker')) renderPicker();
     renderOdds();
     renderMyBets();
+    $('sim-panel').hidden = event.status !== 'open'; // 締切後も、結果が確定するまでは試算できる
+    if (!$('sim-panel').hidden) {
+        if (!document.activeElement?.closest('#sim-picker')) renderSimPicker();
+        updateSimulation(); // オッズが動いたら計算し直す
+    }
 }
 
 const signed = (n) => `${n > 0 ? '+' : ''}${money(n)}`;
@@ -275,28 +281,100 @@ function renderTypeTabs() {
     $('type-desc').textContent = BET_TYPES[state.type].desc;
 }
 
-/** 標準のselectは画像を出せないので、Bootstrapのドロップダウンでアイコン付きの選択欄を作る */
-function renderPicker() {
-    const { count, ordered } = BET_TYPES[state.type];
-    const picker = $('picker');
+/** 標準のselectは画像を出せないので、Bootstrapのドロップダウンでアイコン付きの選択欄を作る（同じチームは1か所だけ選べる） */
+function fillTeamPicker(picker, idPrefix, labels, picks) {
     picker.querySelectorAll('.team-select').forEach(el => bootstrap.Dropdown.getInstance(el)?.dispose());
-    picker.hidden = count === 1 || !isOpen();
-    picker.style.display = picker.hidden ? 'none' : '';
-    if (picker.hidden) return;
-    picker.classList.toggle('two', count === 2);
-    picker.innerHTML = Array.from({ length: count }, (_, i) => {
-        const picked = state.picks[i];
+    picker.innerHTML = labels.map((label, i) => {
+        const picked = picks[i];
         const options = state.event.team_ids.map(id => {
-            const usedElsewhere = state.picks.some((p, k) => k < count && k !== i && p === id);
+            const usedElsewhere = picks.some((p, k) => k < labels.length && k !== i && p === id);
             return `<li><button type="button" class="dropdown-item ${picked === id ? 'active' : ''}" data-slot="${i}" data-team="${id}"
                 ${picked === id ? 'aria-current="true"' : ''} ${usedElsewhere ? 'disabled' : ''}>${logoHtml(id)}<span>${esc(teamName(id))}</span></button></li>`;
         }).join('');
         const clear = picked ? `<li><button type="button" class="dropdown-item" data-slot="${i}" data-team="">選択を解除</button></li>` : '';
-        return `<div class="dropdown"><span class="picker-label" id="pick-label-${i}">${ordered ? `${i + 1}位` : `${i + 1}チーム目`}</span>
-            <button type="button" class="team-select" id="pick-${i}" data-bs-toggle="dropdown" aria-expanded="false" aria-labelledby="pick-label-${i} pick-${i}">
+        return `<div class="dropdown"><span class="picker-label" id="${idPrefix}-label-${i}">${label}</span>
+            <button type="button" class="team-select" id="${idPrefix}-${i}" data-bs-toggle="dropdown" aria-expanded="false" aria-labelledby="${idPrefix}-label-${i} ${idPrefix}-${i}">
                 ${picked ? `${logoHtml(picked)}<span>${esc(teamName(picked))}</span>` : '<span class="placeholder-text">選択してください</span>'}</button>
             <ul class="dropdown-menu team-menu">${clear}${options}</ul></div>`;
     }).join('');
+}
+
+/** 選択欄でチームが選ばれたら picks を書き換え、描き直したあとに onChange を呼ぶ */
+function onTeamPick(picker, idPrefix, getPicks, onChange) {
+    picker.addEventListener('click', (e) => {
+        const item = e.target.closest('[data-team]');
+        if (!item) return;
+        const slot = Number(item.dataset.slot);
+        getPicks()[slot] = item.dataset.team;
+        onChange();
+        $(`${idPrefix}-${slot}`)?.focus();
+    });
+}
+
+function renderPicker() {
+    const { count, ordered } = BET_TYPES[state.type];
+    const picker = $('picker');
+    picker.hidden = count === 1 || !isOpen();
+    picker.style.display = picker.hidden ? 'none' : '';
+    if (picker.hidden) return;
+    picker.classList.toggle('two', count === 2);
+    fillTeamPicker(picker, 'pick', Array.from({ length: count }, (_, i) => (ordered ? `${i + 1}位` : `${i + 1}チーム目`)), state.picks);
+}
+
+// ===== 収支の試算 =====
+
+function renderSimPicker() {
+    // 対象から外れたチームは選択を消す
+    state.sim.picks = state.sim.picks.map(id => (state.event.team_ids.includes(id) ? id : ''));
+    fillTeamPicker($('sim-picker'), 'sim', ['1位', '2位', '3位'], state.sim.picks);
+}
+
+/** 選んだ順位での払い戻しをサーバーに問い合わせる（精算と同じ計算。続けて呼ばれたら最後の結果だけを使う） */
+async function updateSimulation() {
+    const sim = state.sim;
+    const requestNo = ++sim.requestNo;
+    if (state.event?.status !== 'open' || !state.myBets.length || !sim.picks.every(Boolean)) {
+        sim.result = null;
+        sim.error = '';
+        renderSimResult();
+        return;
+    }
+    const { data, error } = await supabaseClient.rpc('mahjong_bet_simulate', {
+        p_event_id: state.event.id, p_discord_user_id: state.userId, p_result_order: sim.picks,
+    });
+    if (requestNo !== sim.requestNo) return;
+    if (error) console.error('収支の試算エラー:', error);
+    sim.result = !error && data.ok ? data.bets : null;
+    sim.error = error ? '試算できませんでした。時間をおいて試してください。' : (data.error || '');
+    renderSimResult();
+}
+
+const SIM_OUTCOMES = { hit: '的中', refund: '返金', miss: 'はずれ' };
+
+function renderSimResult() {
+    const { picks, result, error } = state.sim;
+    const box = $('sim-result');
+    if (!state.myBets.length) {
+        box.innerHTML = '<p class="muted mb-0">購入すると、ここで収支を試算できます。</p>';
+        return;
+    }
+    if (error || !result) {
+        box.innerHTML = `<p class="muted mb-0">${esc(error || (picks.every(Boolean) ? '計算中...' : '1位から3位のチームを選んでください。'))}</p>`;
+        return;
+    }
+    const spent = result.reduce((s, b) => s + b.units * UNIT_PRICE, 0);
+    const paid = result.reduce((s, b) => s + b.payout, 0);
+    const types = Object.keys(BET_TYPES);
+    const rows = [...result].sort((a, b) => b.payout - a.payout || types.indexOf(a.bet_type) - types.indexOf(b.bet_type)).map(b => {
+        const profit = b.payout - b.units * UNIT_PRICE;
+        return `<tr><td>${BET_TYPES[b.bet_type].label}<br><small>${esc(selectionLabel(b.bet_type, b.selection))}</small></td>
+            <td class="sim-outcome ${b.outcome === 'hit' ? 'hit' : ''}">${SIM_OUTCOMES[b.outcome]}</td>
+            <td class="num">${money(b.payout)}</td><td class="num ${pointsClass(profit)}">${signed(profit)}</td></tr>`;
+    }).join('');
+    box.innerHTML = `<div class="sim-total"><span>${paid >= spent ? 'この結果なら' : 'この結果だと'}</span>
+            <strong class="${pointsClass(paid - spent)}">${signed(paid - spent)} マネー</strong>
+            <small>購入額 ${money(spent)} ／ 払い戻し ${money(paid)}</small></div>
+        <div class="table-responsive"><table class="bet-table"><thead><tr><th>買い目</th><th>結果</th><th class="num">払い戻し</th><th class="num">収支</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 function currentSelection() {
@@ -570,14 +648,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderPicker();
         renderOdds();
     });
-    $('picker').addEventListener('click', (e) => {
-        const item = e.target.closest('[data-team]');
-        if (!item) return;
-        const slot = Number(item.dataset.slot);
-        state.picks[slot] = item.dataset.team;
-        renderPicker();
-        $(`pick-${slot}`).focus();
-        renderOdds();
+    onTeamPick($('picker'), 'pick', () => state.picks, () => { renderPicker(); renderOdds(); });
+    onTeamPick($('sim-picker'), 'sim', () => state.sim.picks, () => {
+        state.sim.result = null;
+        renderSimPicker();
+        renderSimResult();
+        updateSimulation();
     });
     $('odds-list').addEventListener('click', (e) => {
         const key = e.target.closest('[data-key]')?.dataset.key;
