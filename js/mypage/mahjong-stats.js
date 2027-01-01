@@ -6,16 +6,21 @@
 
         const MAHJONG_SEASONS = [
             [MAHJONG_MAIN, '第三回'], ['第二回麻雀大会', '第二回'], [MAHJONG_LEGACY, '第一回'],
-            [MAHJONG_OUTSIDE, '期間外']
+            [MAHJONG_OUTSIDE, '期間外'], ['all', '全シーズン']
         ];
         const MAHJONG_MODES = {
             season: [['team', 'チーム戦'], ['individual_yonma', '個人戦（四麻）'], ['individual_sanma', '個人戦（三麻）']],
-            outside: [['individual_yonma', '四麻'], ['individual_sanma', '三麻']]
+            outside: [['individual_yonma', '四麻'], ['individual_sanma', '三麻']],
+            all: [
+                ['all_everything', 'すべて'], ['all_in', 'すべて期間内'], ['all_out', 'すべて期間外'],
+                ['yonma_all', '四麻すべて'], ['yonma_in', '四麻期間内'], ['yonma_out', '四麻期間外'],
+                ['sanma_all', '三麻すべて'], ['sanma_in', '三麻期間内'], ['sanma_out', '三麻期間外']
+            ]
         };
 
         let allMahjongRecords = [];
         let myAccountName = ''; // 表示中のプレイヤーの Discord ID
-        const mahjongFilter = { season: MAHJONG_MAIN, mode: 'individual_yonma', length: 'all' };
+        const mahjongFilter = { season: 'all', mode: 'all_everything', length: 'all' };
 
         const mjEsc = (v) => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
         const mjSigned = (v, digits = 0) => {
@@ -99,11 +104,10 @@
                     ...(legacy || []).map(r => tag(r, MAHJONG_LEGACY))
                 ];
 
-                // 記録がある一番新しい大会を最初に見せる。その大会で三麻しか打っていなければ三麻にする
-                const mine = allMahjongRecords.filter(r => r.player_id === myAccountName);
-                mahjongFilter.season = MAHJONG_SEASONS.find(([season]) => mine.some(r => r.tournament_type === season))?.[0] || MAHJONG_MAIN;
-                const played = mine.filter(r => r.tournament_type === mahjongFilter.season);
-                mahjongFilter.mode = played.length > 0 && !played.some(isYonmaRecord) ? 'individual_sanma' : 'individual_yonma';
+                // 開催中の大会に出ていればその成績を、まだなら全シーズンの成績を最初に見せる
+                const played = allMahjongRecords.some(r => r.tournament_type === MAHJONG_MAIN && r.player_id === myAccountName);
+                mahjongFilter.season = played ? MAHJONG_MAIN : 'all';
+                mahjongFilter.mode = played ? 'individual_yonma' : 'all_everything';
                 document.getElementById('mj-filters').innerHTML = mahjongFiltersHtml();
                 displayMahjongStats();
             } catch (err) {
@@ -114,6 +118,7 @@
 
         /** 選んだ大会で使える形式。第一回と第三回に三麻はない */
         function mahjongModeOptions(season) {
+            if (season === 'all') return MAHJONG_MODES.all;
             if (season === MAHJONG_OUTSIDE) return MAHJONG_MODES.outside;
             return [MAHJONG_MAIN, MAHJONG_LEGACY].includes(season) ? MAHJONG_MODES.season.slice(0, 2) : MAHJONG_MODES.season;
         }
@@ -128,8 +133,12 @@
             mahjongFilter[key] = value;
             if (key === 'season') {
                 mahjongFilter.length = 'all';
-                const modes = mahjongModeOptions(value);
-                if (!modes.some(([id]) => id === mahjongFilter.mode)) mahjongFilter.mode = 'individual_yonma';
+                const { mode } = mahjongFilter;
+                const has = (wanted) => mahjongModeOptions(value).some(([id]) => id === wanted);
+                if (!has(mode)) {
+                    const wanted = value === 'all' ? 'all_everything' : mode.includes('sanma') ? 'individual_sanma' : 'individual_yonma';
+                    mahjongFilter.mode = has(wanted) ? wanted : 'individual_yonma';
+                }
             }
             displayMahjongStats();
             if (history) window.scrollBy({ top: history.getBoundingClientRect().top - before, behavior: 'instant' });
@@ -139,10 +148,12 @@
         function filterMahjongRecords() {
             const { season, mode } = mahjongFilter;
             return allMahjongRecords.filter(r => {
-                if (r.tournament_type !== season) return false;
+                if (season !== 'all' && r.tournament_type !== season) return false;
                 if (mode === 'team') return !!r.team_name && (isLegacyRecord(r) || r.match_mode === 'チーム戦');
                 if (mode.includes('yonma') && !isYonmaRecord(r)) return false;
                 if (mode.includes('sanma') && !isSanmaRecord(r)) return false;
+                if (mode.endsWith('_in')) return r.tournament_type !== MAHJONG_OUTSIDE;
+                if (mode.endsWith('_out')) return r.tournament_type === MAHJONG_OUTSIDE;
                 return true;
             });
         }
@@ -187,7 +198,7 @@
         }
 
         /** 率や平均の順位に必要な試合数 */
-        const mahjongMinGames = () => 10;
+        const mahjongMinGames = () => (mahjongFilter.season === 'all' ? 100 : 10);
 
         /** 順位。同じ値なら同じ順位にする */
         function mahjongRank(key, me, players) {
