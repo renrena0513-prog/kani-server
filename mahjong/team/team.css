@@ -1,0 +1,147 @@
+/* チーム管理画面（参加中）。共通の見た目は mypage/mypage-layout.css・mypage/mahjong-stats.css、グラフの線は graph.css にある */
+.tm .mp-tabs.tm-tabs { grid-template-columns: repeat(3, 1fr); }
+.tm [hidden] { display: none !important; }
+.tm .mp-avatar .tm-icon { display: grid; place-items: center; border-radius: 50%; background: #2c2352; font-size: 3.6rem; }
+img.tm-icon { background: #fff; }
+.tm-wide { grid-column: 1 / -1; }
+.tm-actions { display: contents; }
+.tm .mp-action { text-decoration: none; }
+.tm .mp-action:disabled { opacity: .45; cursor: default; }
+.tm .mp-action.is-danger { border-color: rgba(255, 150, 142, .6); background: rgba(192, 40, 60, .2); color: #ffc4be; }
+.tm .mp-action.is-danger:hover { background: rgba(192, 40, 60, .5); color: #fff; }
+.tm-pending { padding: 10px 12px; border-radius: 12px; background: rgba(230, 195, 106, .2); font-size: .84rem; }
+.tm-pending b { display: block; color: #ffd978; }
+.tm-count { min-width: 22px; padding: 1px 6px; border-radius: 999px; background: #c0283c; color: #fff; font-size: .78rem; line-height: 1.5; }
+.tm .empty-state { padding: 34px 10px; text-align: center; }
+.tm .empty-state-icon { font-size: 3.6rem; }
+.tm .empty-state h3 { color: #fff6dc; }
+
+.tm-avatar, .tm-logo { flex: none; width: 32px; height: 32px; object-fit: cover; border-radius: 50%; }
+.tm-logo { object-fit: contain; border-radius: 8px; }
+.tm-nologo { display: grid; place-items: center; background: rgba(255, 255, 255, .16); font-size: .9rem; font-weight: 700; }
+
+/* 絞り込み */
+.tm-filter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin-bottom: 16px; }
+.tm-filter:empty { display: none; }
+.tm-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.tm-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 220px; min-height: 42px; padding: 4px 14px 4px 5px; border: 1px solid rgba(255, 255, 255, .2); border-radius: 999px; background: rgba(0, 0, 0, .28); color: #e9e4f6; font-size: .86rem; font-weight: 700; transition: background .2s; }
+.tm-chip span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-chip:hover { background: rgba(255, 255, 255, .14); }
+.tm-chip[aria-pressed="true"] { border-color: transparent; background: linear-gradient(#f3d98f, #d6aa45); color: #2b2008; }
+.tm-note { margin: 0 0 10px; }
+.tm-skeleton { height: 420px; }
+
+/* 成績 */
+.tm .mj-heading, .tm-chart h3, .tm-chart h4, .tm .mj-title { text-transform: none; letter-spacing: 0; }
+.tm-chart { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--mp-line); border-radius: 16px; background: var(--tg-surface); }
+.tm-chart h3 { margin: 0 auto 0 0; font-size: 1rem; font-weight: 700; color: var(--mp-gold); }
+.tm-chart h4 { margin: 0; font-size: .86rem; font-weight: 700; color: var(--mp-sub); }
+.tm-chart-body { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; align-items: start; margin-top: 10px; }
+.tm-plot-wrap { position: relative; min-width: 0; }
+.tm-chart .tg-plot { height: 380px; }
+.tm-chart .tg-plot path[data-line="all"]:not(.is-dim) { stroke-width: 3.2; }
+.tm-chart .tg-rank ol { max-height: none; padding: 0; }
+.tm-chart .tg-row { color: var(--mp-text); }
+.tm-chart .act-plus { color: #7fe0a8; }
+.tm-chart .act-minus { color: #ffaaa3; }
+.tm-chart .tg-tip .act-plus { color: #0b7a45; }
+.tm-chart .tg-tip .act-minus { color: #c0283c; }
+.tm-rivals { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); gap: 10px; }
+.tm-rival { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 9px 12px; border-left: 5px solid #8fa69b; border-radius: 12px; background: #fbf7ea; color: #17362a; }
+.tm-rival.is-best { border-left-color: #0b7a4b; }
+.tm-rival.is-worst { border-left-color: #c02f36; }
+.tm-rival .tm-nologo { background: #dfe6e0; }
+.tm-rival-name { min-width: 0; line-height: 1.3; }
+.tm-rival-name b { display: block; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-rival-name small { color: #52665c; }
+
+/* メンバー */
+.tm .mp-heading { margin-bottom: 14px; }
+.tm .mp-panel-head .mp-heading { margin-bottom: 0; }
+.tm-compare { margin-bottom: 18px; padding: 14px 16px; border: 1px solid var(--mp-line); border-radius: 14px; background: #131a2c; }
+.tm-compare-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.tm-compare-head label { font-weight: 700; color: var(--mp-gold); }
+.tm-compare-head small { color: var(--mp-sub); }
+.tm-bars { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.tm-bars li { display: grid; grid-template-columns: 32px minmax(0, 150px) minmax(0, 1fr) 86px; align-items: center; gap: 10px; font-size: .9rem; }
+.tm-bar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.tm-bars li > b { text-align: right; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tm-bar-track { position: relative; height: 18px; border-radius: 4px; background: rgba(255, 255, 255, .06); }
+.tm-bar { position: absolute; inset-block: 0; min-width: 2px; border-radius: 4px; background: var(--mp-gold); transition: left .35s, width .35s; }
+.tm-bar.is-plus { background: #2fa970; }
+.tm-bar.is-minus { background: #e0666a; }
+.tm-bar-track i { position: absolute; inset-block: -3px; width: 1px; background: rgba(255, 255, 255, .55); }
+
+.tm-members { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(430px, 100%), 1fr)); gap: 14px; }
+.tm-member { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--mp-line); border-radius: 16px; background: linear-gradient(150deg, #145a43, #0b3528 70%); }
+.tm-member header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.tm-member header > .tm-avatar { width: 54px; height: 54px; border: 2px solid var(--mp-gold); }
+.tm-member-name { min-width: 0; line-height: 1.45; }
+.tm-member-name > div { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tm-member-name a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff6dc; font-size: 1.05rem; font-weight: 700; text-decoration: none; }
+.tm-member-name a:hover { text-decoration: underline; }
+.tm-member-name small { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; color: #d9e6dc; }
+.tm-member-name .mutant-badge-container { flex: none; }
+.tm-member-name .mutant-badge-container img { width: 28px; height: 28px; object-fit: contain; border-radius: 4px; }
+.tm-leader { padding: 1px 9px; border-radius: 999px; background: linear-gradient(#f3d98f, #d6aa45); color: #2b2008; font-weight: 700; }
+.tm-member-total { text-align: right; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.tm-member-total b { display: block; font-size: 1.45rem; font-weight: 800; }
+.tm-member-total small { color: #d9e6dc; white-space: nowrap; }
+.tm-stack { display: flex; gap: 2px; height: 24px; border-radius: 7px; overflow: hidden; }
+.tm-stack span { display: grid; place-items: center; flex: 1 1 0; min-width: 18px; background: #59647f; color: #fff; font-size: .8rem; font-weight: 800; }
+.tm-member .act-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tm-member .mh-recent { margin: 0; color: #d9e6dc; }
+.tm-member-actions { display: flex; gap: 8px; margin-top: auto; }
+.tm-member-actions .is-danger { flex: 0 0 84px; }
+.tm-none { margin: 0; padding: 22px 10px; text-align: center; color: var(--mp-sub); }
+
+.tm-requests { display: grid; gap: 8px; }
+.tm-requests p { margin: 0; }
+.tm-request { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 14px; border: 1px solid var(--mp-gold); border-radius: 14px; background: rgba(230, 195, 106, .14); }
+.tm-request .member-avatar { margin: 0; width: 44px; height: 44px; }
+.tm-request .member-name { flex: 1 1 120px; min-width: 0; margin: 0; color: #fff6dc; overflow-wrap: anywhere; }
+.tm-request-actions { display: flex; gap: 8px; }
+.tm-request-actions .mp-action { width: 92px; }
+
+/* 対局記録 */
+.tm .act-form h3 { margin: 0; font-size: 1rem; font-weight: 700; color: var(--mp-gold); }
+.tm-who { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.tm-who b { min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-who .tm-avatar { width: 26px; height: 26px; }
+.tm .act-table img.tm-logo { object-fit: contain; border-radius: 8px; }
+.tm-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-top: 14px; }
+.tm-pages .mp-action { width: auto; min-width: 44px; padding-inline: 14px; }
+.tm-pages span { padding: 0 10px; font-weight: 700; }
+
+@media (max-width: 1099px) {
+    .tm .mp-actions { grid-template-columns: 1fr 1fr; }
+    .tm .mp-avatar .tm-icon { font-size: 2.4rem; }
+}
+@media (max-width: 1399px) {
+    .tm-chart-body { grid-template-columns: minmax(0, 1fr); }
+    .tm-chart .tg-rank ol { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
+}
+@media (max-width: 767px) {
+    .tm-chip { max-width: 170px; }
+    .tm-filter .mh-seg { flex: 1 1 100%; }
+    .tm-filter .mh-seg button, .tm-chart .mh-seg button { flex: 1; }
+    .tm-chart { padding: 12px 8px; }
+    .tm-chart .mh-trend-head h3 { width: 100%; }
+    .tm-chart .mh-trend-head .mh-seg { flex: 1; }
+    .tm-chart .tg-plot { height: 320px; }
+    .tm-compare { padding: 12px 10px; }
+    .tm-bars li { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 3px 8px; }
+    .tm-bars .tm-avatar { width: 28px; height: 28px; }
+    .tm-bar-track { grid-column: 1 / -1; grid-row: 2; height: 12px; }
+    .tm-member { padding: 14px 10px; }
+    .tm-member header { gap: 10px; }
+    .tm-member .act-facts { gap: 5px; }
+    .tm-member .act-facts div { padding: 7px 1px; }
+    .tm-member .act-facts dt { font-size: clamp(.58rem, 2.7vw, .74rem); letter-spacing: 0; white-space: nowrap; }
+    .tm-member .act-facts dd { font-size: clamp(.76rem, 3.6vw, 1rem); letter-spacing: 0; }
+    .tm-member header > .tm-avatar { width: 44px; height: 44px; }
+    .tm-member-total b { font-size: 1.15rem; }
+    .tm-member-total small { font-size: .74rem; }
+    .tm-pages .mp-action { padding-inline: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .tm-bar, .tm-chip { transition: none; } }

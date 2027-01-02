@@ -12,6 +12,10 @@
         rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootswatch@5.3.3/dist/lux/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="../../styles.css">
+    <link rel="stylesheet" href="../../mypage/mahjong-stats.css?v=20270101">
+    <link rel="stylesheet" href="../../mypage/mypage-layout.css?v=20270101f">
+    <link rel="stylesheet" href="graph.css?v=20270101">
+    <link rel="stylesheet" href="team.css?v=20270102">
     <style>
         :root {
             --primary-green: #2d8a5e;
@@ -20,54 +24,6 @@
             --gold: #d4a853;
             --font-title: 'Noto Serif JP', serif;
             --font-body: 'M PLUS Rounded 1c', sans-serif;
-        }
-
-        body {
-            font-family: var(--font-body);
-            background: linear-gradient(180deg, #2d8a5e 0%, #256b4a 50%, #1e5538 100%);
-            min-height: 100vh;
-            background-attachment: fixed;
-        }
-
-        .page-header {
-            font-family: var(--font-title);
-            color: var(--cream);
-            text-shadow: 2px 2px 8px rgba(0, 0, 0, 0.3);
-        }
-
-        .back-button {
-            position: fixed;
-            top: 20px;
-            left: 20px;
-            color: white;
-            text-decoration: none;
-            background: rgba(255, 255, 255, 0.1);
-            padding: 8px 18px;
-            border-radius: 20px;
-            backdrop-filter: blur(5px);
-            transition: all 0.3s ease;
-            z-index: 100;
-        }
-
-        .back-button:hover {
-            background: rgba(255, 255, 255, 0.2);
-            color: var(--gold);
-        }
-
-        .content-card {
-            background: rgba(255, 255, 255, 0.95);
-            border-radius: 20px;
-            padding: 30px;
-            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
-            margin-bottom: 30px;
-        }
-
-        .section-title {
-            font-family: var(--font-title);
-            color: var(--deep-green);
-            border-bottom: 2px solid var(--gold);
-            padding-bottom: 10px;
-            margin-bottom: 20px;
         }
 
         .member-card {
@@ -99,532 +55,6 @@
             /* flex-grow: 1;Removed to prevent badge separation */
             margin-right: 8px;
             margin-left: 8px;
-        }
-
-        .member-role {
-            font-size: 0.75rem;
-            font-weight: 700;
-            color: #7a5500;
-            background: linear-gradient(135deg, #ffe066, #ffc200);
-            padding: 3px 10px;
-            border-radius: 15px;
-            border: 1px solid #e0aa00;
-            box-shadow: 0 1px 3px rgba(200,160,0,0.3);
-            white-space: nowrap;
-        }
-
-        .request-card {
-            display: flex;
-            align-items: center;
-            padding: 15px;
-            background: #fff3cd;
-            border: 1px solid #ffc107;
-            border-radius: 12px;
-            margin-bottom: 10px;
-        }
-
-        .stat-card-mini {
-            background: #fff;
-            border-radius: 12px;
-            padding: 15px;
-            text-align: center;
-            transition: all 0.3s ease;
-            border: 1px solid #dee2e6;
-            height: 100%;
-        }
-
-        .stat-card-mini:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-            border-color: var(--gold);
-        }
-
-        .stat-card-mini.rank-1 {
-            background: linear-gradient(135deg, #fff7ad 0%, #ffa700 100%) !important;
-            border-left: 8px solid #ffd700 !important;
-            box-shadow: 0 4px 15px rgba(255, 215, 0, 0.3) !important;
-        }
-
-        .stat-card-mini.rank-2 {
-            background: linear-gradient(135deg, #f0f0f0 0%, #a0a0a0 100%) !important;
-            border-left: 8px solid #c0c0c0 !important;
-            box-shadow: 0 4px 15px rgba(192, 192, 192, 0.3) !important;
-        }
-
-        .stat-card-mini.rank-3 {
-            background: linear-gradient(135deg, #f5d4b5 0%, #b87333 100%) !important;
-            border-left: 8px solid #cd7f32 !important;
-            box-shadow: 0 4px 15px rgba(205, 127, 50, 0.3) !important;
-        }
-        .stat-card-mini.clickable {
-            cursor: pointer;
-        }
-
-        .stat-rank {
-            font-size: 0.7rem;
-            color: #fff;
-            background: linear-gradient(135deg, var(--gold), #b8860b);
-            padding: 2px 8px;
-            border-radius: 10px;
-            margin-top: 5px;
-            display: inline-block;
-            border: 1px solid rgba(255, 255, 255, 0.5);
-        }
-
-        .stat-rank.no-data {
-            background: #adb5bd;
-        }
-
-        .stat-label-mini {
-            font-size: 0.75rem;
-            color: #6c757d;
-            font-weight: 600;
-            margin-bottom: 5px;
-        }
-
-        .stat-value-mini {
-            font-size: 1.3rem;
-            font-weight: 700;
-            color: var(--deep-purple);
-        }
-
-        @media (max-width: 767px) {
-            .stat-card-mini {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                padding: 10px 15px;
-                text-align: left;
-            }
-
-            .stat-label-mini {
-                margin-bottom: 0;
-                flex: 1;
-            }
-
-            .stat-value-mini {
-                font-size: 1.1rem;
-                margin: 0 10px;
-                flex: 1;
-                text-align: right;
-            }
-
-            .stat-rank {
-                margin-top: 0;
-                font-size: 0.65rem;
-                min-width: 60px;
-                text-align: center;
-            }
-        }
-
-        .matchup-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 12px;
-        }
-
-        .matchup-card {
-            background: #f8f9fa;
-            border-radius: 12px;
-            padding: 12px 14px;
-            border: 1px solid #e9ecef;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-        }
-
-        .score-pair { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; margin-left: 8px; line-height: 1.25; white-space: nowrap; font-variant-numeric: tabular-nums; }
-        .score-pair-points { font-size: 1.05rem; font-weight: 700; }
-        .score-pair-score { font-size: 0.75rem; font-weight: 500; color: #6c757d; }
-
-        @media (max-width: 767px) {
-            .member-score-table thead {
-                display: none;
-            }
-
-            .member-score-table,
-            .member-score-table tbody,
-            .member-score-table tr,
-            .member-score-table td {
-                display: block;
-                width: 100%;
-            }
-
-            .member-score-table tr {
-                border: 1px solid #e9ecef;
-                border-radius: 12px;
-                padding: 12px;
-                margin-bottom: 12px;
-                background: #fff;
-                display: flex;
-                flex-direction: column;
-                gap: 6px;
-            }
-
-            .member-score-table tr.rank-1 {
-                background: linear-gradient(135deg, #fff7ad 0%, #ffa700 100%);
-                border-left: 6px solid #ffd700;
-                box-shadow: 0 4px 12px rgba(255, 215, 0, 0.25);
-            }
-
-            .member-score-table tr.rank-2 {
-                background: linear-gradient(135deg, #f0f0f0 0%, #a0a0a0 100%);
-                border-left: 6px solid #c0c0c0;
-                box-shadow: 0 4px 12px rgba(192, 192, 192, 0.25);
-            }
-
-            .member-score-table tr.rank-3 {
-                background: linear-gradient(135deg, #f5d4b5 0%, #b87333 100%);
-                border-left: 6px solid #cd7f32;
-                box-shadow: 0 4px 12px rgba(205, 127, 50, 0.25);
-            }
-
-            .member-score-table tr.rank-1 td,
-            .member-score-table tr.rank-2 td,
-            .member-score-table tr.rank-3 td {
-                background: transparent;
-            }
-
-            .member-score-table td {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                padding: 4px 0;
-                border: none;
-            }
-
-            .member-score-table td::before {
-                content: attr(data-label);
-                font-size: 0.75rem;
-                color: #6c757d;
-                font-weight: 600;
-                margin-right: 10px;
-            }
-
-            .member-score-table td[data-label="順位"] {
-                display: none;
-            }
-
-            .member-score-table td[data-label="メンバー"] {
-                order: 1;
-                justify-content: flex-start;
-                gap: 8px;
-                flex-direction: column;
-                align-items: flex-start;
-            }
-
-            .member-score-table td[data-label="メンバー"] .rank-badge-inline {
-                display: inline-flex;
-            }
-
-            .member-score-table td[data-label="メンバー"]::before {
-                content: '';
-                display: none;
-            }
-
-            .member-score-table td[data-label="合計得点"] { order: 2; }
-            .member-score-table td[data-label="24時間比"] { order: 3; }
-            .member-score-table td[data-label="合計スコア"] { order: 4; }
-            .member-score-table td[data-label="試合回数"] { order: 5; }
-
-            .member-score-table td[data-label="合計得点"],
-            .member-score-table td[data-label="24時間比"],
-            .member-score-table td[data-label="合計スコア"],
-            .member-score-table td[data-label="試合回数"] {
-                display: none;
-            }
-
-            .member-score-mobile-stats {
-                display: flex;
-                flex-direction: column;
-                gap: 6px;
-                margin-top: 6px;
-                width: 100%;
-                align-items: flex-start;
-            }
-
-            .member-score-mobile-row {
-                display: flex;
-                justify-content: flex-start;
-                gap: 16px;
-                font-size: 0.9rem;
-                font-weight: 600;
-                color: #2b2f36;
-                flex-wrap: wrap;
-                align-items: center;
-            }
-
-            .member-score-mobile-row span {
-                min-width: 0;
-                text-align: left;
-            }
-
-            .member-score-mobile-row .label {
-                font-size: 0.7rem;
-                color: #6c757d;
-                font-weight: 600;
-                margin-right: 6px;
-            }
-        }
-
-        .rank-badge-mini {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            min-width: 26px;
-            height: 26px;
-            border-radius: 50%;
-            background: #f1f3f5;
-            color: #495057;
-            font-weight: 700;
-            font-size: 0.85rem;
-        }
-
-        .member-score-table td[data-label="メンバー"] .rank-badge-mini {
-            display: none;
-        }
-
-        .member-score-mobile-stats {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            margin-top: 6px;
-            width: 100%;
-        }
-
-        .member-score-table tr.rank-1 {
-            background: linear-gradient(135deg, #fff7ad 0%, #ffa700 100%);
-            box-shadow: 0 4px 12px rgba(255, 215, 0, 0.18) inset;
-        }
-
-        .member-score-table tr.rank-2 {
-            background: linear-gradient(135deg, #f0f0f0 0%, #a0a0a0 100%);
-            box-shadow: 0 4px 12px rgba(192, 192, 192, 0.18) inset;
-        }
-
-        .member-score-table tr.rank-3 {
-            background: linear-gradient(135deg, #f5d4b5 0%, #b87333 100%);
-            box-shadow: 0 4px 12px rgba(205, 127, 50, 0.18) inset;
-        }
-
-        .member-score-table tr.rank-1 td,
-        .member-score-table tr.rank-2 td,
-        .member-score-table tr.rank-3 td {
-            background: transparent;
-        }
-
-        @media (min-width: 768px) {
-            .member-score-mobile-stats {
-                display: none;
-            }
-        }
-
-        .member-score-header {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .rank-badge-inline {
-            display: none;
-            align-items: center;
-            justify-content: center;
-            padding: 2px 8px;
-            border-radius: 999px;
-            background: #f1f3f5;
-            color: #495057;
-            font-weight: 700;
-            font-size: 0.75rem;
-        }
-
-        .member-score-header .member-name {
-            font-weight: 700;
-            color: #2b2f36;
-        }
-
-        .team-log-filters {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 10px;
-        }
-
-        .team-log-filters .form-select {
-            min-width: 220px;
-        }
-
-        .custom-dropdown-container {
-            position: relative;
-            min-width: 240px;
-        }
-
-        .custom-dropdown-list {
-            position: absolute;
-            top: calc(100% + 8px);
-            left: 0;
-            right: 0;
-            background: white;
-            border: 2px solid #e9ecef;
-            border-radius: 12px;
-            max-height: 320px;
-            overflow-y: auto;
-            z-index: 2000;
-            display: none;
-            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
-        }
-
-        .dropdown-item-flex {
-            display: flex;
-            align-items: center;
-            padding: 8px 10px;
-            cursor: pointer;
-            transition: all 0.2s;
-            border-bottom: 1px solid #f1f3f5;
-        }
-
-        .dropdown-item-flex:last-child {
-            border-bottom: none;
-        }
-
-        .dropdown-item-flex:hover {
-            background: linear-gradient(to right, #f8f9fa, #e9ecef);
-        }
-
-        .dropdown-avatar {
-            width: 24px;
-            height: 24px;
-            border-radius: 50%;
-            margin-right: 8px;
-            object-fit: cover;
-            border: 2px solid #fff;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-        }
-
-        .player-entry {
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-        }
-
-        .player-team-row {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            font-size: 0.75rem;
-            color: #6c757d;
-        }
-
-        .team-logo-mini {
-            width: 18px;
-            height: 18px;
-            object-fit: contain;
-            border-radius: 4px;
-        }
-
-        .player-info-row {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .mahjong-filter-group {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-        }
-
-        .mahjong-filter-select {
-            background: #fff;
-            border: 1px solid #dee2e6;
-            border-radius: 12px;
-            padding: 10px 14px;
-            font-size: 0.9rem;
-            min-width: 280px;
-            transition: all 0.2s;
-        }
-
-        .mahjong-filter-select:focus {
-            border-color: var(--gold);
-            box-shadow: 0 0 0 0.2rem rgba(212, 165, 83, 0.25);
-        }
-
-        .filter-label-mini {
-            font-size: 0.7rem;
-            color: #6c757d;
-            font-weight: 600;
-        }
-
-        .leave-request-card {
-            background: #f8d7da;
-            border: 1px solid #dc3545;
-        }
-
-        .request-actions {
-            display: flex;
-            gap: 10px;
-        }
-
-        .btn-approve {
-            background: var(--deep-green);
-            color: white;
-            border: none;
-            padding: 8px 15px;
-            border-radius: 8px;
-        }
-
-        .btn-reject {
-            background: #dc3545;
-            color: white;
-            border: none;
-            padding: 8px 15px;
-            border-radius: 8px;
-        }
-
-        .empty-state {
-            text-align: center;
-            padding: 40px;
-            color: #666;
-        }
-
-        .empty-state-icon {
-            font-size: 4rem;
-            margin-bottom: 20px;
-        }
-
-        .admin-actions {
-            display: flex;
-            gap: 15px;
-            justify-content: center;
-            margin-top: 30px;
-            flex-wrap: wrap;
-        }
-
-        .btn-danger-outline {
-            background: transparent;
-            color: #dc3545;
-            border: 2px solid #dc3545;
-            padding: 10px 20px;
-            border-radius: 10px;
-            transition: all 0.3s;
-        }
-
-        .btn-danger-outline:hover {
-            background: #dc3545;
-            color: white;
-        }
-
-        .btn-warning-outline {
-            background: transparent;
-            color: #ffc107;
-            border: 2px solid #ffc107;
-            padding: 10px 20px;
-            border-radius: 10px;
-            transition: all 0.3s;
-        }
-
-        .btn-warning-outline:hover {
-            background: #ffc107;
-            color: #333;
         }
 
         .member-select {
@@ -676,24 +106,12 @@
             background: var(--deep-green);
         }
 
-        .random-request-card {
-            background: #f0f7ff;
-            border: 1px solid #90c8f7;
-            border-radius: 12px;
-            padding: 15px;
-            margin-bottom: 12px;
-        }
-
         .team-join-item { display: flex; align-items: center; padding: 15px; border: 1px solid rgba(0,0,0,0.1); border-radius: 10px; margin-bottom: 10px; cursor: pointer; transition: all 0.2s; }
         .team-join-item:hover { background: rgba(45,138,94,0.05); border-color: var(--gold); }
         .team-join-item.selected { border-color: var(--gold); background: rgba(212,168,83,0.1); font-weight: 700; }
-
-        .team-icon-round { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; border: 3px solid var(--gold); box-shadow: 0 4px 12px rgba(0,0,0,0.15); flex-shrink: 0; }
-        .team-icon-placeholder { width: 72px; height: 72px; border-radius: 50%; border: 3px dashed rgba(45,138,94,0.5); display: flex; align-items: center; justify-content: center; font-size: 2rem; flex-shrink: 0; }
         .icon-upload-box { border: 2px dashed #ccc; border-radius: 12px; padding: 20px; text-align: center; cursor: pointer; color: #666; transition: all 0.2s; }
         .icon-upload-box:hover { border-color: var(--deep-green); background: rgba(45,138,94,0.05); }
         .icon-preview-img { width: 100px; height: 100px; border-radius: 50%; object-fit: cover; border: 3px solid var(--gold); display: none; }
-
     </style>
 </head>
 
@@ -729,19 +147,16 @@
         </ul>
     </div>
 
-    <div class="container py-5 mt-4">
-        <header class="text-center mb-4">
-            <h1 class="page-header display-4 fw-bold">🏅 チーム管理</h1>
-        </header>
-
-        <div id="loading" class="content-card text-center py-5">
-            <div class="spinner-border text-success" role="status">
-                <span class="visually-hidden">読み込み中...</span>
-            </div>
+    <main class="mp tm" id="tm-main">
+        <div class="mp-top">
+            <a href="../index.html" class="mp-back">← ランキング</a>
+            <h1 class="page-header">🏅 チーム管理</h1>
         </div>
 
+        <div id="loading" class="mp-skeletons is-rows" role="status" aria-label="読み込み中"><div class="mp-skeleton"></div><div class="mp-skeleton"></div><div class="mp-skeleton"></div></div>
+
         <!-- 未ログイン -->
-        <div id="not-logged-in" class="content-card" style="display: none;">
+        <div id="not-logged-in" class="mp-panel" style="display: none;">
             <div class="empty-state">
                 <div class="empty-state-icon">🔒</div>
                 <h3>ログインが必要です</h3>
@@ -751,7 +166,7 @@
         </div>
 
         <!-- 未所属 -->
-        <div id="no-team" class="content-card" style="display: none;">
+        <div id="no-team" class="mp-panel" style="display: none;">
             <div class="empty-state">
                 <div class="empty-state-icon">🏅</div>
                 <h3>チームに所属していません</h3>
@@ -777,7 +192,7 @@
         </div>
 
         <!-- 参加申請中（申請できるのは1人1件まで。取り消すまでほかの申請や作成はできない） -->
-        <div id="request-pending" class="content-card" style="display: none;">
+        <div id="request-pending" class="mp-panel" style="display: none;">
             <div class="empty-state">
                 <div class="empty-state-icon">⏳</div>
                 <h3 id="request-pending-title"></h3>
@@ -786,235 +201,143 @@
             </div>
         </div>
 
-        <!-- チームメンバー表示 -->
+        <!-- チームメンバー表示。成績は js/mahjong-team-stats.js が描く -->
         <div id="team-content" style="display: none;">
-            <div class="content-card">
-                <div class="d-flex align-items-center gap-3 mb-3">
-                    <div id="team-icon-wrap">
-                        <div class="team-icon-placeholder" id="team-icon-placeholder">🏅</div>
-                        <img id="team-icon-img" class="team-icon-round" src="" alt="チームアイコン" style="display:none;">
+            <div class="mp-layout">
+                <aside class="mp-profile">
+                    <div class="mp-avatar" id="team-icon-wrap">
+                        <div class="avatar-large tm-icon" id="team-icon-placeholder">🏅</div>
+                        <img id="team-icon-img" class="avatar-large tm-icon" src="" alt="チームアイコン" style="display:none;">
                     </div>
-                    <div>
-                        <h2 id="team-name-header" class="section-title mb-1"></h2>
-                        <button id="icon-set-btn" class="btn btn-sm btn-outline-secondary" style="display:none;" data-bs-toggle="modal" data-bs-target="#iconModal">🖼️ アイコンを設定</button>
+                    <div class="mp-identity">
+                        <div class="mp-name-row"><h2 id="team-name-header"></h2></div>
+                        <div class="mp-teams">
+                            <span class="mp-team" id="tm-rank">第三回</span>
+                            <span class="mp-team" id="admin-view-badge" style="display:none;">管理者ビュー中</span>
+                        </div>
                     </div>
-                </div>
-
-                <!-- 加入申請セクション（管理者のみ） -->
-                <div id="join-requests-section" style="display: none;">
-                    <h4 class="mb-3">📬 加入申請</h4>
-                    <div id="join-requests-list"></div>
-                </div>
-
-                <!-- 脱退申請セクション（管理者のみ） -->
-                <div id="leave-requests-section" style="display: none;">
-                    <h4 class="mb-3 mt-4">🚪 脱退申請</h4>
-                    <div id="leave-requests-list"></div>
-                </div>
-
-                <!-- メンバー一覧 -->
-                <h4 class="mb-3 mt-4">👥 メンバー一覧</h4>
-                <div id="members-list"></div>
-
-                <!-- メンバー用ボタン -->
-                <div id="member-actions" class="text-center mt-4" style="display: none;">
-                    <button onclick="submitOnce(this, requestLeave)" class="btn-danger-outline">🚪 脱退申請を送る</button>
-                </div>
-
-                <!-- 脱退申請中表示 -->
-                <div id="leave-pending" class="text-center mt-4" style="display: none;">
-                    <div class="alert alert-warning">
-                        <strong>⏳ 脱退申請中</strong><br>
-                        チームリーダーの承認をお待ちください。
+                    <div class="mp-wallet-wrap">
+                        <dl class="mp-wallet">
+                            <div class="is-total"><dt>合計得点</dt><dd id="tm-total">―</dd></div>
+                            <div><dt>合計スコア</dt><dd id="tm-score">―</dd></div>
+                            <div><dt>チーム戦</dt><dd id="tm-games">―</dd></div>
+                        </dl>
                     </div>
-                </div>
-
-                <!-- 管理者用ボタン -->
-                <div id="admin-actions" class="admin-actions" style="display: none;">
-                    <button class="btn-warning-outline" data-bs-toggle="modal" data-bs-target="#transferModal" id="transfer-leader-btn">
-                        👑 リーダーを譲渡
-                    </button>
-                    <button class="btn-warning-outline" data-bs-toggle="modal" data-bs-target="#renameTeamModal">
-                        ✏️ チーム名変更
-                    </button>
-                    <button class="btn-danger-outline" onclick="dissolveTeam()" id="dissolve-team-btn">
-                        💥 チームを解散
-                    </button>
-                </div>
-                <!-- サーバー管理者専用 -->
-                <div id="server-admin-actions" class="mt-3" style="display:none;">
-                    <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#adminTeamSwitchModal">
-                        🔀 チーム切り替え（管理者）
-                    </button>
-                    <span id="admin-view-badge" class="badge bg-warning text-dark ms-2" style="display:none;">管理者ビュー中</span>
-                    <button id="admin-view-exit-btn" class="btn btn-sm btn-outline-danger ms-2" onclick="exitAdminTeamView()" style="display:none;">
-                        元に戻す
-                    </button>
-                </div>
-            </div>
-
-            <!-- メンバー得点ランキング -->
-            <div class="content-card mt-4">
-                <h3 class="section-title">🏆 メンバー得点ランキング</h3>
-                <div id="member-scores" class="mb-2">
-                    <div class="text-center py-3">
-                        <div class="spinner-border spinner-border-sm" role="status"></div>
-                        読み込み中...
+                    <div class="mp-actions">
+                        <a class="mp-action is-main tm-wide" href="graph.html">📈 全チームのグラフ</a>
+                        <button type="button" id="icon-set-btn" class="mp-action" style="display:none;" data-bs-toggle="modal" data-bs-target="#iconModal">🖼️ アイコン設定</button>
+                        <div id="admin-actions" class="tm-actions" style="display: none;">
+                            <button type="button" class="mp-action" data-bs-toggle="modal" data-bs-target="#renameTeamModal">✏️ チーム名変更</button>
+                            <button type="button" class="mp-action" data-bs-toggle="modal" data-bs-target="#transferModal" id="transfer-leader-btn">👑 リーダー譲渡</button>
+                            <button type="button" class="mp-action is-danger" onclick="dissolveTeam()" id="dissolve-team-btn">💥 チーム解散</button>
+                        </div>
+                        <div id="member-actions" class="tm-actions" style="display: none;">
+                            <button type="button" onclick="submitOnce(this, requestLeave)" class="mp-action is-danger tm-wide">🚪 脱退申請を送る</button>
+                        </div>
+                        <div id="leave-pending" class="tm-pending tm-wide" style="display: none;">
+                            <b>⏳ 脱退申請中</b>チームリーダーの承認をお待ちください。
+                        </div>
+                        <div id="server-admin-actions" class="tm-actions" style="display:none;">
+                            <button type="button" class="mp-action tm-wide" data-bs-toggle="modal" data-bs-target="#adminTeamSwitchModal">🔀 チーム切り替え（管理者）</button>
+                            <button type="button" id="admin-view-exit-btn" class="mp-action tm-wide" onclick="exitAdminTeamView()" style="display:none;">自分のチームに戻す</button>
+                        </div>
                     </div>
-                </div>
-            </div>
+                </aside>
 
-            <!-- チーム戦績セクション -->
-            <div class="content-card mt-4">
-                <h3 class="section-title">📊 チーム戦績（第三回麻雀大会）</h3>
-
-                <!-- チーム統計 -->
-                <h4 class="mb-3">🧮 チーム統計</h4>
-                <div class="team-log-filters mb-3">
-                    <div class="mahjong-filter-group">
-                        <label class="filter-label-mini">👤 メンバー</label>
-                        <div class="custom-dropdown-container">
-                            <input type="hidden" id="team-stats-member-filter" value="all">
-                            <div class="mahjong-filter-select d-flex align-items-center justify-content-between"
-                                style="cursor: pointer;" onclick="toggleTeamStatsMemberDropdown()">
-                                <div class="d-flex align-items-center gap-2" id="team-stats-member-display" style="flex-grow: 1; overflow: hidden;">
-                                    <span class="text-muted small">チーム全体</span>
+                <section class="mp-main">
+                    <ul class="nav mp-tabs tm-tabs" role="tablist">
+                        <li role="presentation"><button class="nav-link active" id="tm-tab-stats" data-bs-toggle="tab" data-bs-target="#tm-stats-panel" type="button" role="tab"><span>📊</span>成績</button></li>
+                        <li role="presentation"><button class="nav-link" id="tm-tab-members" data-bs-toggle="tab" data-bs-target="#tm-members-panel" type="button" role="tab"><span>👥</span>メンバー<b id="tm-request-count" class="tm-count" hidden></b></button></li>
+                        <li role="presentation"><button class="nav-link" id="tm-tab-log" data-bs-toggle="tab" data-bs-target="#tm-log-panel" type="button" role="tab"><span>📋</span>対局記録</button></li>
+                    </ul>
+                    <div class="tab-content" data-bs-theme="dark">
+                        <!-- 成績 -->
+                        <div class="tab-pane fade show active" id="tm-stats-panel" role="tabpanel" aria-labelledby="tm-tab-stats">
+                            <div class="mj-panel">
+                                <h2 class="mj-title"><span class="mj-title-tile" aria-hidden="true">中</span>第三回麻雀大会 チーム戦</h2>
+                                <div class="tm-filter" data-tm-filter="member"></div>
+                                <div id="tm-loading" class="mp-skeleton tm-skeleton"></div>
+                                <div id="tm-empty" class="mj-empty" hidden>この条件の対局記録はまだありません</div>
+                                <div id="tm-stats" hidden>
+                                    <p id="tm-scope" class="mj-note tm-note"></p>
+                                    <div id="tm-hero" class="mj-hero"></div>
+                                    <div id="tm-chart" class="tm-chart">
+                                        <div class="mh-trend-head">
+                                            <h3>📈 メンバー別の推移</h3>
+                                            <div class="mh-seg" role="group" aria-label="グラフの数値">
+                                                <button type="button" data-set="measure" data-value="points">得点</button>
+                                                <button type="button" data-set="measure" data-value="score">スコア</button>
+                                            </div>
+                                            <div class="mh-seg" role="group" aria-label="グラフの横軸">
+                                                <button type="button" data-set="view" data-value="match">試合別</button>
+                                                <button type="button" data-set="view" data-value="daily">日別</button>
+                                            </div>
+                                        </div>
+                                        <div class="tm-chart-body">
+                                            <div class="tm-plot-wrap">
+                                                <p id="tm-chart-note" class="tg-note"></p>
+                                                <div id="tm-plot" class="tg-plot" tabindex="0" role="img"></div>
+                                                <div id="tm-tip" class="tg-tip" hidden></div>
+                                            </div>
+                                            <div class="tg-rank">
+                                                <h4 id="tm-legend-title">現在の累計</h4>
+                                                <ol id="tm-legend"></ol>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div id="tm-tiles"></div>
                                 </div>
-                                <span class="small text-muted">▼</span>
                             </div>
-                            <div class="custom-dropdown-list" id="team-stats-member-menu"></div>
                         </div>
-                    </div>
-                    <div class="mahjong-filter-group" id="length-filter-group">
-                        <label class="filter-label-mini">⏱ 長さ</label>
-                        <select id="team-stats-length-filter" class="mahjong-filter-select">
-                            <option value="all">すべて</option>
-                            <option value="半荘戦">半荘</option>
-                            <option value="東風戦">東風</option>
-                        </select>
-                    </div>
-                </div>
-                <div id="team-stats-grid" class="row g-3 mb-4">
-                    <div class="col-12 col-md-4">
-                        <div class="stat-card-mini clickable" data-rank-key="total" onclick="redirectToTeamRanking('total_points')">
-                            <div class="stat-label-mini">合計得点</div>
-                            <div class="stat-value-mini" id="team-stat-total">-</div>
-                            <div class="stat-rank" id="team-rank-total">-</div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="stat-card-mini clickable" data-rank-key="avgScore" onclick="redirectToTeamRanking('avg_points')">
-                            <div class="stat-label-mini">平均得点</div>
-                            <div class="stat-value-mini" id="team-stat-avg">-</div>
-                            <div class="stat-rank" id="team-rank-avg">-</div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="stat-card-mini clickable" data-rank-key="maxScore" onclick="redirectToTeamRanking('max_points')">
-                            <div class="stat-label-mini">最大得点</div>
-                            <div class="stat-value-mini" id="team-stat-max">-</div>
-                            <div class="stat-rank" id="team-rank-max">-</div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="stat-card-mini clickable" data-rank-key="scoreTotal" onclick="redirectToTeamRanking('all')">
-                            <div class="stat-label-mini">合計スコア</div>
-                            <div class="stat-value-mini" id="team-stat-score-total">-</div>
-                            <div class="stat-rank" id="team-rank-score-total">-</div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="stat-card-mini clickable" data-rank-key="scoreAvg" onclick="redirectToTeamRanking('avg_score')">
-                            <div class="stat-label-mini">平均スコア</div>
-                            <div class="stat-value-mini" id="team-stat-score-avg">-</div>
-                            <div class="stat-rank" id="team-rank-score-avg">-</div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="stat-card-mini clickable" data-rank-key="scoreMax" onclick="redirectToTeamRanking('max_score')">
-                            <div class="stat-label-mini">最大スコア</div>
-                            <div class="stat-value-mini" id="team-stat-score-max">-</div>
-                            <div class="stat-rank" id="team-rank-score-max">-</div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="stat-card-mini clickable" data-rank-key="winRate" onclick="redirectToTeamRanking('win')">
-                            <div class="stat-label-mini">和了率</div>
-                            <div class="stat-value-mini" id="team-stat-win">-</div>
-                            <div class="stat-rank" id="team-rank-win">-</div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="stat-card-mini clickable" data-rank-key="dealRate" onclick="redirectToTeamRanking('deal')">
-                            <div class="stat-label-mini">放銃率</div>
-                            <div class="stat-value-mini" id="team-stat-deal">-</div>
-                            <div class="stat-rank" id="team-rank-deal">-</div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="stat-card-mini clickable" data-rank-key="skill" onclick="redirectToTeamRanking('skill')">
-                            <div class="stat-label-mini">バランス雀力</div>
-                            <div class="stat-value-mini" id="team-stat-skill">-</div>
-                            <div class="stat-rank" id="team-rank-skill">-</div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="stat-card-mini clickable" data-rank-key="avgRank" onclick="redirectToTeamRanking('avg_rank')">
-                            <div class="stat-label-mini">平均順位</div>
-                            <div class="stat-value-mini" id="team-stat-avg-rank">-</div>
-                            <div class="stat-rank" id="team-rank-avg-rank">-</div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="stat-card-mini clickable" data-rank-key="topRate" onclick="redirectToTeamRanking('top')">
-                            <div class="stat-label-mini">トップ率</div>
-                            <div class="stat-value-mini" id="team-stat-top">-</div>
-                            <div class="stat-rank" id="team-rank-top">-</div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="stat-card-mini clickable" data-rank-key="avoidRate" onclick="redirectToTeamRanking('avoid')">
-                            <div class="stat-label-mini">ラス回避</div>
-                            <div class="stat-value-mini" id="team-stat-avoid">-</div>
-                            <div class="stat-rank" id="team-rank-avoid">-</div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="stat-card-mini clickable" data-rank-key="games" onclick="redirectToTeamRanking('match_count')">
-                            <div class="stat-label-mini">試合数</div>
-                            <div class="stat-value-mini" id="team-stat-count">-</div>
-                            <div class="stat-rank" id="team-rank-count">-</div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="stat-card-mini" data-rank-key="hands" style="cursor: default;">
-                            <div class="stat-label-mini">局数</div>
-                            <div class="stat-value-mini" id="team-stat-hands">-</div>
-                            <div class="stat-rank" id="team-rank-hands">-</div>
-                        </div>
-                    </div>
-                </div>
 
-                <!-- 対戦相性 -->
-                <h4 class="mb-1">⚔️ 対戦相性</h4>
-                <p class="text-muted small mb-3">同じ卓で打ったときの、自分のチームと相手チームの得点差の合計です。</p>
-                <div id="team-matchup-list" class="matchup-grid mb-4">
-                    <div class="text-muted small">-</div>
-                </div>
+                        <!-- メンバー -->
+                        <div class="tab-pane fade" id="tm-members-panel" role="tabpanel" aria-labelledby="tm-tab-members">
+                            <div id="join-requests-section" class="mp-panel" style="display: none;">
+                                <h2 class="mp-heading">📬 加入申請</h2>
+                                <div id="join-requests-list" class="tm-requests"></div>
+                            </div>
+                            <div id="leave-requests-section" class="mp-panel" style="display: none;">
+                                <h2 class="mp-heading">🚪 脱退申請</h2>
+                                <div id="leave-requests-list" class="tm-requests"></div>
+                            </div>
+                            <div class="mp-panel">
+                                <h2 class="mp-heading">👥 メンバー成績</h2>
+                                <div class="tm-filter" data-tm-filter="length"></div>
+                                <div id="tm-compare" class="tm-compare" hidden>
+                                    <div class="tm-compare-head">
+                                        <label for="tm-compare-metric">メンバーを比べる</label>
+                                        <select id="tm-compare-metric" class="mp-select"></select>
+                                        <small id="tm-compare-note"></small>
+                                    </div>
+                                    <ol id="tm-bars" class="tm-bars"></ol>
+                                </div>
+                                <div id="members-list" class="tm-members"></div>
+                            </div>
+                        </div>
 
-                <!-- 最近の対局ログ -->
-                <h4 class="mb-3 mt-4">📝 最近のチーム戦</h4>
-                <!-- チーム統計のフィルターを共用 -->
-                <div id="team-battle-log">
-                    <div class="text-center py-3">
-                        <div class="spinner-border spinner-border-sm" role="status"></div>
-                        読み込み中...
+                        <!-- 対局記録 -->
+                        <div class="tab-pane fade" id="tm-log-panel" role="tabpanel" aria-labelledby="tm-tab-log">
+                            <div class="mp-panel is-activity">
+                                <div class="mp-panel-head">
+                                    <h2 class="mp-heading">📋 対局記録</h2>
+                                    <select id="tm-log-sort" class="mp-select" aria-label="並び順">
+                                        <option value="new">新しい順</option>
+                                        <option value="old">古い順</option>
+                                        <option value="high">得点が高い順</option>
+                                        <option value="low">得点が低い順</option>
+                                    </select>
+                                </div>
+                                <div class="tm-filter" data-tm-filter="member"></div>
+                                <div id="tm-log-summary" class="act-form" hidden></div>
+                                <div id="tm-log" class="act-list"></div>
+                                <div id="tm-log-pages" class="tm-pages"></div>
+                            </div>
+                        </div>
                     </div>
-                </div>
-                <div id="team-log-pagination" class="mt-3"></div>
+                </section>
             </div>
         </div>
-    </div>
+    </main>
 
     <!-- リーダー譲渡モーダル -->
     <div class="modal fade" id="transferModal" tabindex="-1">
@@ -1284,6 +607,7 @@
     <script src="../../js/supabase-config.js"></script>
     <script src="../../js/auth-guard.js"></script>
     <script src="../../js/navigation.js"></script>
+    <script src="../../js/mahjong-team-stats.js?v=20270102"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             initAccordionNav('../../');
@@ -1299,43 +623,10 @@
         let isServerAdmin = false;
         let isAdminView = false;
         let teamMembers = [];
-        let teamLogPage = 1;
-        const TEAM_LOG_PER_PAGE = 10;
-        let teamLogMatches = [];
-        let teamLogPlayers = [];
-        let teamLogoMap = {}; // key: チームID
-        let teamNameMap = {}; // key: チームID
-
-        async function loadTeamMaps() {
-            const { data: teamsData } = await supabaseClient
-                .from('teams')
-                .select('id, team_name, logo_badge:badges!logo_badge_id(image_url)');
-            teamLogoMap = {};
-            teamNameMap = {};
-            (teamsData || []).forEach(t => {
-                teamNameMap[t.id] = t.team_name;
-                if (t.logo_badge?.image_url) teamLogoMap[t.id] = t.logo_badge.image_url;
-            });
-        }
-        let teamStatsRecords = [];
-        const TEAM_STATS_TOURNAMENT = '第三回麻雀大会'; // チーム戦績はこの大会の記録だけを表示する
         let selectedNewLeader = null;
         let effectiveDiscordId = null;
         let myPendingRequest = null; // 承認待ちの参加申請 { kind: 'team' | 'random', id, teamName }
 
-        // final_scoreは常に「スコア」単位（例:74.3）で保存されている
-        const normalizeScore = (r) => Number(r.final_score || r.score || 0);
-        // 得点は、最終の点数から持ち点を引いた差分
-        const pointsOf = (r) => (r.raw_points != null ? Number(r.raw_points) - (r.mahjong_mode === '三麻' ? 35000 : 25000) : 0);
-        const signedPoints = (v) => `${v > 0 ? '+' : ''}${Math.round(v).toLocaleString()}`;
-        const signedScore = (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
-        const signClass = (v) => (v > 0 ? 'text-success' : v < 0 ? 'text-danger' : 'text-muted');
-        // 第三回は得点で順位が決まるので、得点を大きく、スコアをその下に小さく出す
-        const scorePairHtml = (points, score) => `
-            <span class="score-pair">
-                <span class="score-pair-points ${signClass(points)}">${signedPoints(points)}</span>
-                <span class="score-pair-score">スコア ${signedScore(score)}</span>
-            </span>`;
         let iconFileSelected = null;
 
         document.addEventListener('DOMContentLoaded', initTeamPage);
@@ -1394,8 +685,6 @@
                     isTeamAdmin = true;
                     myTeam = adminTeam;
 
-                    await loadTeamMaps();
-
                     await renderTeamContent();
                     document.getElementById('loading').style.display = 'none';
                     document.getElementById('team-content').style.display = 'block';
@@ -1440,8 +729,6 @@
             ];
             if (LEADERLESS_TEAM_IDS.includes(team.id)) isTeamAdmin = false;
 
-            await loadTeamMaps();
-
             await renderTeamContent();
 
             document.getElementById('loading').style.display = 'none';
@@ -1465,16 +752,17 @@
 
             // サーバー管理者ボタン表示
             if (isServerAdmin) {
-                document.getElementById('server-admin-actions').style.display = 'block';
+                document.getElementById('server-admin-actions').style.display = '';
             }
 
             // 管理者の場合
             if (isTeamAdmin) {
                 document.getElementById('join-requests-section').style.display = 'block';
                 document.getElementById('leave-requests-section').style.display = 'block';
-                document.getElementById('admin-actions').style.display = 'flex';
+                document.getElementById('admin-actions').style.display = '';
                 await loadJoinRequests();
                 await loadLeaveRequests();
+                updateRequestCount();
             } else {
                 // メンバーの場合 - 脱退申請ボタンまたは申請中表示
                 await checkMyLeaveRequest();
@@ -1491,73 +779,21 @@
             const { data: userBadges } = await supabaseClient
                 .from('user_badges_new')
                 .select('user_id, badge_id')
+                .in('user_id', (members || []).map(m => m.discord_user_id).filter(Boolean))
                 .eq('is_mutant', true);
 
-            const userMutantMap = {};
-            (userBadges || []).forEach(ub => {
-                userMutantMap[`${ub.user_id}_${ub.badge_id}`] = true;
-            });
-
-            teamMembers = members || [];
-
-            const membersList = document.getElementById('members-list');
-            if (!members || members.length === 0) {
-                membersList.innerHTML = '<p class="text-muted">メンバーがいません</p>';
-                return;
-            }
-
-            membersList.innerHTML = members.map(member => {
-                const isAdmin = member.discord_user_id === myTeam.creator_discord_id;
-                const avatarUrl = member.avatar_url || 'https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=48';
-                const name = member.account_name || '名称未設定';
-                const badge = member.badges;
-                const badgeRight = member.badges_right;
-                let badgeHtmlLeft = '';
-                let badgeHtmlRight = '';
-
-                if (badge) {
-                    const isMutant = userMutantMap[`${member.discord_user_id}_${badge.id}`];
-                    badgeHtmlLeft = `
-                        <div class="mutant-badge-container mini ${isMutant ? 'active' : ''}" style="margin-right: 8px;">
-                            <img src="${badge.image_url}" title="${badge.name}" 
-                                 style="width: 32px; height: 32px; object-fit: contain; border-radius: 4px;">
-                            <div class="mutant-badge-shine" style="display: ${isMutant ? 'block' : 'none'};"></div>
-                        </div>`;
-                }
-
-                if (badgeRight) {
-                    const isMutant = userMutantMap[`${member.discord_user_id}_${badgeRight.id}`];
-                    badgeHtmlRight = `
-                        <div class="mutant-badge-container mini ${isMutant ? 'active' : ''}" style="margin-left: 8px;">
-                            <img src="${badgeRight.image_url}" title="${badgeRight.name}" 
-                                 style="width: 32px; height: 32px; object-fit: contain; border-radius: 4px;">
-                            <div class="mutant-badge-shine" style="display: ${isMutant ? 'block' : 'none'};"></div>
-                        </div>`;
-                }
-
-                const kickButton = (!isAdmin && isTeamAdmin)
-                    ? `<button class="btn btn-outline-danger btn-sm ms-2" onclick="requestKick('${member.discord_user_id}', '${name.replace(/'/g, "\\'")}')">追放</button>`
-                    : '';
-
-                return `
-                    <div class="member-card">
-                        <a href="../../mypage/index.html?user=${member.discord_user_id}" class="d-flex align-items-center text-decoration-none text-dark flex-grow-1">
-                            <img src="${avatarUrl}" alt="${name}" class="member-avatar" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=48'">
-                            ${badgeHtmlLeft}
-                            <span class="member-name hover-underline">${name}</span>
-                            ${badgeHtmlRight}
-                        </a>
-                        ${isAdmin ? '<span class="member-role">👑 リーダー</span>' : ''}
-                        ${kickButton}
-                    </div>
-                `;
-            }).join('');
+            const mutants = new Set((userBadges || []).map(ub => `${ub.user_id}_${ub.badge_id}`));
+            teamMembers = (members || []).map(m => ({
+                ...m,
+                mutantLeft: mutants.has(`${m.discord_user_id}_${m.badges?.id}`),
+                mutantRight: mutants.has(`${m.discord_user_id}_${m.badges_right?.id}`)
+            }));
 
             // 譲渡モーダル用のメンバーリスト作成
             renderTransferList();
 
-            // チーム戦績を読み込む
-            await loadTeamStats();
+            // 成績は時間がかかるので、画面を先に出してから読み込む
+            TeamStats.load(myTeam, teamMembers, isTeamAdmin);
         }
 
         function renderTransferList() {
@@ -1574,8 +810,8 @@
                 const name = member.account_name || '名称未設定';
                 return `
                     <div class="member-card member-select" onclick="selectNewLeader('${member.discord_user_id}', this)">
-                        <img src="${avatarUrl}" alt="${name}" class="member-avatar" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=48'">
-                        <span class="member-name">${name}</span>
+                        <img src="${escapeHtmlStr(avatarUrl)}" alt="" class="member-avatar" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=48'">
+                        <span class="member-name">${escapeHtmlStr(name)}</span>
                     </div>
                 `;
             }).join('');
@@ -1603,6 +839,15 @@
                 console.error('譲渡エラー:', err);
                 alert('エラーが発生しました');
             }
+        }
+
+        /** 返事を待っている申請の数を、メンバーのタブに出す */
+        function updateRequestCount() {
+            const count = document.querySelectorAll('.tm-request').length;
+            const badge = document.getElementById('tm-request-count');
+            badge.textContent = count;
+            badge.hidden = count === 0;
+            badge.setAttribute('aria-label', `申請${count}件`);
         }
 
         async function loadJoinRequests() {
@@ -1634,12 +879,12 @@
                 const name = profile.account_name || '名称未設定';
 
                 return `
-                    <div class="request-card" id="join-request-${req.id}">
-                        <img src="${avatarUrl}" alt="${name}" class="member-avatar" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=48'">
-                        <span class="member-name">${name}</span>
-                        <div class="request-actions">
-                            <button class="btn-approve" onclick="approveJoin('${req.id}', '${req.requester_discord_id}')">✓ 許可</button>
-                            <button class="btn-reject" onclick="rejectJoin('${req.id}')">✗ 拒否</button>
+                    <div class="tm-request" id="join-request-${req.id}">
+                        <img src="${escapeHtmlStr(avatarUrl)}" alt="" class="member-avatar" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=48'">
+                        <span class="member-name">${escapeHtmlStr(name)}</span>
+                        <div class="tm-request-actions">
+                            <button class="mp-action is-main" onclick="approveJoin('${req.id}', '${req.requester_discord_id}')">✓ 許可</button>
+                            <button class="mp-action is-danger" onclick="rejectJoin('${req.id}')">✗ 拒否</button>
                         </div>
                     </div>
                 `;
@@ -1675,12 +920,12 @@
                 const name = profile.account_name || '名称未設定';
 
                 return `
-                    <div class="request-card leave-request-card" id="leave-request-${req.id}">
-                        <img src="${avatarUrl}" alt="${name}" class="member-avatar" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=48'">
-                        <span class="member-name">${name}</span>
-                        <div class="request-actions">
-                            <button class="btn-approve" onclick="approveLeave('${req.id}', '${req.requester_discord_id}')">✓ 許可</button>
-                            <button class="btn-reject" onclick="rejectLeave('${req.id}')">✗ 拒否</button>
+                    <div class="tm-request" id="leave-request-${req.id}">
+                        <img src="${escapeHtmlStr(avatarUrl)}" alt="" class="member-avatar" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=48'">
+                        <span class="member-name">${escapeHtmlStr(name)}</span>
+                        <div class="tm-request-actions">
+                            <button class="mp-action is-main" onclick="approveLeave('${req.id}', '${req.requester_discord_id}')">✓ 許可</button>
+                            <button class="mp-action is-danger" onclick="rejectLeave('${req.id}')">✗ 拒否</button>
                         </div>
                     </div>
                 `;
@@ -1700,7 +945,7 @@
             if (pending) {
                 document.getElementById('leave-pending').style.display = 'block';
             } else {
-                document.getElementById('member-actions').style.display = 'block';
+                document.getElementById('member-actions').style.display = '';
             }
         }
 
@@ -1753,6 +998,7 @@
                     .eq('id', requestId);
 
                 document.getElementById(`join-request-${requestId}`).remove();
+                updateRequestCount();
             } catch (err) {
                 console.error('拒否エラー:', err);
                 alert('エラーが発生しました');
@@ -1785,6 +1031,7 @@
                     .eq('id', requestId);
 
                 document.getElementById(`leave-request-${requestId}`).remove();
+                updateRequestCount();
             } catch (err) {
                 console.error('拒否エラー:', err);
                 alert('エラーが発生しました');
@@ -1916,611 +1163,6 @@
             }
         }
 
-        // チーム戦績を読み込む
-        async function loadTeamStats() {
-            const memberIds = teamMembers.map(m => m.discord_user_id).filter(id => id);
-
-            // メンバーがいない場合は終了
-            if (memberIds.length === 0) {
-                document.getElementById('member-scores').innerHTML = '<p class="text-muted">メンバーがいません</p>';
-                document.getElementById('team-battle-log').innerHTML = '<p class="text-muted">メンバーがいません</p>';
-                return;
-            }
-
-            // チームメンバーの対局結果を取得
-            const { data: results, error } = await supabaseClient
-                .from('match_results')
-                .select('*')
-                .in('discord_user_id', memberIds)
-                .eq('match_mode', 'チーム戦')
-                .eq('tournament_type', TEAM_STATS_TOURNAMENT)
-                .order('event_datetime', { ascending: false });
-
-            console.log('Team stats query result:', results, error);
-
-            if (error || !results || results.length === 0) {
-                document.getElementById('member-scores').innerHTML = '<p class="text-muted">まだ対局記録がありません</p>';
-                document.getElementById('team-battle-log').innerHTML = '<p class="text-muted">まだ対局記録がありません</p>';
-                return;
-            }
-
-            // チーム統計
-            teamStatsRecords = results || [];
-            setupTeamStatsFilter();
-            applyTeamStatsFilter();
-            await renderTeamRanks();
-
-            // メンバー別に得点を集計
-            renderMemberScores(results, TEAM_STATS_TOURNAMENT);
-        }
-
-        async function renderMemberScores(results, tournamentFilter) {
-            const filtered = tournamentFilter !== 'all'
-                ? results.filter(r => (r.tournament_type || '') === tournamentFilter)
-                : results;
-
-            const memberScores = {};
-            teamMembers.forEach(m => {
-                memberScores[m.discord_user_id] = {
-                    name: m.account_name || '名称未設定',
-                    avatar: m.avatar_url || 'https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=32',
-                    totalPoints: 0,
-                    totalScore: 0,
-                    games: 0,
-                    recentPoints: 0
-                };
-            });
-
-            const nowTs = Date.now();
-            const isRecent = (r) => {
-                if (!r.event_datetime) return false;
-                const ts = new Date(r.event_datetime).getTime();
-                if (Number.isNaN(ts)) return false;
-                return (nowTs - ts) < (24 * 60 * 60 * 1000);
-            };
-
-            filtered.forEach(r => {
-                if (memberScores[r.discord_user_id]) {
-                    const points = pointsOf(r);
-                    const score = normalizeScore(r);
-                    memberScores[r.discord_user_id].totalPoints += points;
-                    memberScores[r.discord_user_id].totalScore += score;
-                    memberScores[r.discord_user_id].games += 1;
-                    if (!isRecent(r)) {
-                        memberScores[r.discord_user_id].recentPoints += points;
-                    }
-                }
-            });
-
-            // 得点順にソート
-            const sortedMembers = Object.values(memberScores)
-                .filter(m => m.games > 0)
-                .map(m => ({
-                    ...m,
-                    deltaScore: m.totalPoints - m.recentPoints
-                }))
-                .sort((a, b) => b.totalPoints - a.totalPoints);
-
-            // メンバー得点ランキング表示
-            const scoresContainer = document.getElementById('member-scores');
-            if (sortedMembers.length === 0) {
-                scoresContainer.innerHTML = '<p class="text-muted">まだ対局記録がありません</p>';
-            } else {
-            scoresContainer.innerHTML = `
-                    <table class="table table-hover member-score-table">
-                        <thead>
-                            <tr>
-                                <th>順位</th>
-                                <th>メンバー</th>
-                                <th>合計得点</th>
-                                <th>24時間比</th>
-                                <th>合計スコア</th>
-                                <th>試合回数</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${sortedMembers.map((m, i) => `
-                                <tr class="${i < 3 ? `rank-${i + 1}` : ''}">
-                                    <td data-label="順位"><span class="rank-badge-mini">${i + 1}</span></td>
-                                    <td data-label="メンバー">
-                                        <div class="member-score-header">
-                                            <span class="rank-badge-inline">順位${i + 1}</span>
-                                            <img src="${m.avatar}" class="rounded-circle" width="24" height="24" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=24'">
-                                            <span class="member-name">${m.name}</span>
-                                        </div>
-                                        <div class="member-score-mobile-stats">
-                                            <div class="member-score-mobile-row">
-                                                <span>合計得点 ${m.totalPoints >= 0 ? '+' : ''}${m.totalPoints.toLocaleString()}</span>
-                                                <span class="${m.deltaScore === 0 ? 'text-muted' : (m.deltaScore > 0 ? 'text-success' : 'text-danger')}">24時間比 ${m.deltaScore === 0 ? '―' : (m.deltaScore > 0 ? '+' : '') + Math.round(m.deltaScore).toLocaleString()}</span>
-                                            </div>
-                                            <div class="member-score-mobile-row">
-                                                <span>合計スコア ${m.totalScore >= 0 ? '+' : ''}${m.totalScore.toFixed(1)}</span>
-                                                <span>試合回数 ${m.games}</span>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td data-label="合計得点" class="${m.totalPoints >= 0 ? 'text-success' : 'text-danger'}">${m.totalPoints >= 0 ? '+' : ''}${m.totalPoints.toLocaleString()}</td>
-                                    <td data-label="24時間比" class="${m.deltaScore === 0 ? 'text-muted' : (m.deltaScore > 0 ? 'text-success' : 'text-danger')}">${m.deltaScore === 0 ? '―' : (m.deltaScore > 0 ? '+' : '') + Math.round(m.deltaScore).toLocaleString()}</td>
-                                    <td data-label="合計スコア" class="${m.totalScore >= 0 ? 'text-success' : 'text-danger'}">${m.totalScore >= 0 ? '+' : ''}${m.totalScore.toFixed(1)}</td>
-                                    <td data-label="試合回数">${m.games}</td>
-                                </tr>
-                            `).join('')}
-                        </tbody>
-                    </table>
-                `;
-            }
-
-            // 最近の対局ログ用にmatch_idを取得
-            const matchIds = [...new Set(results.map(r => r.match_id))];
-
-            let allMatchPlayers = [];
-            let participantProfiles = [];
-            if (matchIds.length > 0) {
-                const { data: participants } = await supabaseClient
-                    .from('match_results')
-                    .select('*')
-                    .in('match_id', matchIds)
-                    .eq('match_mode', 'チーム戦') // ここでも念のためチーム戦に絞る
-                    .order('event_datetime', { ascending: false });
-                allMatchPlayers = participants || [];
-
-                // 全参加者のプロフィール（アバター用）を取得
-                const participantIds = [...new Set(allMatchPlayers.map(p => p.discord_user_id).filter(id => id))];
-                if (participantIds.length > 0) {
-                    const { data: profiles } = await supabaseClient
-                        .from('profiles')
-                        .select('discord_user_id, avatar_url')
-                        .in('discord_user_id', participantIds);
-                    participantProfiles = profiles || [];
-                }
-            }
-
-            const profileMap = {};
-            participantProfiles.forEach(p => profileMap[p.discord_user_id] = p.avatar_url);
-
-            const logContainer = document.getElementById('team-battle-log');
-            if (matchIds.length === 0) {
-                logContainer.innerHTML = '<p class="text-muted">まだ対戦記録がありません</p>';
-                return;
-            }
-
-            const memberIds = teamMembers.map(m => m.discord_user_id).filter(id => id);
-            teamLogPlayers = allMatchPlayers || [];
-            teamLogMatches = buildTeamLogMatches(teamLogPlayers, memberIds, profileMap);
-            applyTeamLogFilters(...Object.values(getCurrentTeamFilters()));
-
-            // 対戦相性
-            const matchupList = calculateTeamMatchupFiltered(teamLogPlayers, myTeam?.id || '', ...Object.values(getCurrentTeamFilters()));
-            renderTeamMatchups(matchupList);
-        }
-
-        function calculateTeamAggregate(records) {
-            const agg = { score: 0, count: 0, win: 0, deal: 0, r1: 0, r2: 0, r3: 0, r4: 0, max_score: -Infinity, scoreSum: 0, scoreMax: -Infinity, hand_total: 0 };
-            records.forEach(r => {
-                if (r.tournament_type === '第一回麻雀大会') {
-                    const legacyScore = Number(r.score_total || 0);
-                    const legacyMax = Number(r.score_max || 0);
-                    agg.score += legacyScore;
-                    agg.scoreSum += legacyScore;
-                    agg.count += Number(r.matches_played || 0);
-                    agg.r1 += Number(r.rank1_count || 0);
-                    agg.r2 += Number(r.rank2_count || 0);
-                    agg.r3 += Number(r.rank3_count || 0);
-                    agg.r4 += Number(r.rank4_count || 0);
-                    agg.max_score = Math.max(agg.max_score, legacyMax);
-                    agg.scoreMax = Math.max(agg.scoreMax, legacyMax);
-                    agg.hand_total += Number(r.hands_played || 0);
-                } else {
-                    const points = pointsOf(r);
-                    const score = normalizeScore(r);
-                    agg.score += points;
-                    agg.scoreSum += score;
-                    agg.count += 1;
-                    const rk = Number(r.rank);
-                    if (rk === 1) agg.r1++;
-                    else if (rk === 2) agg.r2++;
-                    else if (rk === 3) agg.r3++;
-                    else if (rk === 4) agg.r4++;
-                    agg.max_score = Math.max(agg.max_score, points);
-                    agg.scoreMax = Math.max(agg.scoreMax, score);
-                    agg.hand_total += Number(r.hand_count || 0);
-                }
-                agg.win += Number(r.win_count || r.wins || 0);
-                agg.deal += Number(r.deal_in_count || r.deals || 0);
-            });
-            const count = agg.count || 0;
-            const hands = agg.hand_total || 0;
-            return {
-                total: agg.score,
-                avgScore: count > 0 ? agg.score / count : 0,
-                maxScore: agg.max_score === -Infinity ? 0 : agg.max_score,
-                scoreTotal: agg.scoreSum,
-                scoreAvg: count > 0 ? agg.scoreSum / count : 0,
-                scoreMax: agg.scoreMax === -Infinity ? 0 : agg.scoreMax,
-                winRate: hands > 0 ? (agg.win / hands * 100) : 0,
-                dealRate: hands > 0 ? (agg.deal / hands * 100) : 0,
-                skill: hands > 0 ? ((agg.win - agg.deal) / hands * 100) : 0,
-                avgRank: count > 0 ? (1 * agg.r1 + 2 * agg.r2 + 3 * agg.r3 + 4 * agg.r4) / count : 0,
-                topRate: count > 0 ? (agg.r1 / count) * 100 : 0,
-                avoidRate: count > 0 ? (1 - ((agg.r4 === 0 && agg.r3 > 0 ? agg.r3 : agg.r4) / count)) * 100 : 0,
-                games: count,
-                hands: hands
-            };
-        }
-
-        function renderTeamStats(stats) {
-            const set = (id, val) => {
-                const el = document.getElementById(id);
-                if (el) el.textContent = val;
-            };
-            set('team-stat-score-total', signedScore(stats.scoreTotal));
-            set('team-stat-score-avg', signedScore(stats.scoreAvg));
-            set('team-stat-score-max', signedScore(stats.scoreMax));
-            set('team-stat-total', signedPoints(stats.total));
-            set('team-stat-avg', signedPoints(stats.avgScore));
-            set('team-stat-max', signedPoints(stats.maxScore));
-            set('team-stat-count', stats.games.toLocaleString());
-            set('team-stat-win', stats.winRate.toFixed(1) + '%');
-            set('team-stat-deal', stats.dealRate.toFixed(1) + '%');
-            set('team-stat-skill', stats.skill.toFixed(1) + '%');
-            set('team-stat-avg-rank', stats.avgRank.toFixed(2));
-            set('team-stat-top', stats.topRate.toFixed(1) + '%');
-            set('team-stat-avoid', stats.avoidRate.toFixed(1) + '%');
-            set('team-stat-hands', stats.hands.toLocaleString());
-        }
-
-        async function renderTeamRanks() {
-            if (!myTeam?.id) return;
-            try {
-                const { data: allTeamRecords, error } = await supabaseClient
-                    .from('match_results')
-                    .select('*')
-                    .eq('match_mode', 'チーム戦')
-                    .eq('tournament_type', TEAM_STATS_TOURNAMENT)
-                    .not('team_name', 'is', null);
-                if (error) throw error;
-
-                const teamMap = {};
-                (allTeamRecords || []).forEach(r => {
-                    const key = teamKeyOf(r);
-                    if (!key) return;
-                    if (!teamMap[key]) teamMap[key] = [];
-                    teamMap[key].push(r);
-                });
-                const teamStatsList = Object.entries(teamMap).map(([team, records]) => {
-                    const stats = calculateTeamAggregate(records);
-                    return { team, stats };
-                });
-
-                const rankOf = (key, higherIsBetter = true) => {
-                    const sorted = teamStatsList
-                        .filter(t => t.stats.games > 0)
-                        .sort((a, b) => higherIsBetter ? (b.stats[key] - a.stats[key]) : (a.stats[key] - b.stats[key]));
-                    const idx = sorted.findIndex(t => t.team === myTeam.id);
-                    return idx >= 0 ? `${idx + 1}/${sorted.length}位` : '-';
-                };
-
-                const setRank = (id, value, key) => {
-                    const el = document.getElementById(id);
-                    if (el) {
-                        el.textContent = value;
-                        el.classList.toggle('no-data', value === '-');
-                    }
-                    if (key) {
-                        const card = document.querySelector(`.stat-card-mini[data-rank-key="${key}"]`);
-                        if (card) {
-                            card.classList.remove('rank-1', 'rank-2', 'rank-3');
-                            const rankNum = parseInt(String(value).split('/')[0], 10);
-                            if (rankNum === 1 || rankNum === 2 || rankNum === 3) {
-                                card.classList.add(`rank-${rankNum}`);
-                            }
-                        }
-                    }
-                };
-
-                setRank('team-rank-score-total', rankOf('scoreTotal', true), 'scoreTotal');
-                setRank('team-rank-score-avg', rankOf('scoreAvg', true), 'scoreAvg');
-                setRank('team-rank-score-max', rankOf('scoreMax', true), 'scoreMax');
-                setRank('team-rank-total', rankOf('total', true), 'total');
-                setRank('team-rank-avg', rankOf('avgScore', true), 'avgScore');
-                setRank('team-rank-max', rankOf('maxScore', true), 'maxScore');
-                setRank('team-rank-count', rankOf('games', true), 'games');
-                setRank('team-rank-win', rankOf('winRate', true), 'winRate');
-                setRank('team-rank-deal', rankOf('dealRate', false), 'dealRate');
-                setRank('team-rank-skill', rankOf('skill', true), 'skill');
-                setRank('team-rank-avg-rank', rankOf('avgRank', false), 'avgRank');
-                setRank('team-rank-top', rankOf('topRate', true), 'topRate');
-                setRank('team-rank-avoid', rankOf('avoidRate', true), 'avoidRate');
-                setRank('team-rank-hands', rankOf('hands', true), 'hands');
-            } catch (err) {
-                console.error('チームランキング取得エラー:', err);
-            }
-        }
-
-        function setupTeamStatsFilter() {
-            const menu = document.getElementById('team-stats-member-menu');
-            if (!menu || menu.dataset.bound) return;
-            menu.dataset.bound = 'true';
-            const rows = ['<div class="dropdown-item-flex" onclick="selectTeamStatsMemberFilter(\'all\', \'チーム全体\')"><span class="small">チーム全体</span></div>'];
-            teamMembers.forEach(m => {
-                const avatar = m.avatar_url || 'https://cdn.discordapp.com/embed/avatars/0.png';
-                const name = m.account_name || m.discord_user_id;
-                rows.push(`
-                    <div class="dropdown-item-flex" onclick="selectTeamStatsMemberFilter('${m.discord_user_id}', '${name}', '${avatar}')">
-                        <img src="${avatar}" class="dropdown-avatar" onerror="this.src='https://cdn.discordapp.com/embed/avatars/0.png'">
-                        <span class="small">${name}</span>
-                    </div>
-                `);
-            });
-            menu.innerHTML = rows.join('');
-
-            const lengthSelect = document.getElementById('team-stats-length-filter');
-            if (lengthSelect && !lengthSelect.dataset.bound) {
-                lengthSelect.dataset.bound = 'true';
-                lengthSelect.addEventListener('change', () => applyTeamStatsFilter());
-            }
-        }
-
-        function getCurrentTeamFilters() {
-            const select = document.getElementById('team-stats-member-filter');
-            const memberId = select ? select.value : 'all';
-            const mode = 'all'; // 第三回は四麻のみなので、試合形式では絞り込まない
-            const lengthSelect = document.getElementById('team-stats-length-filter');
-            const lengthMode = lengthSelect ? lengthSelect.value : 'all';
-            return { memberId, mode, lengthMode, tournament: TEAM_STATS_TOURNAMENT };
-        }
-
-        function applyTeamStatsFilter() {
-            const { memberId, mode, lengthMode, tournament } = getCurrentTeamFilters();
-            let target = teamStatsRecords || [];
-            if (tournament && tournament !== 'all') {
-                target = target.filter(r => (r.tournament_type || '') === tournament);
-            }
-            if (memberId && memberId !== 'all') {
-                target = target.filter(r => r.discord_user_id === memberId);
-            }
-            if (mode && mode !== 'all') {
-                target = target.filter(r => (r.mahjong_mode || '') === mode);
-            }
-            if (lengthMode && lengthMode !== 'all') {
-                target = target.filter(r => (r.game_type || '') === lengthMode);
-            }
-            const stats = calculateTeamAggregate(target);
-            renderTeamStats(stats);
-
-            const matchupList = calculateTeamMatchupFiltered(teamLogPlayers, myTeam?.id || '', memberId, mode, lengthMode, tournament);
-            renderTeamMatchups(matchupList);
-
-            teamLogPage = 1;
-            applyTeamLogFilters(memberId, mode, lengthMode, tournament);
-
-            if (teamStatsRecords.length > 0) {
-                renderMemberScores(teamStatsRecords, tournament);
-            }
-        }
-
-        // チームはIDで区別する（同名チームがありうるため）。team_id がない古い記録は名前で区別
-        function teamKeyOf(r) {
-            if (r.team_id) return r.team_id;
-            return r.team_name ? `name:${r.team_name}` : null;
-        }
-
-        function teamDisplayNameOf(r) {
-            return (r.team_id && teamNameMap[r.team_id]) || r.team_name || '';
-        }
-
-        function calculateTeamMatchupFiltered(players, myTeamKey, memberId, mode, lengthMode, tournament) {
-            const matchMap = {};
-            const teamDisplayByKey = {};
-            const memberMatchSet = new Set();
-
-            players.forEach(p => {
-                if (!p.match_id) return;
-                if (tournament && tournament !== 'all' && (p.tournament_type || '') !== tournament) return;
-                if (mode && mode !== 'all' && (p.mahjong_mode || '') !== mode) return;
-                if (lengthMode && lengthMode !== 'all' && (p.game_type || '') !== lengthMode) return;
-                if (memberId && memberId !== 'all' && p.discord_user_id === memberId) {
-                    memberMatchSet.add(p.match_id);
-                }
-                if (!matchMap[p.match_id]) matchMap[p.match_id] = {};
-                const team = teamKeyOf(p);
-                if (!team) return;
-                const total = (matchMap[p.match_id][team] ||= { points: 0, score: 0 });
-                total.points += pointsOf(p);
-                total.score += normalizeScore(p);
-                if (!teamDisplayByKey[team]) teamDisplayByKey[team] = teamDisplayNameOf(p);
-            });
-
-            const diffMap = {};
-            Object.entries(matchMap).forEach(([matchId, teams]) => {
-                if (memberId && memberId !== 'all' && !memberMatchSet.has(matchId)) return;
-                const mine = teams[myTeamKey];
-                if (!mine) return;
-                Object.entries(teams).forEach(([team, total]) => {
-                    if (team === myTeamKey) return;
-                    const diff = (diffMap[team] ||= { team, name: teamDisplayByKey[team] || '', points: 0, score: 0 });
-                    diff.points += mine.points - total.points;
-                    diff.score += mine.score - total.score;
-                });
-            });
-            return Object.values(diffMap).sort((a, b) => b.points - a.points || b.score - a.score);
-        }
-
-        function renderTeamMatchups(list) {
-            const container = document.getElementById('team-matchup-list');
-            if (!container) return;
-            if (!list || list.length === 0) {
-                container.innerHTML = '<div class="text-muted small">-</div>';
-                return;
-            }
-            container.innerHTML = list.map(item => {
-                const logo = teamLogoMap[item.team] ? `<img src="${teamLogoMap[item.team]}" class="team-logo-mini" onerror="this.remove()">` : '';
-                return `
-                    <div class="matchup-card">
-                        <span class="d-flex align-items-center gap-2 fw-bold">${logo}${item.name}</span>
-                        ${scorePairHtml(item.points, item.score)}
-                    </div>
-                `;
-            }).join('');
-        }
-
-        function buildTeamLogMatches(players, memberIds, profileMap) {
-            const matchesMap = {};
-            players.forEach(p => {
-                if (!matchesMap[p.match_id]) {
-                    const ts = new Date(p.event_datetime || p.created_at).getTime();
-                    matchesMap[p.match_id] = {
-                        id: p.match_id,
-                        ts: Number.isNaN(ts) ? 0 : ts,
-                        date: new Date(p.event_datetime || p.created_at).toLocaleDateString('ja-JP'),
-                        mode: p.mahjong_mode || '四麻',
-                        length: p.game_type || '半荘戦',
-                        players: []
-                    };
-                }
-                matchesMap[p.match_id].players.push(p);
-            });
-            return Object.values(matchesMap)
-                .sort((a, b) => b.ts - a.ts)
-                .map(match => {
-                    const sortedPlayers = [...match.players].sort((a, b) => {
-                        const aIsMember = memberIds.includes(a.discord_user_id);
-                        const bIsMember = memberIds.includes(b.discord_user_id);
-                        if (aIsMember && !bIsMember) return -1;
-                        if (!aIsMember && bIsMember) return 1;
-                        return (b.final_score || 0) - (a.final_score || 0);
-                    }).map(p => ({
-                        ...p,
-                        avatar_url: profileMap[p.discord_user_id] || 'https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=32'
-                    }));
-                    return { ...match, players: sortedPlayers };
-                });
-        }
-
-
-        function applyTeamLogFilters(memberId = null, mode = null, lengthMode = null, tournament = null) {
-            const current = getCurrentTeamFilters();
-            const targetMember = memberId ?? current.memberId ?? 'all';
-            const targetMode = mode ?? current.mode ?? 'all';
-            const targetLengthMode = lengthMode ?? current.lengthMode ?? 'all';
-            const targetTournament = tournament ?? current.tournament;
-            let filtered = teamLogMatches.slice();
-            if (targetTournament && targetTournament !== 'all') {
-                filtered = filtered.filter(m => m.players.some(p => (p.tournament_type || '') === targetTournament));
-            }
-            if (targetMember && targetMember !== 'all') {
-                filtered = filtered.filter(m => m.players.some(p => p.discord_user_id === targetMember));
-            }
-            if (targetMode && targetMode !== 'all') {
-                filtered = filtered.filter(m => (m.mode || '四麻') === targetMode);
-            }
-            if (targetLengthMode && targetLengthMode !== 'all') {
-                filtered = filtered.filter(m => (m.length || '半荘戦') === targetLengthMode);
-            }
-            renderTeamBattleLog(filtered);
-        }
-
-        function renderTeamBattleLog(matches) {
-            const logContainer = document.getElementById('team-battle-log');
-            const pagination = document.getElementById('team-log-pagination');
-            const totalPages = Math.max(1, Math.ceil(matches.length / TEAM_LOG_PER_PAGE));
-            if (teamLogPage > totalPages) teamLogPage = totalPages;
-            const start = (teamLogPage - 1) * TEAM_LOG_PER_PAGE;
-            const pageItems = matches.slice(start, start + TEAM_LOG_PER_PAGE);
-
-            if (!pageItems.length) {
-                logContainer.innerHTML = '<p class="text-muted">まだ対戦記録がありません</p>';
-            } else {
-                const memberIds = teamMembers.map(m => m.discord_user_id);
-                logContainer.innerHTML = pageItems.map(match => `
-                    <div class="match-log-row p-3 border-bottom hover-bg-light transition-all">
-                        <div class="date-badge small text-muted mb-2">${match.date}（${match.mode}・${match.length}）</div>
-                        <div class="d-flex flex-wrap align-items-center gap-2">
-                            ${match.players.map(p => {
-                                const isMember = memberIds.includes(p.discord_user_id);
-                                const rankEmoji = getRankEmoji(p.rank);
-                                const teamLogo = teamLogoMap[p.team_id] ? `<img src="${teamLogoMap[p.team_id]}" class="team-logo-mini" onerror="this.remove()">` : '';
-                                return `
-                                    <div class="player-entry ${isMember ? 'fw-bold border-start border-3 ps-2 border-success' : ''}" 
-                                         style="flex: 1 1 calc(50% - 8px); max-width: 420px; min-width: min(240px, 100%); padding: 4px;">
-                                        <div class="player-team-row">
-                                            ${teamLogo}
-                                            <span class="text-truncate">${teamDisplayNameOf(p)}</span>
-                                        </div>
-                                        <div class="player-info-row">
-                                            <img src="${p.avatar_url}" class="rounded-circle" width="22" height="22" onerror="this.src='https://ui-avatars.com/api/?name=?&background=1a4d8c&color=fff&size=22'">
-                                            <span class="rank-emoji">${rankEmoji}</span>
-                                            <span class="player-name text-truncate" style="flex-grow: 1;">${p.account_name}</span>
-                                            ${scorePairHtml(pointsOf(p), normalizeScore(p))}
-                                        </div>
-                                    </div>
-                                `;
-                            }).join('')}
-                        </div>
-                    </div>
-                `).join('');
-            }
-
-            if (pagination) {
-                if (matches.length <= TEAM_LOG_PER_PAGE) {
-                    pagination.innerHTML = '';
-                    return;
-                }
-                const prevDisabled = teamLogPage <= 1 ? 'disabled' : '';
-                const nextDisabled = teamLogPage >= totalPages ? 'disabled' : '';
-                pagination.innerHTML = `
-                    <div class="d-flex justify-content-center gap-2">
-                        <button class="btn btn-sm btn-outline-secondary" ${prevDisabled} onclick="changeTeamLogPage(-1)">前へ</button>
-                        <div class="align-self-center small text-muted">${teamLogPage} / ${totalPages}</div>
-                        <button class="btn btn-sm btn-outline-secondary" ${nextDisabled} onclick="changeTeamLogPage(1)">次へ</button>
-                    </div>
-                `;
-            }
-        }
-
-        function changeTeamLogPage(delta) {
-            teamLogPage += delta;
-            if (teamLogPage < 1) teamLogPage = 1;
-            applyTeamLogFilters();
-        }
-
-        function toggleTeamStatsMemberDropdown() {
-            const list = document.getElementById('team-stats-member-menu');
-            if (!list) return;
-            list.style.display = list.style.display === 'block' ? 'none' : 'block';
-        }
-
-        function selectTeamStatsMemberFilter(id, name, avatarUrl = '') {
-            const input = document.getElementById('team-stats-member-filter');
-            const display = document.getElementById('team-stats-member-display');
-            const list = document.getElementById('team-stats-member-menu');
-            if (input) input.value = id;
-            if (display) {
-                if (avatarUrl) {
-                    display.innerHTML = `<img src="${avatarUrl}" class="dropdown-avatar" onerror="this.src='https://cdn.discordapp.com/embed/avatars/0.png'"><span class="small">${name}</span>`;
-                } else {
-                    display.innerHTML = `<span class="small">${name}</span>`;
-                }
-            }
-            if (list) list.style.display = 'none';
-            applyTeamStatsFilter();
-        }
-
-
-        function getRankEmoji(rank) {
-            if (rank === 1) return '🥇';
-            if (rank === 2) return '🥈';
-            if (rank === 3) return '🥉';
-            return '🔹';
-        }
-
-        function redirectToTeamRanking(subFilter) {
-            if (!myTeam?.id) return;
-            const anchor = `#rank-team-${encodeURIComponent(myTeam.id)}`;
-            const url = `../index.html?main=team&sub=${encodeURIComponent(subFilter || 'all')}${anchor}`;
-            window.location.href = url;
-        }
-
         // メンバー追放申請（管理者へ申請）
         async function requestKick(discordId, memberName) {
             if (!confirm(`${memberName}の追放をサイト管理者に申請しますか？`)) return;
@@ -2612,7 +1254,7 @@
                     const iconHtml = t.logo_badge?.image_url
                         ? `<img src="${t.logo_badge.image_url}" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:10px;flex-shrink:0;border:2px solid var(--gold);">`
                         : `<span style="margin-right:10px;">🏅</span>`;
-                    return `<div class="team-join-item" onclick="selectTeamForJoin('${t.id}', this)">${iconHtml}<span>${t.team_name}</span></div>`;
+                    return `<div class="team-join-item" onclick="selectTeamForJoin('${t.id}', this)">${iconHtml}<span>${escapeHtmlStr(t.team_name)}</span></div>`;
                 }).join('');
             } catch (err) {
                 console.error('チーム一覧取得エラー:', err);
@@ -2854,7 +1496,7 @@
                     : '<span class="me-2">🏅</span>';
                 return `<button class="list-group-item list-group-item-action d-flex align-items-center" onclick="switchToAdminViewTeam('${t.id}')">
                         ${logo}
-                        <span class="fw-bold">${t.team_name}</span>
+                        <span class="fw-bold">${escapeHtmlStr(t.team_name)}</span>
                     </button>`;
             }).join('');
         }
