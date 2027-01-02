@@ -562,7 +562,7 @@ async function saveRecord() {
 
         const failed = await applySettlement(moves, matchId, isNew ? '追加' : '修正');
         recordModal.hide();
-        await sendRecordNotification(isNew, rows, original ? recordChanges(original, form) : [], moves.filter(m => !failed.includes(m)), adminId);
+        await sendRecordNotification(isNew, rows, original ? recordChanges(original, form) : [], moves.filter(m => !failed.includes(m)), adminId, original?.info.event_datetime);
         await fetchRecords();
         alert((isNew ? '対局を追加しました。' : '対局を修正しました。') + failedText(failed));
     } catch (err) {
@@ -626,14 +626,14 @@ const failedText = (failed) => (failed.length
 
 // ===== Discord通知 =====
 
-async function sendRecordNotification(isNew, rows, changes, moves, adminId) {
+async function sendRecordNotification(isNew, rows, changes, moves, adminId, playedAt) {
     const admin = await getReporterLabel(adminId);
     let embed;
     if (isNew) {
         const rewards = Object.fromEntries(moves.filter(m => m.kind === '順位報酬').map(m => [m.id, m.amount]));
-        embed = buildMahjongResultEmbed(rows, { title: '🀄 対局結果（管理画面から追加）', rewards, reporter: admin });
+        embed = buildMahjongResultEmbed(rows, { note: '（管理画面から追加）', rewards, reporter: admin });
     } else {
-        embed = buildRecordEditEmbed(rows, changes, moves, admin);
+        embed = buildRecordEditEmbed(rows, changes, moves, admin, playedAt);
     }
     try {
         const { error } = await supabaseClient.functions.invoke('notify-discord', { body: { target: 'mahjong', embeds: [embed] } });
@@ -643,8 +643,8 @@ async function sendRecordNotification(isNew, rows, changes, moves, adminId) {
     }
 }
 
-/** 修正の通知。どこが変わったかを先に、直したあとの結果をその下に出す */
-function buildRecordEditEmbed(rows, changes, moves, admin) {
+/** 修正の通知。どこが変わったかを先に、直したあとの結果をその下に出す。playedAt は修正前の対局日時 */
+function buildRecordEditEmbed(rows, changes, moves, admin, playedAt) {
     const first = rows[0];
     const { start } = getMahjongBase(first.mahjong_mode);
     const fields = changes.map(c => ({
@@ -660,9 +660,10 @@ function buildRecordEditEmbed(rows, changes, moves, admin) {
     });
     if (moves.length) fields.push({ name: '💰 調整したマネー', value: moves.map(m => `${escapeDiscord(m.name)}　${settlementText(m)}`).join('\n'), inline: false });
     fields.push({ name: '\u200b', value: `🛠️ 修正 ${admin}`, inline: false });
+    const table = new Date(playedAt).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: 'long', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit' });
     return {
-        title: '📝 対局記録を修正しました',
-        description: `**${mahjongMatchLabel(first)}**\n対局 <t:${Math.floor(new Date(first.event_datetime) / 1000)}:f>`,
+        title: `📝 ${table}の卓を修正しました`,
+        description: `**${mahjongMatchLabel(first)}**`,
         color: 0xf39c12,
         fields,
         timestamp: new Date().toISOString(),

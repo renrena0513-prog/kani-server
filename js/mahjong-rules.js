@@ -52,50 +52,53 @@ const mahjongMedal = (rank) => ['🥇', '🥈', '🥉'][rank - 1] || '🔹';
 const escapeDiscord = (s) => String(s ?? '').replace(/([\\*_~`|>])/g, '\\$1');
 
 /**
- * 対局結果のDiscord埋め込み。見出しに順位と得点（持ち点との差）を大きく出し、細かい数字は下の行にまとめる
+ * 対局結果のDiscord埋め込み
  * @param {Array} rows match_results の行
- * @param {{title?:string, color?:number, yakumanMap?:Object, rewards?:Object, reporter?:string}} options
- *        rewards は実際に配布できた順位報酬 { discordUserId: 金額 }
+ * @param {{note?:string, yakumanMap?:Object, rewards?:Object, reporter?:string}} options
+ *        note は題名の後ろに付ける補足。rewards は実際に配布できた順位報酬 { discordUserId: 金額 }
  */
-function buildMahjongResultEmbed(rows, { title = '🀄 対局結果', color = 0x2ecc71, yakumanMap = {}, rewards = {}, reporter = '' } = {}) {
+function buildMahjongResultEmbed(rows, { note = '', yakumanMap = {}, rewards = {}, reporter = '不明' } = {}) {
     const first = rows[0];
     const { start, back } = getMahjongBase(first.mahjong_mode);
-    const fields = [...rows].sort((a, b) => a.rank - b.rank).map(p => {
-        const team = p.team_name ? `　${escapeDiscord(p.team_name)}` : '';
-        const lines = [
-            `${discordMention(p.discord_user_id) || `**${escapeDiscord(p.account_name)}**`}${team}`,
-            `スコア **${signedNumber(p.final_score, 1)}**　持ち点 ${p.raw_points.toLocaleString('ja-JP')}`,
-            `和了 ${p.win_count || 0}　放銃 ${p.deal_in_count || 0}`
-        ];
-        const money = [];
-        if (rewards[p.discord_user_id]) money.push(`🎁 順位報酬 ${signedNumber(rewards[p.discord_user_id])}`);
-        if (p.betting_amount !== null && p.betting_amount !== undefined) {
-            money.push(`💰 収支 ${signedNumber(p.betting_amount)}（${p.betting_payment_method}）`);
-            if (p.chip_count > 0) money.push(`祝儀 ${p.chip_count}枚`);
-        }
-        if (money.length) lines.push(money.join('　'));
-        const yakuman = yakumanMap[p.discord_user_id] || [];
-        if (yakuman.length) lines.push(`🎉 **役満　${yakuman.join('・')}**`);
-        return {
-            name: `${mahjongMedal(p.rank)} ${p.rank}位　${signedNumber(p.raw_points - start)}点`,
-            value: lines.join('\n'),
-            inline: false
-        };
-    });
+    const LINE = '━━━━━━━━━━━━━━━━';
+    const INDENT = '　　 ';
 
+    const description = [...rows].sort((a, b) => a.rank - b.rank).map(p => {
+        const yakuman = yakumanMap[p.discord_user_id] || [];
+        const reward = rewards[p.discord_user_id];
+        const lines = [
+            `${mahjongMedal(p.rank)} **${p.rank}位**: ${discordMention(p.discord_user_id) || p.account_name}${p.team_name ? ` (${p.team_name})` : ''}`,
+            // 得点は持ち点との差（ウマ・オカなし）、括弧内はウマ・オカ込みのスコア
+            `${INDENT}${p.raw_points.toLocaleString()}点 ➡ ${signedNumber(p.raw_points - start)}点（${signedNumber(p.final_score, 1)}）`,
+            `${INDENT}🀄和了${p.win_count || 0}　🔫放銃${p.deal_in_count || 0}`
+        ];
+        if (reward) lines.push(`${INDENT}🎁順位報酬: +${reward.toLocaleString()}マネー`);
+        if (p.chip_count > 0) lines.push(`${INDENT}🀄祝儀: ${p.chip_count}枚`);
+        if (p.betting_amount !== null && p.betting_amount !== undefined) lines.push(`${INDENT}💰収支: ${signedNumber(p.betting_amount)}（${p.betting_payment_method}）`);
+        if (yakuman.length) lines.push(`${INDENT}💮🎍✨役満: ${yakuman.join(' / ')}`);
+        return lines.join('\n') + '\n';
+    }).join('\n') + `\n${LINE}`;
+
+    const fields = [{
+        name: '⚙️ ルール設定',
+        value: `配給: ${start.toLocaleString()} / 返し: ${back.toLocaleString()} / ウマ: ${getUma(first.mahjong_mode, first.game_type).label}\n合計局数: ${first.hand_count}局\n${LINE}`,
+        inline: false
+    }];
     const bet = rows.find(p => p.betting_rate !== null && p.betting_rate !== undefined);
-    const notes = [];
-    if (bet) notes.push(`🎰 1,000点 ${Number(bet.betting_rate).toLocaleString('ja-JP')}　祝儀 ${Number(bet.betting_chip_price || 0).toLocaleString('ja-JP')}（${bet.betting_payment_method}）`);
-    if (reporter) notes.push(`✍️ 記録 ${reporter}`);
-    if (notes.length) fields.push({ name: '\u200b', value: notes.join('\n'), inline: false });
+    if (bet) fields.push({
+        name: '🎰 賭けルール',
+        value: `賭けレート: 1000点 ${Number(bet.betting_rate).toLocaleString()} / 祝儀単価: ${Number(bet.betting_chip_price).toLocaleString()}（${bet.betting_payment_method}）\n${LINE}`,
+        inline: false
+    });
+    fields.push({ name: '✍️ 記録者', value: reporter, inline: true });
 
     return {
-        title,
-        description: `**${mahjongMatchLabel(first)}**`,
-        color,
+        title: `🀄 ${first.tournament_type}　${first.match_mode}${first.game_type ? `（${first.game_type}）` : ''}　結果${note}`,
+        description,
+        color: 0x2ecc71,
         fields,
-        timestamp: new Date(first.event_datetime).toISOString(),
-        footer: { text: `配給 ${start.toLocaleString('ja-JP')}・返し ${back.toLocaleString('ja-JP')}・ウマ ${getUma(first.mahjong_mode, first.game_type).label}` }
+        timestamp: new Date().toISOString(),
+        footer: { text: 'かに鯖麻雀大会システム' }
     };
 }
 
