@@ -1800,38 +1800,15 @@ async function submitScores() {
             }
         }
 
-        // 順位に応じたマネー報酬を配布（賭け麻雀の収支とは別枠で常に加算）
-        const rewardTable = RANK_REWARD_TABLE[mode]?.[gameType];
-        const paidRewards = {}; // 実際に配布できた分だけを通知に載せる
-        if (rewardTable) {
-            for (const player of dataToInsert) {
-                if (!player.discord_user_id) continue;
-                const reward = rewardTable[player.rank];
-                if (!reward) continue;
+        // 順位に応じたマネー報酬を配布（賭け麻雀の収支とは別枠で常に加算）。金額はデータベース側で決まる
+        const { data: paidRewards, error: rewardError } = await supabaseClient.rpc('mahjong_pay_rank_rewards', { p_match_id: matchId });
+        if (rewardError) console.error('順位報酬配布エラー:', rewardError);
 
-                try {
-                    const { error: adjustError } = await supabaseClient.rpc('adjust_user_coins', {
-                        p_discord_user_id: player.discord_user_id,
-                        p_coin_delta: reward
-                    });
-                    if (adjustError) throw adjustError;
-                    paidRewards[player.discord_user_id] = reward;
-
-                    await logActivity(player.discord_user_id, 'mahjong', {
-                        amount: reward,
-                        matchId: matchId,
-                        details: { type: '順位報酬', rank: player.rank, mahjong_mode: mode, game_type: gameType }
-                    });
-                } catch (err) {
-                    console.error(`順位報酬配布エラー (${player.account_name}):`, err);
-                }
-            }
-        }
-
-        showNotice('スコアを送信しました！', 'success');
+        if (rewardError) showNotice('スコアを送信しました。順位報酬は配れなかったので、管理者に連絡してください。', 'warning');
+        else showNotice('スコアを送信しました！', 'success');
 
         // Discord通知を送信
-        await sendDiscordNotification(dataToInsert, yakumanMap, paidRewards);
+        await sendDiscordNotification(dataToInsert, yakumanMap, paidRewards || {});
 
         // ⑨送信後、チーム名とアカウント名以外をクリア（効率的な連続送信のため）
         clearFormExceptTeamAndAccount();
