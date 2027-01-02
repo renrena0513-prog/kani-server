@@ -985,6 +985,10 @@ function renderRanking(records, groupKey, type = 'all') {
         `;
     };
 
+    // 圏外の欄は個人戦とチーム戦で共用なので、切り替え前の一覧が残らないよう両方とも空にしてから描く
+    if (rankOutList) rankOutList.innerHTML = '';
+    if (rankOutTeamList) rankOutTeamList.innerHTML = '';
+
     if (isTeamGroup) {
         // チーム戦ビュー：全チームをゲーミーなカードで表示
         if (teamCardList) {
