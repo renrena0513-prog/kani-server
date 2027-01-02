@@ -545,13 +545,13 @@ async function saveRecord() {
 
         // 対局単位で入れ替える。追加に失敗したら元の記録を戻す
         if (!isNew) {
-            const { error } = await supabaseClient.from('match_results').delete().eq('match_id', matchId);
+            const { error } = await withMatchClient(supabaseClient.from('match_results').delete().eq('match_id', matchId));
             if (error) throw error;
         }
-        const { error } = await supabaseClient.from('match_results').insert(rows);
+        const { error } = await withMatchClient(supabaseClient.from('match_results').insert(rows));
         if (error) {
             if (!isNew) {
-                const { error: restoreError } = await supabaseClient.from('match_results').insert(oldRows);
+                const { error: restoreError } = await withMatchClient(supabaseClient.from('match_results').insert(oldRows));
                 if (restoreError) {
                     console.error('元に戻せなかった記録:', JSON.stringify(oldRows));
                     throw new Error(`${error.message}\n元の記録も戻せませんでした。この画面を閉じずに、開発者ツールのコンソールに出た内容を控えてください。`);
@@ -591,7 +591,7 @@ async function deleteMatch(matchId) {
         ].join('\n');
         if (!confirm(text)) return;
         toggleLoading(true);
-        const { error: delError } = await supabaseClient.from('match_results').delete().eq('match_id', matchId);
+        const { error: delError } = await withMatchClient(supabaseClient.from('match_results').delete().eq('match_id', matchId));
         if (delError) throw delError;
         const failed = await applySettlement(moves, matchId, '削除');
         await fetchRecords();

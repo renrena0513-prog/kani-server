@@ -1610,7 +1610,7 @@ async function handleCSVImport(event) {
             headers.forEach((h, idx) => obj[h] = values[idx]);
             if (obj.event_datetime) data.push(obj);
         }
-        await supabaseClient.from('match_results').upsert(data);
+        await withMatchClient(supabaseClient.from('match_results').upsert(data));
         fetchRecords();
     };
     reader.readAsText(file);

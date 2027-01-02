@@ -1743,9 +1743,9 @@ async function submitScores() {
     document.getElementById('loading-overlay').style.display = 'flex';
 
     try {
-        const { error } = await supabaseClient
+        const { error } = await withMatchClient(supabaseClient
             .from('match_results')
-            .insert(dataToInsert);
+            .insert(dataToInsert));
 
         if (error) {
             if (error.code === '23505') {

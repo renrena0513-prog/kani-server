@@ -7,6 +7,59 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 // Supabase クライアント初期化
 const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+// ===== 古いページ対策 =====
+
+// 対局の追加・削除に付ける版の番号。番号が古いと supabase/SQL/mahjong_client_guard.sql が送信を断る
+const MATCH_CLIENT_VERSION = '2';
+const withMatchClient = (query) => query.setHeader('x-kani-client', MATCH_CLIENT_VERSION);
+
+// 開いたままのページを新しくする。/version.json の値を変えて公開すると、次の確認で再読み込みされる。
+// 入力中の内容が消えないよう、フォームなどに触れたあとは自動では読み込まず、お知らせを出す
+(function watchSiteVersion() {
+    const CHECK_MS = 60 * 1000;
+    let current = null;
+    let touched = false;
+    let checking = false;
+
+    const markTouched = (e) => { if (e.isTrusted && (e.type !== 'click' || e.target.closest?.('form, .modal, .player-entry'))) touched = true; };
+    ['input', 'change', 'click'].forEach(type => document.addEventListener(type, markTouched, true));
+
+    function showUpdateBanner() {
+        if (document.getElementById('site-update-banner')) return;
+        const banner = document.createElement('div');
+        banner.id = 'site-update-banner';
+        banner.setAttribute('role', 'alert');
+        banner.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:20000;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:12px 16px;border-radius:12px;background:#252530;color:#fff;font-size:15px;box-shadow:0 6px 24px rgba(0,0,0,.45)';
+        banner.innerHTML = '<span>サイトが新しくなりました。再読み込みしてください（入力中の内容は消えます）</span><button type="button" style="border:0;border-radius:8px;padding:8px 18px;background:#d4a853;color:#252530;font-weight:700">再読み込み</button>';
+        banner.querySelector('button').addEventListener('click', () => location.reload());
+        document.body.appendChild(banner);
+    }
+
+    async function check() {
+        if (checking || document.hidden) return;
+        checking = true;
+        try {
+            const res = await fetch('/version.json', { cache: 'no-store' });
+            if (!res.ok) return;
+            const { version } = await res.json();
+            if (!version) return;
+            if (current === null) current = version;
+            else if (version !== current) {
+                if (touched || document.querySelector('.modal.show')) showUpdateBanner();
+                else location.reload();
+            }
+        } catch (e) {
+            // 通信できないときは次の確認に任せる
+        } finally {
+            checking = false;
+        }
+    }
+
+    check();
+    setInterval(check, CHECK_MS);
+    document.addEventListener('visibilitychange', check);
+})();
+
 // ===== 管理者判定 =====
 
 // ログイン中の本人が管理者かどうか。管理者リストはDBの admins テーブルで管理する。
