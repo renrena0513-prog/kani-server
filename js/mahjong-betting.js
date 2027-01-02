@@ -11,16 +11,16 @@ const DEFAULT_CLOSES_AT = '2027-01-15T23:59'; // 日本時間。この時刻に�
 const TOURNAMENT = '第三回麻雀大会'; // 成績を集計する大会
 const THIRD_TEAMS_FROM = new Date('2026-12-01T00:00:00+09:00'); // これ以降に作られたチームが第三回の参加チーム
 
-// 当てにくい（倍率が高くなりやすい）順。画面にもこの順で並べる。hits は1回の結果で的中になる買い目の数（省略時は1）
+// 当てやすい（倍率が低くなりやすい）順。画面にもこの順で並べる。hits は1回の結果で的中になる買い目の数（省略時は1）
 const BET_TYPES = {
-    trifecta: { label: '3連単', count: 3, ordered: true, desc: '1位から3位を順位通りに当てます。' },
-    finals: { label: '決勝卓進出', count: 4, desc: '決勝卓に進む上位4チームを当てる4連複です。順位は問いません。' },
-    trio: { label: '3連複', count: 3, desc: '1位から3位の3チームを当てます。順位は問いません。' },
-    exacta: { label: '2連単', count: 2, ordered: true, desc: '1位と2位を順位通りに当てます。' },
-    quinella: { label: '2連複', count: 2, desc: '1位と2位の2チームを当てます。順位は問いません。' },
-    wide: { label: 'ワイド', count: 2, hits: 3, desc: '3位以内に入る2チームを当てます。順位は問いません。配当は残りの1チームによって変わるため、オッズは幅で表示します。' },
-    win: { label: '単勝', count: 1, desc: '1位になるチームを当てます。' },
     place: { label: '複勝', count: 1, hits: 3, desc: '3位以内に入るチームを当てます。配当は一緒に入ったチームによって変わるため、オッズは幅で表示します。' },
+    win: { label: '単勝', count: 1, desc: '1位になるチームを当てます。' },
+    wide: { label: 'ワイド', count: 2, hits: 3, desc: '3位以内に入る2チームを当てます。順位は問いません。配当は残りの1チームによって変わるため、オッズは幅で表示します。' },
+    quinella: { label: '2連複', count: 2, desc: '1位と2位の2チームを当てます。順位は問いません。' },
+    exacta: { label: '2連単', count: 2, ordered: true, desc: '1位と2位を順位通りに当てます。' },
+    trio: { label: '3連複', count: 3, desc: '1位から3位の3チームを当てます。順位は問いません。' },
+    finals: { label: '決勝卓進出', count: 4, desc: '決勝卓に進む上位4チームを当てる4連複です。順位は問いません。' },
+    trifecta: { label: '3連単', count: 3, ordered: true, desc: '1位から3位を順位通りに当てます。' },
 };
 
 const state = {
