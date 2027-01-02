@@ -143,6 +143,8 @@
             background: linear-gradient(160deg, #fff, var(--ivory) 55%, #e6dcbd);
             box-shadow: 0 3px 0 #d8cba2, 0 8px 0 #12734a, 0 11px 12px rgba(0, 0, 0, .5); transition: transform .15s;
         }
+        .type-tab small { display: block; margin-top: 4px; font-family: inherit; font-size: .72rem; white-space: nowrap; color: #a3142a; }
+        .type-tab[aria-pressed="true"] small { color: #ffe9a8; }
         .type-tab:hover { transform: translateY(-3px); }
         .type-tab[aria-pressed="true"] { color: #fff; transform: translateY(-5px); background: linear-gradient(160deg, #ee4657, #a3142a); box-shadow: 0 3px 0 #7a0e1f, 0 8px 0 var(--gold), 0 0 24px rgba(255, 210, 100, .8); }
 
@@ -310,6 +312,7 @@
 
             <section class="panel" id="odds-panel">
                 <h2 id="odds-title">券種を選ぶ</h2>
+                <p class="muted">倍率が高くなりやすい順です。「約○倍」は全部の買い目が均等に売れた場合の目安で、実際のオッズとは違います。購入が少ないうちは、目安よりかなり低くなります。</p>
                 <div class="type-tabs" id="type-tabs"></div>
                 <p class="muted" id="type-desc"></p>
                 <div class="mode-tabs" id="mode-tabs" hidden>

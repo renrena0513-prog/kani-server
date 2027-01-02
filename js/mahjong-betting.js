@@ -11,15 +11,16 @@ const DEFAULT_CLOSES_AT = '2027-01-15T23:59'; // 日本時間。この時刻に�
 const TOURNAMENT = '第三回麻雀大会'; // 成績を集計する大会
 const THIRD_TEAMS_FROM = new Date('2026-12-01T00:00:00+09:00'); // これ以降に作られたチームが第三回の参加チーム
 
+// 当てにくい（倍率が高くなりやすい）順。画面にもこの順で並べる。hits は1回の結果で的中になる買い目の数（省略時は1）
 const BET_TYPES = {
-    win: { label: '単勝', count: 1, desc: '1位になるチームを当てます。' },
-    place: { label: '複勝', count: 1, desc: '3位以内に入るチームを当てます。配当は一緒に入ったチームによって変わるため、オッズは幅で表示します。' },
-    exacta: { label: '2連単', count: 2, ordered: true, desc: '1位と2位を順位通りに当てます。' },
-    quinella: { label: '2連複', count: 2, desc: '1位と2位の2チームを当てます。順位は問いません。' },
-    wide: { label: 'ワイド', count: 2, desc: '3位以内に入る2チームを当てます。順位は問いません。配当は残りの1チームによって変わるため、オッズは幅で表示します。' },
-    trio: { label: '3連複', count: 3, desc: '1位から3位の3チームを当てます。順位は問いません。' },
     trifecta: { label: '3連単', count: 3, ordered: true, desc: '1位から3位を順位通りに当てます。' },
     finals: { label: '決勝卓進出', count: 4, desc: '決勝卓に進む上位4チームを当てる4連複です。順位は問いません。' },
+    trio: { label: '3連複', count: 3, desc: '1位から3位の3チームを当てます。順位は問いません。' },
+    exacta: { label: '2連単', count: 2, ordered: true, desc: '1位と2位を順位通りに当てます。' },
+    quinella: { label: '2連複', count: 2, desc: '1位と2位の2チームを当てます。順位は問いません。' },
+    wide: { label: 'ワイド', count: 2, hits: 3, desc: '3位以内に入る2チームを当てます。順位は問いません。配当は残りの1チームによって変わるため、オッズは幅で表示します。' },
+    win: { label: '単勝', count: 1, desc: '1位になるチームを当てます。' },
+    place: { label: '複勝', count: 1, hits: 3, desc: '3位以内に入るチームを当てます。配当は一緒に入ったチームによって変わるため、オッズは幅で表示します。' },
 };
 
 const state = {
@@ -375,9 +376,17 @@ function renderResult() {
         ? `<table class="bet-table mt-3"><thead><tr><th>券種</th><th>買い目</th><th class="num">1口の払戻</th></tr></thead><tbody>${rows}</tbody></table>` : '');
 }
 
+/** 倍率の目安。全部の買い目が均等に売れた場合の倍率で、買い目の数 ÷ 的中する数 × 払戻率80% */
+function guideOdds(type) {
+    const { count, ordered, hits = 1 } = BET_TYPES[type];
+    let lines = 1;
+    for (let i = 0; i < count; i++) lines = lines * (state.event.team_ids.length - i) / (ordered ? 1 : i + 1);
+    return (lines / hits * 0.8).toLocaleString('ja-JP', { maximumFractionDigits: lines / hits * 0.8 < 10 ? 1 : 0 });
+}
+
 function renderTypeTabs() {
     $('type-tabs').innerHTML = Object.entries(BET_TYPES).map(([key, t]) =>
-        `<button type="button" class="type-tab" data-type="${key}" aria-pressed="${key === state.type}">${t.label.replace('進出', '<wbr>進出')}</button>`).join('');
+        `<button type="button" class="type-tab" data-type="${key}" aria-pressed="${key === state.type}">${t.label.replace('進出', '<wbr>進出')}<small>約${guideOdds(key)}倍</small></button>`).join('');
     $('type-desc').textContent = BET_TYPES[state.type].desc;
 }
 
