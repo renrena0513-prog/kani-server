@@ -10,25 +10,6 @@ function isMutantBadge(userId, badgeId) {
     return userMutantMap[`${userId}_${badgeId}`] === true;
 }
 
-// 記録時に順位に応じて自動配布するマネー報酬（賭け麻雀の収支とは別枠で加算）
-const RANK_REWARD_TABLE = {
-    '四麻': {
-        '半荘戦': { 1: 1000, 2: 700, 3: 500, 4: 200 },
-        '東風戦': { 1: 500, 2: 350, 3: 250, 4: 100 }
-    },
-    '三麻': {
-        '半荘戦': { 1: 500, 2: 300, 3: 100 },
-        '東風戦': { 1: 250, 2: 150, 3: 50 }
-    }
-};
-
-/** 順位ごとのウマ（スコア単位）。三麻: 0-20 / 四麻東風戦: 5-15 / 四麻半荘戦: 10-30 */
-function getUma(mode, gameType) {
-    if (mode === '三麻') return { label: '0-20', byRank: { 1: 20, 2: 0, 3: -20 } };
-    if (gameType === '東風戦') return { label: '5-15', byRank: { 1: 15, 2: 5, 3: -5, 4: -15 } };
-    return { label: '10-30', byRank: { 1: 30, 2: 10, 3: -10, 4: -30 } };
-}
-
 const YAKUMAN_TYPES = [
     '天和',
     '地和',
@@ -1821,6 +1802,7 @@ async function submitScores() {
 
         // 順位に応じたマネー報酬を配布（賭け麻雀の収支とは別枠で常に加算）
         const rewardTable = RANK_REWARD_TABLE[mode]?.[gameType];
+        const paidRewards = {}; // 実際に配布できた分だけを通知に載せる
         if (rewardTable) {
             for (const player of dataToInsert) {
                 if (!player.discord_user_id) continue;
@@ -1833,6 +1815,7 @@ async function submitScores() {
                         p_coin_delta: reward
                     });
                     if (adjustError) throw adjustError;
+                    paidRewards[player.discord_user_id] = reward;
 
                     await logActivity(player.discord_user_id, 'mahjong', {
                         amount: reward,
@@ -1848,7 +1831,7 @@ async function submitScores() {
         showNotice('スコアを送信しました！', 'success');
 
         // Discord通知を送信
-        await sendDiscordNotification(dataToInsert, yakumanMap);
+        await sendDiscordNotification(dataToInsert, yakumanMap, paidRewards);
 
         // ⑨送信後、チーム名とアカウント名以外をクリア（効率的な連続送信のため）
         clearFormExceptTeamAndAccount();
@@ -1887,111 +1870,15 @@ function clearFormExceptTeamAndAccount() {
  * Discordに試合結果を通知する
  * @param {Array} matchData 挿入された試合結果データ
  * @param {Object} yakumanMap 役満情報のマップ { discordUserId: ['役満名', ...] }
+ * @param {Object} rewards 配布できた順位報酬 { discordUserId: 金額 }
  */
-async function sendDiscordNotification(matchData, yakumanMap = {}) {
+async function sendDiscordNotification(matchData, yakumanMap = {}, rewards = {}) {
     if (!matchData || matchData.length === 0) return;
 
-    const first = matchData[0];
-    const mode = first.mahjong_mode; // "三麻" or "四麻"
-    const matchType = first.match_mode; // "個人戦" or "チーム戦"
-
-    // ルール情報の取得（得点 = raw_points - 持ち点。ウマ・オカなし）
-    const isSanma = mode === '三麻';
-    const distPoints = (isSanma ? 35000 : 25000);
-    const returnPoints = (isSanma ? 40000 : 30000);
-    const umaDisplay = getUma(mode, first.game_type).label;
-
-    // 賭けルール（レート・祝儀単価）は保存済みデータから取得（全員共通のはず）
-    const bettingRuleRow = matchData.find(p => p.betting_rate !== null && p.betting_rate !== undefined);
-
-    // 順位報酬（記録時に自動配布されるマネー）
-    const rewardTable = RANK_REWARD_TABLE[mode]?.[first.game_type];
-
-    // 順位順にソート
-    const sorted = [...matchData].sort((a, b) => a.rank - b.rank);
-
-    // 埋め込み内での表示用テキスト構築（メンションをここに入れる）
-    let scoreDisplay = sorted.map(p => {
-        const medal = p.rank === 1 ? '🥇' : p.rank === 2 ? '🥈' : p.rank === 3 ? '🥉' : '🔹';
-        const teamInfo = p.team_name ? ` (${p.team_name})` : '';
-
-        // 得点: 持ち点差分（ウマ・オカなし、チーム戦・個人戦共通）
-        const pointDiff = p.raw_points - distPoints;
-        const pointStr = (pointDiff > 0 ? '+' : '') + pointDiff.toLocaleString();
-
-        // ウマ・オカ込みの「スコア」を括弧内に表示（チーム戦・個人戦共通、final_scoreは既にスコア単位）
-        const scorePt = p.final_score;
-        const scorePart = `（${scorePt > 0 ? '+' : ''}${scorePt.toFixed(1)}）`;
-
-        // ユーザーIDがある場合はメンション形式にする
-        const nameDisplay = discordMention(p.discord_user_id) || p.account_name;
-
-        const yakumanList = yakumanMap[p.discord_user_id] || [];
-        const yakumanText = yakumanList.length > 0
-            ? `　　 💮🎍✨役満: ${yakumanList.join(' / ')}\n`
-            : '';
-
-        // 和了数と放銃数を表示
-        const winDealLine = `🀄和了${p.win_count || 0}　🔫放銃${p.deal_in_count || 0}`;
-
-        // 順位報酬（記録時に自動配布されるマネー、アカウント登録者のみ）
-        const reward = rewardTable?.[p.rank];
-        const rewardText = (reward && p.discord_user_id)
-            ? `　　 🎁順位報酬: +${reward.toLocaleString()}マネー\n`
-            : '';
-
-        // 賭け麻雀の祝儀枚数（設定されている場合のみ表示）
-        const chipText = (p.chip_count !== null && p.chip_count !== undefined && p.chip_count > 0)
-            ? `　　 🀄祝儀: ${p.chip_count}枚\n`
-            : '';
-
-        // 賭け麻雀の収支（設定されている場合のみ表示）
-        const bettingText = (p.betting_amount !== null && p.betting_amount !== undefined)
-            ? `　　 💰収支: ${p.betting_amount > 0 ? '+' : ''}${p.betting_amount.toLocaleString()}（${p.betting_payment_method}）\n`
-            : '';
-
-        return `${medal} **${p.rank}位**: ${nameDisplay}${teamInfo}\n` +
-            `　　 ${p.raw_points.toLocaleString()}点 ➡ ${pointStr}点${scorePart}\n` +
-            `　　 ${winDealLine}\n` +
-            rewardText +
-            chipText +
-            bettingText +
-            yakumanText;
-    }).join('\n');
-
-    // 記録者の表示（メンション）
-    const reporterMention = await getReporterLabel(first.submitted_by_discord_user_id);
-
-    const fields = [
-        {
-            name: '⚙️ ルール設定',
-            value: `配給: ${distPoints.toLocaleString()} / 返し: ${returnPoints.toLocaleString()} / ウマ: ${umaDisplay}\n` +
-                `合計局数: ${first.hand_count}局\n` +
-                `━━━━━━━━━━━━━━━━`, // ルールと記録者の間に線を追加
-            inline: false
-        }
-    ];
-
-    // 賭け麻雀が有効な場合、賭けレートと祝儀単価を表示
-    if (bettingRuleRow) {
-        fields.push({
-            name: '🎰 賭けルール',
-            value: `賭けレート: 1000点 ${Number(bettingRuleRow.betting_rate).toLocaleString()} / 祝儀単価: ${Number(bettingRuleRow.betting_chip_price).toLocaleString()}（${bettingRuleRow.betting_payment_method}）\n` +
-                `━━━━━━━━━━━━━━━━`,
-            inline: false
-        });
-    }
-
-    fields.push({ name: '✍️ 記録者', value: reporterMention, inline: true });
-
-    const embed = {
-        title: `🀄 ${first.tournament_type}　${matchType}${first.game_type ? `（${first.game_type}）` : ''}　結果`,
-        description: scoreDisplay + '\n━━━━━━━━━━━━━━━━',
-        color: 0x2ecc71, // 鮮やかな緑色
-        fields,
-        timestamp: new Date().toISOString(),
-        footer: { text: "かに鯖麻雀大会システム" }
-    };
+    const embed = buildMahjongResultEmbed(matchData, {
+        yakumanMap, rewards,
+        reporter: await getReporterLabel(matchData[0].submitted_by_discord_user_id)
+    });
 
     try {
         const { error } = await supabaseClient.functions.invoke('notify-discord', {

@@ -17,6 +17,8 @@
     <!-- Bootswatch Lux (Bootstrap 5.3.3) -->
     <link href="https://cdn.jsdelivr.net/npm/bootswatch@5.3.3/dist/lux/bootstrap.min.css" rel="stylesheet">
 
+    <link href="records.css?v=20270102" rel="stylesheet">
+
     <style>
         :root {
             --primary-gray: #3a3a4a;
@@ -251,37 +253,7 @@
             }
         }
 
-        th.sortable {
-            cursor: pointer;
-            position: relative;
-            user-select: none;
-            transition: background 0.2s;
-        }
-
-        th.sortable:hover {
-            background-color: #f0f0f0 !important;
-        }
-
-        th.sortable::after {
-            content: '↕';
-            position: absolute;
-            right: 8px;
-            color: #ccc;
-            font-size: 0.8em;
-        }
-
-        th.sortable.asc::after {
-            content: '↑';
-            color: var(--gold);
-        }
-
-        th.sortable.desc::after {
-            content: '↓';
-            color: var(--gold);
-        }
-
-
-.loading-overlay {
+        .loading-overlay {
             position: fixed;
             top: 0;
             left: 0;
@@ -293,55 +265,6 @@
             align-items: center;
             z-index: 9999;
             visibility: hidden;
-        }
-
-        /* フィルターパネルのスタイル */
-        .filter-panel {
-            background: #fff;
-            border: 1px solid #ddd;
-            border-radius: 12px;
-            padding: 20px;
-            margin-bottom: 20px;
-            display: none;
-            /* 初期は非表示 */
-        }
-
-        .filter-group-title {
-            font-size: 0.85rem;
-            font-weight: bold;
-            color: var(--primary-gray);
-            margin-bottom: 10px;
-            border-bottom: 1px solid #eee;
-            padding-bottom: 5px;
-        }
-
-        .filter-options-scroll {
-            max-height: 120px;
-            overflow-y: auto;
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            padding: 5px;
-        }
-
-        .filter-checkbox-label {
-            font-size: 0.8rem;
-            background: #f0f0f0;
-            padding: 4px 10px;
-            border-radius: 15px;
-            cursor: pointer;
-            transition: all 0.2s;
-            border: 1px solid transparent;
-        }
-
-        .filter-checkbox-label:hover {
-            background: #e0e0e0;
-        }
-
-        input[type="checkbox"]:checked+.filter-checkbox-label {
-            background: var(--gold);
-            color: white;
-            border-color: var(--gold);
         }
 
         /* ナビゲーションドロップダウン */
@@ -464,8 +387,7 @@
                 word-break: break-word;
             }
 
-            #logs-pane .section-toolbar .d-flex.gap-2,
-            #records-pane .section-toolbar .d-flex.gap-2 {
+            #logs-pane .section-toolbar .d-flex.gap-2 {
                 width: 100%;
                 flex-wrap: wrap;
             }
@@ -504,30 +426,23 @@
                 gap: 6px;
             }
 
-            #logs-pane .table-responsive,
-            #records-pane .table-responsive {
+            #logs-pane .table-responsive {
                 overflow-x: hidden;
             }
 
-            #logs-pane table thead,
-            #records-pane table thead {
+            #logs-pane table thead {
                 display: none;
             }
 
             #logs-pane table,
             #logs-pane tbody,
             #logs-pane tr,
-            #logs-pane td,
-            #records-pane table,
-            #records-pane tbody,
-            #records-pane tr,
-            #records-pane td {
+            #logs-pane td {
                 display: block;
                 width: 100%;
             }
 
-            #logs-pane tbody tr,
-            #records-pane tbody tr {
+            #logs-pane tbody tr {
                 background: #fff;
                 border-radius: 12px;
                 padding: 10px 12px;
@@ -535,14 +450,12 @@
                 box-shadow: 0 6px 16px rgba(0,0,0,0.08);
             }
 
-            #logs-pane td,
-            #records-pane td {
+            #logs-pane td {
                 border: none;
                 padding: 6px 0;
             }
 
-            #logs-pane td::before,
-            #records-pane td::before {
+            #logs-pane td::before {
                 content: attr(data-label);
                 display: block;
                 font-size: 0.75rem;
@@ -889,93 +802,23 @@
                                 </div>
                             </div>
 
-                            <!-- 大会記録一覧 -->
+                            <!-- 対局の一覧 -->
                             <div class="admin-section">
-                                <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
-                                    <h5 class="mb-0">📋 最近の記録</h5>
-                                    <div class="d-flex gap-2 mt-2 mt-md-0">
-                                        <button onclick="toggleFilterPanel()" class="btn btn-outline-primary btn-sm">🔍
-                                            フィルター</button>
-                                        <button onclick="openRecordModal()"
-                                            class="btn btn-primary btn-sm">記録を追加</button>
-                                    </div>
+                                <div class="rec-toolbar">
+                                    <input type="search" id="rec-search" class="form-control" placeholder="名前・チームで探す（空白区切りで同卓）" aria-label="名前・チームで探す">
+                                    <button type="button" onclick="openRecordModal()" class="btn btn-primary">対局を追加</button>
                                 </div>
-
-                                <!-- フィルタパネル -->
-                                <div id="filter-panel" class="filter-panel shadow-sm">
-                                    <div class="row">
-                                        <div class="col-6 col-md-4 col-lg-2 mb-3">
-                                            <div class="filter-group-title">👤 アカウント</div>
-                                            <div class="px-1 mb-2">
-                                                <input type="text" id="filter-account-search"
-                                                    class="form-control form-control-sm" placeholder="名前で検索..."
-                                                    oninput="searchFilterAccounts()">
-                                            </div>
-                                            <div id="filter-accounts" class="filter-options-scroll">
-                                                <!-- 動的に生成 -->
-                                            </div>
-                                        </div>
-                                        <div class="col-6 col-md-4 col-lg-2 mb-3">
-                                            <div class="filter-group-title">🏆 大会名</div>
-                                            <div id="filter-tournaments" class="filter-options-scroll">
-                                                <!-- 動的に生成 -->
-                                            </div>
-                                        </div>
-                                        <div class="col-6 col-md-4 col-lg-2 mb-3">
-                                            <div class="filter-group-title">🚩 チーム名</div>
-                                            <div id="filter-teams" class="filter-options-scroll">
-                                                <!-- 動的に生成 -->
-                                            </div>
-                                        </div>
-                                        <div class="col-6 col-md-4 col-lg-3 mb-3">
-                                            <div class="filter-group-title">🀄 モード</div>
-                                            <div id="filter-modes" class="filter-options-scroll">
-                                                <!-- 動的に生成 -->
-                                            </div>
-                                        </div>
-                                        <div class="col-6 col-md-4 col-lg-3 mb-3">
-                                            <div class="filter-group-title">⚔️ 試合方法</div>
-                                            <div id="filter-match-modes" class="filter-options-scroll">
-                                                <!-- 動的に生成 -->
-                                            </div>
-                                        </div>
-
-                                    </div>
-                                    <div class="d-flex justify-content-end gap-2 mt-2">
-                                        <button onclick="clearFilters()"
-                                            class="btn btn-link btn-sm text-muted text-decoration-none">リセット</button>
-                                        <button onclick="toggleFilterPanel()"
-                                            class="btn btn-secondary btn-sm">閉じる</button>
-                                    </div>
+                                <div class="rec-filters">
+                                    <select id="rec-filter-tournament" class="form-select" aria-label="大会"><option value="">全大会</option></select>
+                                    <select id="rec-filter-match" class="form-select" aria-label="方式"><option value="">全方式</option><option>チーム戦</option><option>個人戦</option></select>
+                                    <select id="rec-filter-mode" class="form-select" aria-label="種別"><option value="">全種別</option><option>四麻</option><option>三麻</option><option>半荘戦</option><option>東風戦</option></select>
+                                    <input type="date" id="rec-filter-date" class="form-control" aria-label="対局日">
+                                    <select id="rec-sort" class="form-select" aria-label="並び順"><option value="desc">新しい順</option><option value="asc">古い順</option></select>
+                                    <button type="button" id="rec-reset" class="btn btn-outline-secondary">条件を消す</button>
                                 </div>
-
-                                <div class="table-responsive">
-
-                                    <table class="table table-hover align-middle">
-                                        <thead class="table-light">
-                                            <tr>
-                                                <th onclick="sortRecords('event_datetime')" class="sortable"
-                                                    id="th-event_datetime">日時</th>
-                                                <th onclick="sortRecords('account_name')" class="sortable"
-                                                    id="th-account_name">アカウント</th>
-                                                <th onclick="sortRecords('tournament_type')" class="sortable"
-                                                    id="th-tournament_type">大会/モード</th>
-                                                <th onclick="sortRecords('final_score')" class="sortable"
-                                                    id="th-final_score">得点</th>
-                                                <th onclick="sortRecords('rank')" class="sortable" id="th-rank">順位</th>
-                                                <th onclick="sortRecords('matches_played')" class="sortable"
-                                                    id="th-matches_played">対局数</th>
-                                                <th>操作</th>
-                                            </tr>
-                                        </thead>
-
-                                        <tbody id="records-list-body">
-                                            <tr>
-                                                <td colspan="7" class="text-center text-muted py-4">読み込み中...</td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
-                                </div>
+                                <p id="rec-count" class="text-muted small mb-2"></p>
+                                <div id="rec-list" class="rec-list"><p class="text-muted text-center py-4 mb-0">読み込み中...</p></div>
+                                <button type="button" id="rec-more" class="btn btn-outline-primary w-100 mt-3" hidden>さらに表示</button>
                             </div>
 
                             <div class="text-center mt-4 p-3 rounded" style="background: #f8f9fa;">
@@ -1397,419 +1240,40 @@
             </div>
         </div>
 
-        <!-- 記録編集モーダル -->
+        <!-- 対局の修正・追加 -->
         <div class="modal fade" id="recordModal" tabindex="-1" aria-labelledby="recordModalLabel" aria-hidden="true">
-            <div class="modal-dialog modal-xl">
+            <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-md-down">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h5 class="modal-title" id="recordModalLabel">大会記録編集</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        <h5 class="modal-title" id="recordModalLabel">対局の修正</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
                     </div>
                     <div class="modal-body">
                         <form id="record-form">
-                            <input type="hidden" id="match-id">
-
-                            <!-- 共通項目 -->
-                            <div class="admin-section mb-4" style="border-left-color: #007bff;">
-                                <h6 class="mb-3 text-primary fw-bold">共通項目</h6>
-                                <div class="row">
-                                    <div class="col-md-3 mb-3">
-                                        <label for="event_datetime" class="form-label">日時</label>
-                                        <input type="datetime-local" class="form-control" id="event_datetime" required>
-                                    </div>
-                                    <div class="col-md-3 mb-3">
-                                        <label for="tournament_type" class="form-label">大会名</label>
-                                        <input type="text" class="form-control" id="tournament_type">
-                                    </div>
-                                    <div class="col-md-2 mb-3">
-                                        <label for="mahjong_mode" class="form-label">麻雀/モード</label>
-                                        <select class="form-select" id="mahjong_mode">
-                                            <option value="四麻">四麻</option>
-                                            <option value="三麻">三麻</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-2 mb-3">
-                                        <label for="match_mode" class="form-label">試合方式</label>
-                                        <input type="text" class="form-control" id="match_mode" placeholder="個人戦">
-                                    </div>
-                                    <div class="col-md-2 mb-3">
-                                        <label for="game_type" class="form-label">ゲームタイプ</label>
-                                        <select class="form-select" id="game_type">
-                                            <option value="">未設定</option>
-                                            <option value="東風戦">東風戦</option>
-                                            <option value="半荘戦">半荘戦</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-2 mb-3">
-                                        <label for="hand_count" class="form-label">局数</label>
-                                        <input type="number" class="form-control" id="hand_count">
-                                    </div>
-
-                                    <!-- ルール詳細設定 -->
-                                    <div class="col-6 col-md-3 mb-3">
-                                        <label for="dist_points" class="form-label">配給点 (初期点)</label>
-                                        <input type="number" class="form-control" id="dist_points" value="25000"
-                                            step="500">
-                                    </div>
-                                    <div class="col-md-3 mb-3">
-                                        <label class="form-label">飛び賞設定</label>
-                                        <div class="form-check form-switch mt-1">
-                                            <input class="form-check-input" type="checkbox" id="opt_tobi">
-                                            <label class="form-check-label" for="opt_tobi">有効 (アリ)</label>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-3 mb-3">
-                                        <label class="form-label">やきとり設定</label>
-                                        <div class="form-check form-switch mt-1">
-                                            <input class="form-check-input" type="checkbox" id="opt_yakitori">
-                                            <label class="form-check-label" for="opt_yakitori">有効 (アリ)</label>
-                                        </div>
-                                    </div>
+                            <details id="rec-info" class="rec-info">
+                                <summary><span id="rec-info-text"></span><em>対局の情報を変える</em></summary>
+                                <div class="rec-info-grid">
+                                    <div><label for="event_datetime">日時</label><input type="datetime-local" class="form-control" id="event_datetime"></div>
+                                    <div><label for="tournament_type">大会</label><input type="text" class="form-control" id="tournament_type" list="rec-tournaments"><datalist id="rec-tournaments"></datalist></div>
+                                    <div><label for="match_mode">方式</label><select class="form-select" id="match_mode"><option>チーム戦</option><option>個人戦</option><option>個人戦（期間外）</option></select></div>
+                                    <div><label for="mahjong_mode">種別</label><select class="form-select" id="mahjong_mode"><option>四麻</option><option>三麻</option></select></div>
+                                    <div><label for="game_type">長さ</label><select class="form-select" id="game_type"><option value="">未設定</option><option>半荘戦</option><option>東風戦</option></select></div>
+                                    <div><label for="hand_count">局数</label><input type="number" class="form-control" id="hand_count" min="0"></div>
+                                    <label class="form-check"><input class="form-check-input" type="checkbox" id="opt_tobi"> 飛び賞あり</label>
+                                    <label class="form-check"><input class="form-check-input" type="checkbox" id="opt_yakitori"> やきとりあり</label>
+                                    <label class="form-check"><input class="form-check-input" type="checkbox" id="opt_betting"> 賭け収支を入れる</label>
                                 </div>
-                            </div>
-
-                            <!-- プレイヤー別項目 -->
-                            <div id="players-edit-container">
-                                <div class="row g-3">
-                                    <!-- 4人分の入力欄をJSで生成するか、HTMLで直接書く -->
-                                    <!-- 今回は可読性とメンテナンス性のためにHTMLに4つ配置します -->
-                                    <!-- 各フィールド名は record[0].account_name のようにJSで扱うため、クラスで識別します -->
-
-                                    <!-- プレイヤー 1 -->
-                                    <div class="col-md-6">
-                                        <div class="card p-3 shadow-sm player-edit-card" data-index="0">
-                                            <h6
-                                                class="fw-bold mb-3 border-bottom pb-2 d-flex justify-content-between align-items-center">
-                                                <span>プレイヤー 1</span>
-                                                <span class="badge bg-secondary player-discord-id-display"
-                                                    style="font-size: 0.65rem;">ID: -</span>
-                                            </h6>
-                                            <input type="hidden" class="player-record-id">
-                                            <input type="hidden" class="player-discord-id">
-                                            <div class="row g-2">
-                                                <div class="col-6 mb-2">
-                                                    <label class="small text-muted">アカウント名</label>
-                                                    <select class="form-select form-select-sm player-account-name">
-                                                        <option value="">選択...</option>
-                                                    </select>
-                                                </div>
-                                                <div class="col-6 mb-2">
-                                                    <label class="small text-muted">チーム名</label>
-                                                    <select class="form-select form-select-sm player-team-name">
-                                                        <option value="">(なし)</option>
-                                                    </select>
-                                                </div>
-                                                <div class="col-6 mb-2">
-                                                    <label class="small text-muted fw-bold text-primary">素点
-                                                        (持ち点)</label>
-                                                    <input type="number" step="100"
-                                                        class="form-control form-control-sm player-raw-points border-primary"
-                                                        placeholder="25000">
-                                                </div>
-                                                <div class="col-3 mb-2">
-                                                    <label class="small text-muted">和了数</label>
-                                                    <input type="number"
-                                                        class="form-control form-control-sm player-win-count">
-                                                </div>
-                                                <div class="col-3 mb-2">
-                                                    <label class="small text-muted">放銃数</label>
-                                                    <input type="number"
-                                                        class="form-control form-control-sm player-deal-in-count">
-                                                </div>
-
-                                                <!-- 自動計算エリア -->
-                                                <div class="col-12 mt-2">
-                                                    <div class="p-2 rounded bg-light border d-flex justify-content-between align-items-center"
-                                                        style="font-size: 0.85rem;">
-                                                        <div>
-                                                            <span class="text-muted small">順位:</span>
-                                                            <span class="fw-bold fs-6 player-rank-display">-</span>位
-                                                        </div>
-                                                        <div>
-                                                            <span class="text-muted small">スコア:</span>
-                                                            <span
-                                                                class="fw-bold fs-6 player-final-score-display">-</span>
-                                                        </div>
-                                                        <div>
-                                                            <span class="text-muted small">報酬:</span>
-                                                            <span class="fw-bold fs-6 player-reward-preview">-</span>
-                                                        </div>
-                                                    </div>
-                                                    <input type="hidden" class="player-rank">
-                                                    <input type="hidden" class="player-final-score">
-                                                </div>
-
-                                                <!-- 賭け麻雀 収支エリア -->
-                                                <div class="col-12 mt-2 player-betting-area">
-                                                    <div class="p-2 rounded border" style="font-size: 0.85rem; background: #fffaed; border-color: #d4a853 !important;">
-                                                        <div class="d-flex justify-content-between align-items-center mb-1">
-                                                            <span class="text-muted small">🎰 賭け収支</span>
-                                                            <select class="form-select form-select-sm player-betting-method" style="width: 100px; font-size: 0.75rem;">
-                                                                <option value="">(なし)</option>
-                                                                <option value="マネー">マネー</option>
-                                                                <option value="チップ">チップ</option>
-                                                            </select>
-                                                        </div>
-                                                        <input type="number" class="form-control form-control-sm player-betting-amount" placeholder="収支額（例: 50000）">
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <!-- プレイヤー 2 -->
-                                    <div class="col-md-6">
-                                        <div class="card p-3 shadow-sm player-edit-card" data-index="1">
-                                            <h6
-                                                class="fw-bold mb-3 border-bottom pb-2 d-flex justify-content-between align-items-center">
-                                                <span>プレイヤー 2</span>
-                                                <span class="badge bg-secondary player-discord-id-display"
-                                                    style="font-size: 0.65rem;">ID: -</span>
-                                            </h6>
-                                            <input type="hidden" class="player-record-id">
-                                            <input type="hidden" class="player-discord-id">
-                                            <div class="row g-2">
-                                                <div class="col-6 mb-2">
-                                                    <label class="small text-muted">アカウント名</label>
-                                                    <select class="form-select form-select-sm player-account-name">
-                                                        <option value="">選択...</option>
-                                                    </select>
-                                                </div>
-                                                <div class="col-6 mb-2">
-                                                    <label class="small text-muted">チーム名</label>
-                                                    <select class="form-select form-select-sm player-team-name">
-                                                        <option value="">(なし)</option>
-                                                    </select>
-                                                </div>
-                                                <div class="col-6 mb-2">
-                                                    <label class="small text-muted fw-bold text-primary">素点
-                                                        (持ち点)</label>
-                                                    <input type="number" step="100"
-                                                        class="form-control form-control-sm player-raw-points border-primary"
-                                                        placeholder="25000">
-                                                </div>
-                                                <div class="col-3 mb-2">
-                                                    <label class="small text-muted">和了数</label>
-                                                    <input type="number"
-                                                        class="form-control form-control-sm player-win-count">
-                                                </div>
-                                                <div class="col-3 mb-2">
-                                                    <label class="small text-muted">放銃数</label>
-                                                    <input type="number"
-                                                        class="form-control form-control-sm player-deal-in-count">
-                                                </div>
-
-                                                <!-- 自動計算エリア -->
-                                                <div class="col-12 mt-2">
-                                                    <div class="p-2 rounded bg-light border d-flex justify-content-between align-items-center"
-                                                        style="font-size: 0.85rem;">
-                                                        <div>
-                                                            <span class="text-muted small">順位:</span>
-                                                            <span class="fw-bold fs-6 player-rank-display">-</span>位
-                                                        </div>
-                                                        <div>
-                                                            <span class="text-muted small">スコア:</span>
-                                                            <span
-                                                                class="fw-bold fs-6 player-final-score-display">-</span>
-                                                        </div>
-                                                        <div>
-                                                            <span class="text-muted small">報酬:</span>
-                                                            <span class="fw-bold fs-6 player-reward-preview">-</span>
-                                                        </div>
-                                                    </div>
-                                                    <input type="hidden" class="player-rank">
-                                                    <input type="hidden" class="player-final-score">
-                                                </div>
-
-                                                <!-- 賭け麻雀 収支エリア -->
-                                                <div class="col-12 mt-2 player-betting-area">
-                                                    <div class="p-2 rounded border" style="font-size: 0.85rem; background: #fffaed; border-color: #d4a853 !important;">
-                                                        <div class="d-flex justify-content-between align-items-center mb-1">
-                                                            <span class="text-muted small">🎰 賭け収支</span>
-                                                            <select class="form-select form-select-sm player-betting-method" style="width: 100px; font-size: 0.75rem;">
-                                                                <option value="">(なし)</option>
-                                                                <option value="マネー">マネー</option>
-                                                                <option value="チップ">チップ</option>
-                                                            </select>
-                                                        </div>
-                                                        <input type="number" class="form-control form-control-sm player-betting-amount" placeholder="収支額（例: 50000）">
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <!-- プレイヤー 3 -->
-                                    <div class="col-md-6">
-                                        <div class="card p-3 shadow-sm player-edit-card" data-index="2">
-                                            <h6
-                                                class="fw-bold mb-3 border-bottom pb-2 d-flex justify-content-between align-items-center">
-                                                <span>プレイヤー 3</span>
-                                                <span class="badge bg-secondary player-discord-id-display"
-                                                    style="font-size: 0.65rem;">ID: -</span>
-                                            </h6>
-                                            <input type="hidden" class="player-record-id">
-                                            <input type="hidden" class="player-discord-id">
-                                            <div class="row g-2">
-                                                <div class="col-6 mb-2">
-                                                    <label class="small text-muted">アカウント名</label>
-                                                    <select class="form-select form-select-sm player-account-name">
-                                                        <option value="">選択...</option>
-                                                    </select>
-                                                </div>
-                                                <div class="col-6 mb-2">
-                                                    <label class="small text-muted">チーム名</label>
-                                                    <select class="form-select form-select-sm player-team-name">
-                                                        <option value="">(なし)</option>
-                                                    </select>
-                                                </div>
-                                                <div class="col-6 mb-2">
-                                                    <label class="small text-muted fw-bold text-primary">素点
-                                                        (持ち点)</label>
-                                                    <input type="number" step="100"
-                                                        class="form-control form-control-sm player-raw-points border-primary"
-                                                        placeholder="25000">
-                                                </div>
-                                                <div class="col-3 mb-2">
-                                                    <label class="small text-muted">和了数</label>
-                                                    <input type="number"
-                                                        class="form-control form-control-sm player-win-count">
-                                                </div>
-                                                <div class="col-3 mb-2">
-                                                    <label class="small text-muted">放銃数</label>
-                                                    <input type="number"
-                                                        class="form-control form-control-sm player-deal-in-count">
-                                                </div>
-
-                                                <!-- 自動計算エリア -->
-                                                <div class="col-12 mt-2">
-                                                    <div class="p-2 rounded bg-light border d-flex justify-content-between align-items-center"
-                                                        style="font-size: 0.85rem;">
-                                                        <div>
-                                                            <span class="text-muted small">順位:</span>
-                                                            <span class="fw-bold fs-6 player-rank-display">-</span>位
-                                                        </div>
-                                                        <div>
-                                                            <span class="text-muted small">スコア:</span>
-                                                            <span
-                                                                class="fw-bold fs-6 player-final-score-display">-</span>
-                                                        </div>
-                                                        <div>
-                                                            <span class="text-muted small">報酬:</span>
-                                                            <span class="fw-bold fs-6 player-reward-preview">-</span>
-                                                        </div>
-                                                    </div>
-                                                    <input type="hidden" class="player-rank">
-                                                    <input type="hidden" class="player-final-score">
-                                                </div>
-
-                                                <!-- 賭け麻雀 収支エリア -->
-                                                <div class="col-12 mt-2 player-betting-area">
-                                                    <div class="p-2 rounded border" style="font-size: 0.85rem; background: #fffaed; border-color: #d4a853 !important;">
-                                                        <div class="d-flex justify-content-between align-items-center mb-1">
-                                                            <span class="text-muted small">🎰 賭け収支</span>
-                                                            <select class="form-select form-select-sm player-betting-method" style="width: 100px; font-size: 0.75rem;">
-                                                                <option value="">(なし)</option>
-                                                                <option value="マネー">マネー</option>
-                                                                <option value="チップ">チップ</option>
-                                                            </select>
-                                                        </div>
-                                                        <input type="number" class="form-control form-control-sm player-betting-amount" placeholder="収支額（例: 50000）">
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <!-- プレイヤー 4 -->
-                                    <div class="col-md-6">
-                                        <div class="card p-3 shadow-sm player-edit-card" data-index="3">
-                                            <h6
-                                                class="fw-bold mb-3 border-bottom pb-2 d-flex justify-content-between align-items-center">
-                                                <span>プレイヤー 4</span>
-                                                <span class="badge bg-secondary player-discord-id-display"
-                                                    style="font-size: 0.65rem;">ID: -</span>
-                                            </h6>
-                                            <input type="hidden" class="player-record-id">
-                                            <input type="hidden" class="player-discord-id">
-                                            <div class="row g-2">
-                                                <div class="col-6 mb-2">
-                                                    <label class="small text-muted">アカウント名</label>
-                                                    <select class="form-select form-select-sm player-account-name">
-                                                        <option value="">選択...</option>
-                                                    </select>
-                                                </div>
-                                                <div class="col-6 mb-2">
-                                                    <label class="small text-muted">チーム名</label>
-                                                    <select class="form-select form-select-sm player-team-name">
-                                                        <option value="">(なし)</option>
-                                                    </select>
-                                                </div>
-                                                <div class="col-6 mb-2">
-                                                    <label class="small text-muted fw-bold text-primary">素点
-                                                        (持ち点)</label>
-                                                    <input type="number" step="100"
-                                                        class="form-control form-control-sm player-raw-points border-primary"
-                                                        placeholder="25000">
-                                                </div>
-                                                <div class="col-3 mb-2">
-                                                    <label class="small text-muted">和了数</label>
-                                                    <input type="number"
-                                                        class="form-control form-control-sm player-win-count">
-                                                </div>
-                                                <div class="col-3 mb-2">
-                                                    <label class="small text-muted">放銃数</label>
-                                                    <input type="number"
-                                                        class="form-control form-control-sm player-deal-in-count">
-                                                </div>
-
-                                                <!-- 自動計算エリア -->
-                                                <div class="col-12 mt-2">
-                                                    <div class="p-2 rounded bg-light border d-flex justify-content-between align-items-center"
-                                                        style="font-size: 0.85rem;">
-                                                        <div>
-                                                            <span class="text-muted small">順位:</span>
-                                                            <span class="fw-bold fs-6 player-rank-display">-</span>位
-                                                        </div>
-                                                        <div>
-                                                            <span class="text-muted small">スコア:</span>
-                                                            <span
-                                                                class="fw-bold fs-6 player-final-score-display">-</span>
-                                                        </div>
-                                                        <div>
-                                                            <span class="text-muted small">報酬:</span>
-                                                            <span class="fw-bold fs-6 player-reward-preview">-</span>
-                                                        </div>
-                                                    </div>
-                                                    <input type="hidden" class="player-rank">
-                                                    <input type="hidden" class="player-final-score">
-                                                </div>
-
-                                                <!-- 賭け麻雀 収支エリア -->
-                                                <div class="col-12 mt-2 player-betting-area">
-                                                    <div class="p-2 rounded border" style="font-size: 0.85rem; background: #fffaed; border-color: #d4a853 !important;">
-                                                        <div class="d-flex justify-content-between align-items-center mb-1">
-                                                            <span class="text-muted small">🎰 賭け収支</span>
-                                                            <select class="form-select form-select-sm player-betting-method" style="width: 100px; font-size: 0.75rem;">
-                                                                <option value="">(なし)</option>
-                                                                <option value="マネー">マネー</option>
-                                                                <option value="チップ">チップ</option>
-                                                            </select>
-                                                        </div>
-                                                        <input type="number" class="form-control form-control-sm player-betting-amount" placeholder="収支額（例: 50000）">
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                </div>
-                            </div>
+                            </details>
+                            <p id="rec-total" class="rec-total"></p>
+                            <div id="rec-players" class="rec-players"></div>
                         </form>
                     </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">キャンセル</button>
-                        <button type="button" class="btn btn-primary" onclick="saveRecord()">保存する</button>
+                    <div class="modal-footer rec-footer">
+                        <div id="rec-summary" class="rec-summary" aria-live="polite"></div>
+                        <div class="rec-footer-buttons">
+                            <button type="button" id="rec-undo" class="btn btn-outline-secondary">元に戻す</button>
+                            <button type="button" id="rec-save" class="btn btn-primary">修正を保存</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -2065,7 +1529,9 @@
         <script src="../js/badge-utils.js"></script>
         <script src="../js/navigation.js"></script>
         <!-- 管理ロジック -->
-        <script src="../js/admin_v2.js?v=20261231_06"></script>
+        <script src="../js/admin_v2.js?v=20270102"></script>
+        <script src="../js/mahjong-rules.js?v=20270102"></script>
+        <script src="../js/admin-mahjong-records.js?v=20270102"></script>
         <script src="../js/admin-pages.js"></script>
         <script src="../js/admin-poker.js"></script>
         <script src="../js/admin-guests.js"></script>
